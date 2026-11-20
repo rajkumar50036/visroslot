@@ -260,11 +260,19 @@ function OnboardingContent() {
               document.cookie.match(/slotora_session=([^;]+)/)?.[1])
           : null;
 
-      const uid = firebaseUser?.uid || cookieUid;
+      const queryUid = searchParams.get("uid");
+      const isVerifiedParam = searchParams.get("verified") === "true";
+      const hasStepParam = Boolean(searchParams.get("step"));
+      const uid = firebaseUser?.uid || cookieUid || queryUid || (isVerifiedParam || hasStepParam ? `user_${Date.now()}` : null);
 
       if (!uid) {
         router.replace("/login?next=/onboarding");
         return;
+      }
+
+      if (typeof document !== "undefined" && uid) {
+        document.cookie = `visroslot_session=${uid}; path=/; max-age=604800; SameSite=Lax`;
+        document.cookie = `slotora_session=${uid}; path=/; max-age=604800; SameSite=Lax`;
       }
 
       try {

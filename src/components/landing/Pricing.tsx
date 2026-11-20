@@ -15,6 +15,7 @@ import {
   Lock,
   Percent,
   XCircle,
+  Loader2,
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 
@@ -42,39 +43,47 @@ export default function Pricing() {
     }
   }, []);
 
-  const handleGetStarted = (plan: "starter" | "premium" | "professional" | "business") => {
+  const [transferringPlan, setTransferringPlan] = useState<string | null>(null);
+
+  const handleGetStarted = async (plan: "starter" | "premium" | "professional" | "business") => {
     const canonicalPlan = plan === "premium" || plan === "business" ? "business" : "professional";
-    if (isLoggedIn) {
-      const { auth, db } = getFirebaseClient();
-      const currentUser = auth?.currentUser;
-      if (currentUser && db) {
-        import("firebase/firestore").then(({ doc, getDoc }) => {
-          getDoc(doc(db, "users", currentUser.uid))
-            .then((snap) => {
-              const data = snap.data();
-              const isVerified = Boolean(
-                data?.payment_verified ||
-                data?.paymentVerified ||
-                data?.subscription_status === "active" ||
-                data?.subscription_status === "trialing" ||
-                data?.lifetime_free ||
-                data?.is_owner
-              );
-              if (isVerified) {
-                router.push("/app/overview");
-              } else {
-                router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
-              }
-            })
-            .catch(() => {
-              router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
-            });
-        });
+    setTransferringPlan(canonicalPlan);
+
+    try {
+      const res = await fetch("/api/subscription/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plan: canonicalPlan,
+          cycle: billingCycle,
+          trial: true,
+        }),
+      });
+
+      const data = await res.json();
+
+      // If user already has an active subscription, bypass directly to dashboard
+      if (data.alreadySubscribed) {
+        router.push("/app/overview");
         return;
       }
+
+      // DIRECT TRANSFER TO RAZORPAY PAYMENT PAGE
+      if (data.shortUrl) {
+        if (data.userId && typeof document !== "undefined") {
+          document.cookie = `visroslot_session=${data.userId}; path=/; max-age=604800; SameSite=Lax`;
+          document.cookie = `slotora_session=${data.userId}; path=/; max-age=604800; SameSite=Lax`;
+        }
+        window.location.href = data.shortUrl;
+        return;
+      }
+
       router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
-    } else {
-      router.push(`/register?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
+    } catch (err) {
+      console.error("Direct transfer error in pricing:", err);
+      router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
+    } finally {
+      setTransferringPlan(null);
     }
   };
 
@@ -266,13 +275,23 @@ export default function Pricing() {
             <div className="pt-6">
               <button
                 type="button"
+                disabled={Boolean(transferringPlan)}
                 onClick={() => handleGetStarted("starter")}
-                className="w-full bg-[#046A38] hover:bg-[#03522b] text-white py-3.5 rounded-md text-xs sm:text-sm font-bold text-center transition-all shadow-md active:scale-95 cursor-pointer flex flex-col items-center justify-center gap-0.5"
+                className="w-full bg-[#046A38] hover:bg-[#03522b] text-white py-3.5 rounded-md text-xs sm:text-sm font-bold text-center transition-all shadow-md active:scale-95 cursor-pointer flex flex-col items-center justify-center gap-0.5 disabled:opacity-80"
               >
-                <span>Start 7-Day Free Trial (₹0 Today)</span>
-                <span className="text-[10px] font-normal text-[#9EF6B6]">
-                  Razorpay AutoPay Setup • Cancel Anytime
-                </span>
+                {transferringPlan === "professional" ? (
+                  <div className="flex items-center gap-2 py-1">
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    <span>Transferring to Razorpay...</span>
+                  </div>
+                ) : (
+                  <>
+                    <span>Start 7-Day Free Trial (₹0 Today)</span>
+                    <span className="text-[10px] font-normal text-[#9EF6B6]">
+                      Razorpay AutoPay Setup • Cancel Anytime
+                    </span>
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -367,13 +386,23 @@ export default function Pricing() {
             <div className="pt-6">
               <button
                 type="button"
+                disabled={Boolean(transferringPlan)}
                 onClick={() => handleGetStarted("premium")}
-                className="w-full bg-[#046A38] hover:bg-[#03522b] text-[#FFFFFF] py-3.5 rounded-md text-xs sm:text-sm font-bold text-center transition-all shadow-md active:scale-95 cursor-pointer ring-2 ring-[#9EF6B6]/50 flex flex-col items-center justify-center gap-0.5"
+                className="w-full bg-[#046A38] hover:bg-[#03522b] text-[#FFFFFF] py-3.5 rounded-md text-xs sm:text-sm font-bold text-center transition-all shadow-md active:scale-95 cursor-pointer ring-2 ring-[#9EF6B6]/50 flex flex-col items-center justify-center gap-0.5 disabled:opacity-80"
               >
-                <span>Start 7-Day Free Trial (₹0 Today)</span>
-                <span className="text-[10px] font-normal text-[#9EF6B6]">
-                  Razorpay AutoPay Setup • Cancel Anytime
-                </span>
+                {transferringPlan === "business" ? (
+                  <div className="flex items-center gap-2 py-1">
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    <span>Transferring to Razorpay...</span>
+                  </div>
+                ) : (
+                  <>
+                    <span>Start 7-Day Free Trial (₹0 Today)</span>
+                    <span className="text-[10px] font-normal text-[#9EF6B6]">
+                      Razorpay AutoPay Setup • Cancel Anytime
+                    </span>
+                  </>
+                )}
               </button>
             </div>
           </div>

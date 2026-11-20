@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -11,10 +11,12 @@ import {
   Clock,
   Sparkles,
   Zap,
+  Loader2,
 } from "lucide-react";
 
 export default function Hero() {
   const router = useRouter();
+  const [transferringPlan, setTransferringPlan] = useState<string | null>(null);
 
   const handleScrollToPricing = () => {
     const el = document.getElementById("pricing");
@@ -29,17 +31,43 @@ export default function Hero() {
     }
   };
 
-  const handleSelectQuickPlan = (plan: "starter" | "premium") => {
+  const handleSelectQuickPlan = async (plan: "starter" | "premium") => {
     const canonicalPlan = plan === "premium" ? "business" : "professional";
-    const hasSession =
-      typeof document !== "undefined" &&
-      (document.cookie.includes("visroslot_session=") ||
-        document.cookie.includes("slotora_session="));
+    setTransferringPlan(plan);
 
-    if (hasSession) {
+    try {
+      const res = await fetch("/api/subscription/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plan: canonicalPlan,
+          cycle: "monthly",
+          trial: true,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (data.alreadySubscribed) {
+        router.push("/app/overview");
+        return;
+      }
+
+      if (data.shortUrl) {
+        if (data.userId && typeof document !== "undefined") {
+          document.cookie = `visroslot_session=${data.userId}; path=/; max-age=604800; SameSite=Lax`;
+          document.cookie = `slotora_session=${data.userId}; path=/; max-age=604800; SameSite=Lax`;
+        }
+        window.location.href = data.shortUrl;
+        return;
+      }
+
       router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=monthly&auto=true`);
-    } else {
-      router.push(`/register?step=plan&plan=${canonicalPlan}&cycle=monthly&auto=true`);
+    } catch (err) {
+      console.error("Direct payment transfer error:", err);
+      router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=monthly&auto=true`);
+    } finally {
+      setTransferringPlan(null);
     }
   };
 
@@ -114,14 +142,21 @@ export default function Hero() {
                     </div>
                     <p className="text-[11px] text-[#D8DED8] mt-1">Up to 3 Staff • 300 Bookings</p>
                   </div>
-                  <div className="mt-2 text-[11px] font-bold text-[#9EF6B6] flex items-center gap-1 group-hover:underline">
-                    <span>Start 7-Day Trial →</span>
+                  <div className="mt-2 text-[11px] font-bold text-[#9EF6B6] flex items-center gap-1.5 group-hover:underline">
+                    {transferringPlan === "starter" ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#9EF6B6]" />
+                        <span>Transferring to Razorpay...</span>
+                      </>
+                    ) : (
+                      <span>Start 7-Day Trial →</span>
+                    )}
                   </div>
                 </div>
 
                 {/* Premium Plan Mini-Card */}
                 <div
-                  onClick={() => handleSelectQuickPlan("premium")}
+                  onClick={() => !transferringPlan && handleSelectQuickPlan("premium")}
                   className="p-3.5 rounded-lg bg-[#046A38]/30 hover:bg-[#046A38]/45 border-2 border-[#9EF6B6]/60 transition-all cursor-pointer relative group flex flex-col justify-between"
                 >
                   <div className="absolute -top-2.5 right-3 bg-[#9EF6B6] text-[#043D2E] text-[9px] font-mono font-bold px-2 py-0.5 rounded-full uppercase shadow-xs">
@@ -140,8 +175,15 @@ export default function Hero() {
                     </div>
                     <p className="text-[11px] text-[#D8DED8] mt-1">Up to 10 Staff • UNLIMITED Bookings</p>
                   </div>
-                  <div className="mt-2 text-[11px] font-bold text-[#9EF6B6] flex items-center gap-1 group-hover:underline">
-                    <span>Start 7-Day Trial →</span>
+                  <div className="mt-2 text-[11px] font-bold text-[#9EF6B6] flex items-center gap-1.5 group-hover:underline">
+                    {transferringPlan === "premium" ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
+                        <span className="text-white">Transferring to Razorpay...</span>
+                      </>
+                    ) : (
+                      <span>Start 7-Day Trial →</span>
+                    )}
                   </div>
                 </div>
               </div>

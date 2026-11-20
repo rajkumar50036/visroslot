@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -51,6 +51,44 @@ function RegisterForm() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  // Auto-transfer directly to Razorpay if arrived with trial plan or auto=true
+  useEffect(() => {
+    const autoParam = searchParams.get("auto");
+    const stepParam = searchParams.get("step");
+    if (autoParam === "true" || stepParam === "plan") {
+      setLoading(true);
+      fetch("/api/subscription/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plan: planParam,
+          cycle: cycleParam,
+          trial: true,
+        }),
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.alreadySubscribed) {
+            router.push("/app/overview");
+            return;
+          }
+          if (data.shortUrl) {
+            if (data.userId && typeof document !== "undefined") {
+              document.cookie = `visroslot_session=${data.userId}; path=/; max-age=604800; SameSite=Lax`;
+              document.cookie = `slotora_session=${data.userId}; path=/; max-age=604800; SameSite=Lax`;
+            }
+            window.location.href = data.shortUrl;
+            return;
+          }
+          router.push(`/onboarding?step=plan&plan=${planParam}&cycle=${cycleParam}&auto=true`);
+        })
+        .catch((err) => {
+          console.warn("Direct Razorpay transfer notice in register:", err);
+          setLoading(false);
+        });
+    }
+  }, [searchParams, planParam, cycleParam, router]);
 
   const handleGoogleSignUp = async () => {
     setErrorMessage(null);
@@ -242,6 +280,22 @@ function RegisterForm() {
       setLoading(false);
     }
   };
+
+  const autoParam = searchParams.get("auto");
+  const stepParam = searchParams.get("step");
+  if (loading && (autoParam === "true" || stepParam === "plan")) {
+    return (
+      <div className="bg-[#FFFFFF] dark:bg-[#043D2E] p-8 sm:p-10 rounded-lg border border-[#D8DED8] dark:border-[#D8DED8]/25 shadow-xs text-center space-y-4">
+        <Loader2 className="w-10 h-10 animate-spin text-[#046A38] dark:text-[#9EF6B6] mx-auto" />
+        <h3 className="text-base sm:text-lg font-bold text-[#10251D] dark:text-[#FFFFFF]">
+          Transferring to Razorpay Payment Page...
+        </h3>
+        <p className="text-xs text-[#707974] dark:text-[#A7B9AA] max-w-xs mx-auto">
+          Setting up your 7-day free trial with ₹0 charged today.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-[#FFFFFF] dark:bg-[#043D2E] p-6 sm:p-8 rounded-lg border border-[#D8DED8] dark:border-[#D8DED8]/25 shadow-xs">

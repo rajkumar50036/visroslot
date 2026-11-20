@@ -149,7 +149,10 @@ async function handleCallback(req: NextRequest) {
     }
 
     // DIRECT REDIRECT TO NEXT STEP: CREATE BUSINESS PROFILE
-    const redirectUrl = new URL("/onboarding?step=profile&verified=true", baseUrl);
+    const redirectUrl = new URL(
+      `/onboarding?step=profile&verified=true${userId ? `&uid=${encodeURIComponent(userId)}` : ""}`,
+      baseUrl
+    );
     const response = NextResponse.redirect(redirectUrl, 303);
 
     // Ensure session cookie is refreshed

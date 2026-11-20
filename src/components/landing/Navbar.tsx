@@ -265,10 +265,10 @@ export default function Navbar() {
                   Sign In
                 </Link>
                 <Link
-                  href="/pricing"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#046A38] hover:bg-[#043D2E] text-[#FFFFFF] text-xs font-bold transition-all duration-150 active:scale-95 shadow-sm"
+                  href="/login"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#046A38] hover:bg-[#043D2E] text-[#FFFFFF] text-xs font-bold transition-all duration-150 active:scale-95 shadow-sm ring-2 ring-[#9EF6B6]/30"
                 >
-                  <span>Start Free Trial</span>
+                  <span>Get Started</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
@@ -344,11 +344,11 @@ export default function Navbar() {
                   Sign In
                 </Link>
                 <Link
-                  href="/pricing"
+                  href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#046A38] text-[#FFFFFF] text-xs font-bold shadow-sm"
+                  className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#046A38] text-[#FFFFFF] text-xs font-bold shadow-sm ring-2 ring-[#9EF6B6]/30"
                 >
-                  <span>Start Free Trial</span>
+                  <span>Get Started</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>

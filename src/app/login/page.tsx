@@ -45,31 +45,35 @@ function LoginForm() {
       return rawNext || "/profile";
     }
 
-    // For Business Owner: inspect onboarding completion
+    // For Business Owner: inspect onboarding and subscription status
     const resume = await getOnboardingResumeState(db, uid, userEmail);
 
-    // If customer already has active plan and has completed business onboarding:
-    // Go straight to dashboard overview (never ask to pay again or restart onboarding)
-    if (resume.onboardingComplete || (resume.hasSubscription && resume.hasBusiness && (resume.hasServices || resume.hasStaff))) {
-      return rawNext && !rawNext.startsWith("/onboarding") ? rawNext : "/app/overview";
-    }
+    const rawSubStatus = String(uData?.subscription_status || uData?.subscriptionStatus || "").toLowerCase();
+    const hasPlan = Boolean(
+      resume.hasSubscription ||
+      resume.onboardingComplete ||
+      uData?.payment_verified ||
+      uData?.paymentVerified ||
+      uData?.is_owner ||
+      uData?.lifetime_free ||
+      ["active", "trialing", "authenticated"].includes(rawSubStatus)
+    );
 
-    // If customer has active plan and already has business created:
-    if (resume.hasSubscription && resume.hasBusiness) {
-      if (resume.nextRoute && !resume.nextRoute.includes("step=plan")) {
-        return resume.nextRoute;
+    // CRITICAL USER SPECIFICATION:
+    // "if they already have plan direclty transfer to the owner dasboard"
+    if (hasPlan) {
+      if (resume.hasBusiness) {
+        return "/app/overview";
       }
-      return "/app/overview";
-    }
-
-    // If customer has active plan but no business profile created yet:
-    // Direct them to Step 3 (Business Profile) - NEVER Step 2 (plan payment)
-    if (resume.hasSubscription) {
       return "/onboarding?step=profile";
     }
 
-    const baseRoute = resume.nextRoute.startsWith("/onboarding") ? resume.nextRoute : "/onboarding?step=plan";
-    return baseRoute.includes("auto=") ? baseRoute : `${baseRoute}${baseRoute.includes("?") ? "&" : "?"}auto=true`;
+    // CRITICAL USER SPECIFICATION:
+    // "if they purchase not purchase means show landing page"
+    if (rawNext && !rawNext.startsWith("/onboarding") && !rawNext.includes("step=plan")) {
+      return rawNext;
+    }
+    return "/#pricing";
   };
 
   // Prevent double login prompt: Automatically redirect already authenticated users
@@ -156,6 +160,7 @@ function LoginForm() {
               id: user.uid,
               email: user.email,
               fullName: user.displayName || (accountType === "owner" ? "Business Owner" : "Customer"),
+              photoURL: user.photoURL || "",
               role: accountType === "owner" ? "OWNER" : "CUSTOMER",
               is_owner: accountType === "owner" || isOwnerEmail,
               lifetime_free: isOwnerEmail,
@@ -166,6 +171,17 @@ function LoginForm() {
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
             });
+          } else {
+            await setDoc(
+              userRef,
+              {
+                email: user.email,
+                fullName: user.displayName || userSnap.data()?.fullName || "Business Owner",
+                photoURL: user.photoURL || userSnap.data()?.photoURL || "",
+                updatedAt: new Date().toISOString(),
+              },
+              { merge: true }
+            );
           }
 
           const userCtx = await getUserPersonalBusiness(db, user.uid, user.email);
@@ -240,6 +256,21 @@ function LoginForm() {
       }
 
       if (db) {
+        try {
+          const userRef = doc(db, "users", user.uid);
+          await setDoc(
+            userRef,
+            {
+              id: user.uid,
+              email: cleanEmail,
+              updatedAt: new Date().toISOString(),
+            },
+            { merge: true }
+          );
+        } catch (e) {
+          console.warn("User update non-fatal on email login:", e);
+        }
+
         const dest = await resolvePostLoginDestination(db, user.uid, cleanEmail);
         router.push(dest);
       } else {

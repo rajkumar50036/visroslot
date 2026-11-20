@@ -100,20 +100,27 @@ export default function Hero() {
 
             {/* Fast Action CTA Buttons */}
             <div className="flex flex-wrap items-center gap-3.5 pt-1 w-full sm:w-auto">
+              <Link
+                href="/login"
+                className="w-full sm:w-auto bg-[#046A38] hover:bg-[#03522b] text-[#FFFFFF] px-6 py-3.5 rounded-md text-xs sm:text-sm font-bold transition-all duration-200 active:scale-95 shadow-md flex items-center justify-center gap-2 group cursor-pointer ring-2 ring-[#9EF6B6]/30"
+              >
+                <span>Get Started</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </Link>
+
               <button
                 type="button"
                 onClick={handleScrollToPricing}
-                className="w-full sm:w-auto bg-[#046A38] hover:bg-[#03522b] text-[#FFFFFF] px-6 py-3.5 rounded-md text-xs sm:text-sm font-bold transition-all duration-200 active:scale-95 shadow-md flex items-center justify-center gap-2 group cursor-pointer ring-2 ring-[#9EF6B6]/30"
+                className="w-full sm:w-auto bg-[#FFFFFF]/10 hover:bg-[#FFFFFF]/20 border border-[#FFFFFF]/30 text-[#FFFFFF] px-5 py-3.5 rounded-md text-xs sm:text-sm font-semibold transition-all flex items-center justify-center cursor-pointer"
               >
-                <span>Claim 7-Day Free Trial (₹0 Today)</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                <span>View Plans (₹0 Today)</span>
               </button>
 
               <a
                 href="#how-it-works"
-                className="w-full sm:w-auto bg-[#FFFFFF]/10 hover:bg-[#FFFFFF]/20 border border-[#FFFFFF]/30 text-[#FFFFFF] px-5 py-3.5 rounded-md text-xs sm:text-sm font-semibold transition-all flex items-center justify-center cursor-pointer"
+                className="w-full sm:w-auto bg-[#FFFFFF]/5 hover:bg-[#FFFFFF]/15 border border-[#FFFFFF]/20 text-[#D8DED8] px-4 py-3.5 rounded-md text-xs sm:text-sm font-semibold transition-all flex items-center justify-center cursor-pointer"
               >
-                <span>3 Simple Steps</span>
+                <span>How It Works</span>
               </a>
             </div>
 

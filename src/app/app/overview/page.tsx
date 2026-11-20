@@ -354,6 +354,26 @@ export default function OverviewPage() {
     rawExpiresAt &&
     new Date(rawExpiresAt) < now;
 
+  // 5-Day Expiry Warning Indicator
+  const isExpiringSoon =
+    !isFounder &&
+    !isLifetimeFree &&
+    !isPlanExpired &&
+    Boolean(rawExpiresAt) &&
+    daysRemaining <= 5 &&
+    daysRemaining > 0;
+
+  // Mandate Revoked via UPI App / Paused Indicator
+  const isMandateCancelled =
+    !isFounder &&
+    !isLifetimeFree &&
+    (subStatus === "cancelled" ||
+      busStatus === "cancelled" ||
+      (business as any)?.mandateStatus === "REVOKED_VIA_UPI_APP" ||
+      (business as any)?.publicBookingStatus === "PAUSED");
+
+  const isBookingLinkPaused = isPlanExpired || isMandateCancelled;
+
   const isProfileCompleted = Boolean(
     business &&
     business.name &&
@@ -363,8 +383,14 @@ export default function OverviewPage() {
   const isBookingLinkUnlocked = Boolean(
     isFounder ||
     isLifetimeFree ||
-    (isPaymentVerified && isProfileCompleted && !isPlanExpired)
+    (isPaymentVerified && isProfileCompleted && !isBookingLinkPaused)
   );
+
+  const formattedExpiryDate = expiresDate.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 
   const bookingUrl =
     typeof window !== "undefined" && business?.slug
@@ -510,12 +536,12 @@ export default function OverviewPage() {
           {/* Client Booking Sharing Link */}
           {!isBookingLinkUnlocked ? (
             <Link
-              href="/onboarding"
+              href={isBookingLinkPaused ? "/app/subscription#plans" : "/onboarding"}
               className="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-xs font-mono font-bold flex items-center gap-1.5 hover:bg-amber-500/20 transition-all shadow-xs"
-              title={isPlanExpired ? "Plan expired - Reactivate to resume client booking link" : "Complete your business profile onboarding to unlock your booking page."}
+              title={isBookingLinkPaused ? "Booking link paused - Repay or renew your chosen plan to unpause" : "Complete your business profile onboarding to unlock your booking page."}
             >
               <Lock className="w-4 h-4 text-amber-500" />
-              <span>{isPlanExpired ? "Sharing Link Paused (Plan Expired)" : "Sharing Link Locked"}</span>
+              <span>{isBookingLinkPaused ? "Sharing Link Paused (Repay to Unpause)" : "Sharing Link Locked"}</span>
             </Link>
           ) : (
             <>
@@ -651,6 +677,68 @@ export default function OverviewPage() {
             className="px-5 py-2.5 rounded-xl bg-[#101A2B] hover:bg-navy-900 text-[#C49A46] font-mono text-xs font-bold uppercase tracking-wider shadow-sm flex items-center gap-2 cursor-pointer shrink-0"
           >
             <span>Set Up Business Profile →</span>
+          </Link>
+        </div>
+      )}
+
+      {/* 5 Days Plan Expiry Warning Banner (CRITICAL USER REQUIREMENT) */}
+      {isExpiringSoon && (
+        <div className="p-5 rounded-2xl bg-amber-500/10 dark:bg-amber-950/40 border-2 border-amber-500/60 dark:border-amber-500/50 text-amber-950 dark:text-amber-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-800 dark:text-amber-300 shrink-0">
+              <Clock className="w-5 h-5 text-amber-700 dark:text-amber-400" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider bg-amber-500 text-white dark:bg-amber-400 dark:text-slate-900 px-2.5 py-0.5 rounded-full">
+                  EXPIRES IN {daysRemaining} DAY{daysRemaining === 1 ? "" : "S"}
+                </span>
+                <span className="text-xs font-bold uppercase text-amber-900 dark:text-amber-200">
+                  {isBusiness ? "Premium Plan (₹999/mo)" : "Starter Plan (₹499/mo)"} Due on {formattedExpiryDate}
+                </span>
+              </div>
+              <p className="text-xs text-amber-900/90 dark:text-amber-300 mt-1 leading-relaxed">
+                Your subscription plan will expire in {daysRemaining} day{daysRemaining === 1 ? "" : "s"} on {formattedExpiryDate}. Renew your plan now to ensure your public booking link stays active without interruption. All your client appointments, staff schedules, and customer records remain 100% safe.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/app/subscription#plans"
+            className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#03522b] text-white font-mono text-xs font-bold uppercase shadow-sm flex items-center gap-2 shrink-0 cursor-pointer transition-all"
+          >
+            <span>Renew Plan ({isBusiness ? "₹999" : "₹499"}) →</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      )}
+
+      {/* AutoPay Cancelled via UPI App Banner (CRITICAL USER REQUIREMENT) */}
+      {isMandateCancelled && !isPlanExpired && (
+        <div className="p-5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-400 dark:border-rose-600/50 text-rose-950 dark:text-rose-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-rose-200 text-rose-900 dark:bg-rose-900/60 dark:text-rose-200 shrink-0">
+              <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider bg-rose-600 text-white px-2.5 py-0.5 rounded-full">
+                  AUTOPAY CANCELLED
+                </span>
+                <span className="text-xs font-bold uppercase text-rose-900 dark:text-rose-200">
+                  Public Booking Link Paused
+                </span>
+              </div>
+              <p className="text-xs text-rose-900/80 dark:text-rose-300 mt-1 leading-relaxed">
+                AutoPay was cancelled in your UPI app, and your public booking link is currently paused from taking new client bookings. All your appointments, customer records, staff, and business profile data are safely preserved. Repay your chosen plan below to unpause your link immediately.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/app/subscription#plans"
+            className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#03522b] text-white font-mono text-xs font-bold uppercase shadow-sm flex items-center gap-2 shrink-0 cursor-pointer transition-all"
+          >
+            <span>Repay &amp; Unpause Link →</span>
+            <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       )}

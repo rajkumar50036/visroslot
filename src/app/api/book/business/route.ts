@@ -452,12 +452,13 @@ export async function GET(request: Request) {
         (bData.subscription_expires_at && new Date(bData.subscription_expires_at) < now) ||
         (bData.subscription_status || "").toLowerCase() === "expired");
 
-    // RULE 1: If recurring renewal not done, mandate halted, failed, explicitly PAUSED, or expired
+    // RULE 1: If recurring renewal not done, mandate halted, cancelled via UPI, failed, explicitly PAUSED, or expired
     const isExplicitlyPaused =
       !isFounder &&
       !bData.lifetime_free &&
       (bData.publicBookingStatus === "PAUSED" ||
         (bData.subscription_status || "").toLowerCase() === "halted" ||
+        (bData.subscription_status || "").toLowerCase() === "cancelled" ||
         (bData.subscription_status || "").toLowerCase() === "payment_failed");
 
     if (isExplicitlyPaused || isBusExpired || (quotaCheck as any)?.canAcceptBooking === false || (quotaCheck as any)?.isPaused === true) {

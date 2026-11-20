@@ -1532,10 +1532,14 @@ function OnboardingContent() {
                 Step 2 of 8 • Subscription Plan
               </span>
               <h2 className="font-display text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-                Choose Your Plan & Activate 7-Day Free Trial
+                {isOldUser
+                  ? "Choose Your Plan & Reactivate Booking Link"
+                  : "Choose Your Plan & Activate 7-Day Free Trial"}
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                Both plans include a 7-day risk-free trial. Zero rupees are charged today.
+                {isOldUser
+                  ? "Direct instant payment for returning business owners. Activate your plan to unpause your public booking link immediately."
+                  : "Both plans include a 7-day risk-free trial. Zero rupees are charged today."}
               </p>
 
               {/* Billing Toggle */}
@@ -1601,7 +1605,9 @@ function OnboardingContent() {
                       /{billingCycle === "monthly" ? "month" : "year"}
                     </span>
                   </div>
-                  <p className="text-xs text-emerald-600 font-bold">✓ 7-Day Free Trial Included</p>
+                  <p className="text-xs text-emerald-600 font-bold">
+                    {isOldUser ? "✓ Direct Plan Activation (No Trial)" : "✓ 7-Day Free Trial Included"}
+                  </p>
 
                   <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-300 pt-2 border-t border-slate-200 dark:border-[#D8DED8]/20">
                     <li>• Maximum 3 staff members</li>
@@ -1641,7 +1647,9 @@ function OnboardingContent() {
                       /{billingCycle === "monthly" ? "month" : "year"}
                     </span>
                   </div>
-                  <p className="text-xs text-emerald-600 font-bold">✓ 7-Day Free Trial Included</p>
+                  <p className="text-xs text-emerald-600 font-bold">
+                    {isOldUser ? "✓ Direct Plan Activation (No Trial)" : "✓ 7-Day Free Trial Included"}
+                  </p>
 
                   <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-300 pt-2 border-t border-slate-200 dark:border-[#D8DED8]/20">
                     <li>• Maximum 10 staff members</li>
@@ -1741,24 +1749,22 @@ function OnboardingContent() {
                       {paymentProcessing ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin text-white" />
-                          <span>Transferring to Razorpay Payment Page...</span>
+                          <span>Opening Payment Gateway...</span>
+                        </>
+                      ) : isOldUser ? (
+                        <>
+                          <ShieldCheck className="w-4 h-4 text-[#9EF6B6]" />
+                          <span>
+                            Pay ₹{selectedPlan === "business" ? (billingCycle === "yearly" ? "9,990" : "999") : (billingCycle === "yearly" ? "4,990" : "499")} &amp; Unpause Booking Link →
+                          </span>
                         </>
                       ) : (
                         <>
                           <ShieldCheck className="w-4 h-4 text-[#9EF6B6]" />
-                          <span>Start 7-Day Free Trial • Transfer to Razorpay Payment Page →</span>
+                          <span>Start 7-Day Free Trial (₹0 Today) • Set Up AutoPay →</span>
                         </>
                       )}
                     </button>
-                    {hostedMandateUrl && !isPaymentVerified && (
-                      <a
-                        href={hostedMandateUrl}
-                        className="px-5 py-3 rounded-full bg-[#046A38]/10 hover:bg-[#046A38]/20 border border-[#046A38] text-[#046A38] dark:text-[#9EF6B6] font-mono font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Open Razorpay Page ↗</span>
-                      </a>
-                    )}
                   </div>
                 )}
               </div>

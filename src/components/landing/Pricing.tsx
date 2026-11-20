@@ -18,19 +18,34 @@ import {
   Loader2,
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { doc, getDoc } from "firebase/firestore";
 
 export default function Pricing() {
   const router = useRouter();
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isOldUser, setIsOldUser] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   useEffect(() => {
-    const { auth, isConfigured } = getFirebaseClient();
+    const { auth, db, isConfigured } = getFirebaseClient();
     if (isConfigured && auth) {
-      const unsub = auth.onAuthStateChanged((user) => {
+      const unsub = auth.onAuthStateChanged(async (user) => {
         if (user) {
           setIsLoggedIn(true);
+          if (db) {
+            try {
+              const uSnap = await getDoc(doc(db, "users", user.uid));
+              if (uSnap.exists()) {
+                const u = uSnap.data();
+                if (u.trial_used || u.payment_verified || u.paymentVerified || u.subscription_status) {
+                  setIsOldUser(true);
+                }
+              }
+            } catch (e) {
+              console.warn("User trial check notice:", e);
+            }
+          }
         } else {
           const hasCookie =
             typeof document !== "undefined" &&
@@ -171,7 +186,7 @@ export default function Pricing() {
                   Standard Plan
                 </span>
                 <span className="text-[11px] bg-[#F7F6F0] dark:bg-[#10251D] text-[#10251D] dark:text-[#FFFFFF] px-2.5 py-0.5 rounded font-semibold border border-[#D8DED8] dark:border-[#D8DED8]/20">
-                  7-Day Free Trial
+                  {isOldUser ? "Direct Plan Activation" : "7-Day Free Trial"}
                 </span>
               </div>
 
@@ -252,9 +267,15 @@ export default function Pricing() {
                 onClick={() => handleGetStarted("starter")}
                 className="w-full bg-[#046A38] hover:bg-[#03522b] text-white py-3.5 rounded-md text-xs sm:text-sm font-bold text-center transition-all shadow-md active:scale-95 cursor-pointer flex flex-col items-center justify-center gap-0.5"
               >
-                <span>Start 7-Day Free Trial (₹0 Today)</span>
+                <span>
+                  {isOldUser
+                    ? `Pay ₹${billingCycle === "monthly" ? "499" : "4,990"} & Activate Starter`
+                    : "Start 7-Day Free Trial (₹0 Today)"}
+                </span>
                 <span className="text-[10px] font-normal text-[#9EF6B6]">
-                  Razorpay AutoPay Setup • Cancel Anytime
+                  {isOldUser
+                    ? "Direct Instant Activation • Unpauses Booking Link"
+                    : "Razorpay AutoPay Setup • Cancel Anytime"}
                 </span>
               </button>
             </div>
@@ -272,7 +293,7 @@ export default function Pricing() {
                   Enterprise Suite
                 </span>
                 <span className="text-[11px] bg-[#FFFFFF]/10 text-[#9EF6B6] px-2.5 py-0.5 rounded font-semibold border border-[#FFFFFF]/10">
-                  7-Day Free Trial
+                  {isOldUser ? "Direct Plan Activation" : "7-Day Free Trial"}
                 </span>
               </div>
 
@@ -353,9 +374,15 @@ export default function Pricing() {
                 onClick={() => handleGetStarted("premium")}
                 className="w-full bg-[#046A38] hover:bg-[#03522b] text-[#FFFFFF] py-3.5 rounded-md text-xs sm:text-sm font-bold text-center transition-all shadow-md active:scale-95 cursor-pointer ring-2 ring-[#9EF6B6]/50 flex flex-col items-center justify-center gap-0.5"
               >
-                <span>Start 7-Day Free Trial (₹0 Today)</span>
+                <span>
+                  {isOldUser
+                    ? `Pay ₹${billingCycle === "monthly" ? "999" : "9,990"} & Activate Premium`
+                    : "Start 7-Day Free Trial (₹0 Today)"}
+                </span>
                 <span className="text-[10px] font-normal text-[#9EF6B6]">
-                  Razorpay AutoPay Setup • Cancel Anytime
+                  {isOldUser
+                    ? "Direct Instant Activation • Unpauses Booking Link"
+                    : "Razorpay AutoPay Setup • Cancel Anytime"}
                 </span>
               </button>
             </div>

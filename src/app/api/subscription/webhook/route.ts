@@ -500,14 +500,15 @@ export async function POST(req: NextRequest) {
         }
 
         if (businessId) {
-          const hasAccessExpired = new Date(accessEndsAt) <= now;
+          // USER DIRECTIVE: When autopay is cancelled in UPI app, pause the public booking link immediately!
+          // User data (appointments, staff, services, reviews, tables) is 100% preserved and never deleted.
           await db.collection("businesses").doc(businessId).update({
             cancellationStatus: "CANCELLED",
             mandateStatus: "REVOKED_VIA_UPI_APP",
             auto_debit_enabled: false,
-            publicBookingStatus: hasAccessExpired ? "PAUSED" : "ACTIVE",
-            publicBookingPauseReason: hasAccessExpired ? "SUBSCRIPTION_CANCELLED" : null,
-            subscription_status: hasAccessExpired ? "expired" : "cancelled",
+            publicBookingStatus: "PAUSED",
+            publicBookingPauseReason: "AUTOPAY_CANCELLED_UPI",
+            subscription_status: "cancelled",
             updated_at: nowIso,
             updatedAt: nowIso,
           });

@@ -275,9 +275,37 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* Mobile Menu Button */}
+          {/* Mobile Actions: Theme Toggle + Sign In / Profile + Menu Button */}
           <div className="flex items-center gap-2 lg:hidden">
             <ThemeToggle variant="compact" size="sm" />
+
+            {/* Mobile Sign In button beside theme mode, or Profile button if already logged in */}
+            {userSession ? (
+              <Link
+                href={userSession.hasBusiness ? "/app/overview" : "/profile"}
+                className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/30 shadow-xs"
+                title="My Profile"
+              >
+                {userSession.photoURL ? (
+                  <img src={userSession.photoURL} alt="" className="w-5 h-5 rounded-full object-cover ring-1 ring-[#046A38]" />
+                ) : (
+                  <div className="w-5 h-5 rounded-full bg-[#046A38] text-white font-bold text-[10px] flex items-center justify-center">
+                    {userSession.displayName.charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <span className="text-[11px] font-bold text-[#10251D] dark:text-[#FFFFFF] max-w-[70px] truncate">
+                  Profile
+                </span>
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                className="px-2.5 py-1 rounded-md bg-[#046A38] text-[#FFFFFF] text-xs font-bold hover:bg-[#03522b] transition-colors shadow-xs"
+              >
+                Sign In
+              </Link>
+            )}
+
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}

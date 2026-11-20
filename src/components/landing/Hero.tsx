@@ -108,19 +108,11 @@ export default function Hero() {
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
 
-              <button
-                type="button"
-                onClick={handleScrollToPricing}
-                className="w-full sm:w-auto bg-[#FFFFFF]/10 hover:bg-[#FFFFFF]/20 border border-[#FFFFFF]/30 text-[#FFFFFF] px-5 py-3.5 rounded-md text-xs sm:text-sm font-semibold transition-all flex items-center justify-center cursor-pointer"
-              >
-                <span>View Plans (₹0 Today)</span>
-              </button>
-
               <a
                 href="#how-it-works"
-                className="w-full sm:w-auto bg-[#FFFFFF]/5 hover:bg-[#FFFFFF]/15 border border-[#FFFFFF]/20 text-[#D8DED8] px-4 py-3.5 rounded-md text-xs sm:text-sm font-semibold transition-all flex items-center justify-center cursor-pointer"
+                className="w-full sm:w-auto bg-[#FFFFFF]/10 hover:bg-[#FFFFFF]/20 border border-[#FFFFFF]/30 text-[#FFFFFF] px-5 py-3.5 rounded-md text-xs sm:text-sm font-semibold transition-all flex items-center justify-center cursor-pointer"
               >
-                <span>How It Works</span>
+                <span>3 Simple Steps</span>
               </a>
             </div>
 

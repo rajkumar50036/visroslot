@@ -26,6 +26,12 @@ export default {
     
     const responseHeaders = new Headers(response.headers);
     
+    // Rewrite any redirects back to visroslot.pages.dev
+    const loc = responseHeaders.get("location");
+    if (loc && loc.includes(workerHost)) {
+      responseHeaders.set("location", loc.replaceAll(workerHost, "visroslot.pages.dev"));
+    }
+    
     if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/assets/")) {
       responseHeaders.set("Cache-Control", "public, max-age=31536000, immutable");
     } else {

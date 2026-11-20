@@ -17,6 +17,12 @@ export async function GET(req: NextRequest) {
 }
 
 async function handleCallback(req: NextRequest) {
+  const rawForwardedHost = req.headers.get("x-forwarded-host") || "";
+  const isInternalWorker = rawForwardedHost.includes("workers.dev");
+  const baseUrl = (!isInternalWorker && rawForwardedHost)
+    ? `${req.headers.get("x-forwarded-proto") || "https"}://${rawForwardedHost}`
+    : "https://visroslot.pages.dev";
+
   try {
     const url = new URL(req.url);
     let paymentId: string | null = url.searchParams.get("razorpay_payment_id");
@@ -74,7 +80,7 @@ async function handleCallback(req: NextRequest) {
 
     if (!isSignatureValid) {
       console.error("[Callback Security Warning]: Invalid signature received in Razorpay callback.");
-      return NextResponse.redirect(new URL("/onboarding?step=plan&error=invalid_signature", req.url), 303);
+      return NextResponse.redirect(new URL("/onboarding?step=plan&error=invalid_signature", baseUrl), 303);
     }
 
     // Persist verified trial status in Firestore
@@ -143,7 +149,7 @@ async function handleCallback(req: NextRequest) {
     }
 
     // DIRECT REDIRECT TO NEXT STEP: CREATE BUSINESS PROFILE
-    const redirectUrl = new URL("/onboarding?step=profile&verified=true", req.url);
+    const redirectUrl = new URL("/onboarding?step=profile&verified=true", baseUrl);
     const response = NextResponse.redirect(redirectUrl, 303);
 
     // Ensure session cookie is refreshed
@@ -163,6 +169,6 @@ async function handleCallback(req: NextRequest) {
     return response;
   } catch (err: any) {
     console.error("Error in subscription callback:", err);
-    return NextResponse.redirect(new URL("/onboarding?step=profile", req.url), 303);
+    return NextResponse.redirect(new URL("/onboarding?step=profile", baseUrl), 303);
   }
 }

@@ -37,9 +37,9 @@ export default function Hero() {
         document.cookie.includes("slotora_session="));
 
     if (hasSession) {
-      router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=monthly`);
+      router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=monthly&auto=true`);
     } else {
-      router.push(`/register?step=plan&plan=${canonicalPlan}&cycle=monthly`);
+      router.push(`/register?step=plan&plan=${canonicalPlan}&cycle=monthly&auto=true`);
     }
   };
 

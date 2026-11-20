@@ -122,7 +122,7 @@ function RegisterForm() {
       }
 
       if (accountType === "owner") {
-        router.push(`/onboarding?step=plan&plan=${planParam}&cycle=${cycleParam}`);
+        router.push(`/onboarding?step=plan&plan=${planParam}&cycle=${cycleParam}&auto=true`);
       } else {
         router.push("/profile");
       }
@@ -221,7 +221,7 @@ function RegisterForm() {
 
       setTimeout(() => {
         if (accountType === "owner") {
-          router.push(`/onboarding?step=plan&plan=${planParam}&cycle=${cycleParam}`);
+          router.push(`/onboarding?step=plan&plan=${planParam}&cycle=${cycleParam}&auto=true`);
         } else {
           router.push("/profile");
         }

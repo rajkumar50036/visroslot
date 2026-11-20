@@ -458,6 +458,63 @@ function OnboardingContent() {
     };
   }, [router, initialPlanParam, initialCycleParam, initialStepParam]);
 
+  // Auto-transfer to Razorpay payment page if auto=true or plan passed
+  const autoTriggerParam = searchParams.get("auto");
+  useEffect(() => {
+    if (
+      !loadingInitial &&
+      currentStep === 2 &&
+      !isPaymentVerified &&
+      !paymentProcessing &&
+      autoTriggerParam === "true"
+    ) {
+      const timer = setTimeout(() => {
+        handleAuthorizePlanGateway(false);
+      }, 350);
+      return () => clearTimeout(timer);
+    }
+  }, [loadingInitial, currentStep, isPaymentVerified, autoTriggerParam]);
+
+  // Real-time AutoPay mandate synchronization poller
+  useEffect(() => {
+    if (isPaymentVerified || !currentUser?.uid || currentStep !== 2) return;
+
+    const intervalId = setInterval(async () => {
+      try {
+        const res = await fetch("/api/subscription/sync-mandate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            businessId: businessId || `pending_${currentUser.uid}`,
+            userId: currentUser.uid,
+          }),
+        });
+        const data = await res.json();
+        if (
+          data.verified === true ||
+          data.mandateStatus === "AUTHORIZED" ||
+          data.subscriptionStatus === "active" ||
+          data.subscriptionStatus === "trialing" ||
+          data.subscriptionStatus === "authenticated"
+        ) {
+          clearInterval(intervalId);
+          setIsPaymentVerified(true);
+          setIsTrialActive(true);
+          setFeedbackSuccess("AutoPay verified! Redirecting to business profile...");
+          if (typeof window !== "undefined") {
+            window.location.href = "/onboarding?step=profile&verified=true";
+          } else {
+            advanceToStep(3);
+          }
+        }
+      } catch (e) {
+        // Polling retry non-fatal
+      }
+    }, 3500);
+
+    return () => clearInterval(intervalId);
+  }, [isPaymentVerified, currentUser?.uid, currentStep, businessId]);
+
   // Persist progress helper
   const persistProgress = async (stepToSave: number) => {
     if (!currentUser?.uid) return;
@@ -553,14 +610,20 @@ function OnboardingContent() {
       }
 
       // 3. Open Razorpay Checkout Modal (AutoPay Mandate Setup with ₹2 Token or Direct Plan)
+      const callbackUrl =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/api/subscription/callback?userId=${uid || ""}&plan=${selectedPlan}&cycle=${billingCycle}`
+          : "https://visroslot.pages.dev/api/subscription/callback";
+
       const options: any = {
         key: orderData.keyId,
         name: "VISROSLOT",
         image: "/icons/icon-192x192.png",
+        callback_url: callbackUrl,
         prefill: {
-          name: currentUser?.displayName || name || "Business Owner",
+          name: currentUser?.fullName || currentUser?.displayName || name || "Business Owner",
           email: currentUser?.email || "",
-          contact: phone || "",
+          contact: phone || currentUser?.phone || "",
         },
         theme: {
           color: "#046A38", // Strict VISROSLOT Emerald Green
@@ -610,8 +673,8 @@ function OnboardingContent() {
             setIsTrialActive(isTrialFlow);
             setFeedbackSuccess(
               isTrialFlow
-                ? "AutoPay mandate verified! ₹2 verification token has been refunded to your bank account. Step 3 unlocked."
-                : "Subscription payment confirmed! Step 3 unlocked."
+                ? "AutoPay mandate verified! ₹2 verification token has been refunded to your bank account. Redirecting to business profile..."
+                : "Subscription payment confirmed! Redirecting to business profile..."
             );
 
             // Update user in Firestore
@@ -637,15 +700,14 @@ function OnboardingContent() {
               );
             }
 
-            // ONLY AFTER VERIFICATION SUCCESS: ADVANCE TO STEP 3
-            advanceToStep(3);
-            setTimeout(() => {
-              const el = document.getElementById("business-name-input");
-              if (el) {
-                el.scrollIntoView({ behavior: "smooth", block: "center" });
-                el.focus();
-              }
-            }, 200);
+            // WHEN AUTOPAY IS VERIFIED -> REDIRECT TO NEXT STEP (CREATE BUSINESS PROFILE)
+            setMaxUnlockedStep((prev) => Math.max(prev, 3));
+            setCurrentStep(3);
+            if (typeof window !== "undefined") {
+              window.location.href = "/onboarding?step=profile&verified=true";
+            } else {
+              advanceToStep(3);
+            }
           } catch (verErr: any) {
             setFeedbackError(verErr.message || "Payment verification failed.");
           } finally {
@@ -726,7 +788,11 @@ function OnboardingContent() {
         setIsPaymentVerified(true);
         setIsTrialActive(true);
         setFeedbackSuccess("AutoPay mandate verified! Proceeding to business profile...");
-        advanceToStep(3);
+        if (typeof window !== "undefined") {
+          window.location.href = "/onboarding?step=profile&verified=true";
+        } else {
+          advanceToStep(3);
+        }
       } else {
         setFeedbackError(
           "AutoPay mandate is pending authorization in your UPI app. Please complete authorization and try again."
@@ -1698,24 +1764,35 @@ function OnboardingContent() {
                     <span>Payment Verified • Unlock Step 3 →</span>
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={paymentProcessing}
-                    onClick={() => handleAuthorizePlanGateway(false)}
-                    className="px-8 py-3.5 rounded-full text-xs font-bold font-mono uppercase text-white bg-[#046A38] hover:bg-[#043D2E] shadow-md transition-all flex items-center gap-2 disabled:opacity-60 cursor-pointer"
-                  >
-                    {paymentProcessing ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin text-white" />
-                        <span>Connecting Razorpay...</span>
-                      </>
-                    ) : (
-                      <>
-                        <ShieldCheck className="w-4 h-4 text-white" />
-                        <span>Authorize &amp; Activate 7-Day Trial →</span>
-                      </>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={paymentProcessing}
+                      onClick={() => handleAuthorizePlanGateway(false)}
+                      className="px-8 py-3.5 rounded-full text-xs font-bold font-mono uppercase text-white bg-[#046A38] hover:bg-[#03522b] shadow-md transition-all flex items-center gap-2 disabled:opacity-60 cursor-pointer ring-2 ring-[#9EF6B6]/50"
+                    >
+                      {paymentProcessing ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin text-white" />
+                          <span>Transferring to Razorpay Payment Page...</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShieldCheck className="w-4 h-4 text-[#9EF6B6]" />
+                          <span>Start 7-Day Free Trial • Transfer to Razorpay Payment Page →</span>
+                        </>
+                      )}
+                    </button>
+                    {hostedMandateUrl && !isPaymentVerified && (
+                      <a
+                        href={hostedMandateUrl}
+                        className="px-5 py-3 rounded-full bg-[#046A38]/10 hover:bg-[#046A38]/20 border border-[#046A38] text-[#046A38] dark:text-[#9EF6B6] font-mono font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Open Razorpay Page ↗</span>
+                      </a>
                     )}
-                  </button>
+                  </div>
                 )}
               </div>
             </div>

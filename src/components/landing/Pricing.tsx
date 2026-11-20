@@ -63,18 +63,18 @@ export default function Pricing() {
               if (isVerified) {
                 router.push("/app/overview");
               } else {
-                router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}`);
+                router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
               }
             })
             .catch(() => {
-              router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}`);
+              router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
             });
         });
         return;
       }
-      router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}`);
+      router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
     } else {
-      router.push(`/register?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}`);
+      router.push(`/register?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
     }
   };
 

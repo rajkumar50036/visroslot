@@ -68,7 +68,8 @@ function LoginForm() {
       return "/onboarding?step=profile";
     }
 
-    return resume.nextRoute.startsWith("/onboarding") ? resume.nextRoute : "/onboarding";
+    const baseRoute = resume.nextRoute.startsWith("/onboarding") ? resume.nextRoute : "/onboarding?step=plan";
+    return baseRoute.includes("auto=") ? baseRoute : `${baseRoute}${baseRoute.includes("?") ? "&" : "?"}auto=true`;
   };
 
   // Prevent double login prompt: Automatically redirect already authenticated users

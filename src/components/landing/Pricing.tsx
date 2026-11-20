@@ -43,48 +43,22 @@ export default function Pricing() {
     }
   }, []);
 
-  const [transferringPlan, setTransferringPlan] = useState<string | null>(null);
-
-  const handleGetStarted = async (plan: "starter" | "premium" | "professional" | "business") => {
+  const handleGetStarted = (plan: "starter" | "premium" | "professional" | "business") => {
     const canonicalPlan = plan === "premium" || plan === "business" ? "business" : "professional";
-    setTransferringPlan(canonicalPlan);
 
-    try {
-      const res = await fetch("/api/subscription/create-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          plan: canonicalPlan,
-          cycle: billingCycle,
-          trial: true,
-        }),
-      });
+    const hasSession =
+      typeof document !== "undefined" &&
+      (document.cookie.includes("visroslot_session=") ||
+        document.cookie.includes("slotora_session="));
 
-      const data = await res.json();
-
-      // If user already has an active subscription, bypass directly to dashboard
-      if (data.alreadySubscribed) {
-        router.push("/app/overview");
-        return;
-      }
-
-      // DIRECT TRANSFER TO RAZORPAY PAYMENT PAGE
-      if (data.shortUrl) {
-        if (data.userId && typeof document !== "undefined") {
-          document.cookie = `visroslot_session=${data.userId}; path=/; max-age=604800; SameSite=Lax`;
-          document.cookie = `slotora_session=${data.userId}; path=/; max-age=604800; SameSite=Lax`;
-        }
-        window.location.href = data.shortUrl;
-        return;
-      }
-
-      router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
-    } catch (err) {
-      console.error("Direct transfer error in pricing:", err);
-      router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
-    } finally {
-      setTransferringPlan(null);
+    if (!hasSession && !isLoggedIn) {
+      // USER DIRECTIVE: First redirect to login page so user is not lost!
+      router.push(`/login?next=/onboarding?step=plan&plan=${canonicalPlan}`);
+      return;
     }
+
+    // If logged in, go to onboarding plan step where Razorpay in-page modal opens
+    router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
   };
 
   const comparisonFeatures = [
@@ -275,23 +249,13 @@ export default function Pricing() {
             <div className="pt-6">
               <button
                 type="button"
-                disabled={Boolean(transferringPlan)}
                 onClick={() => handleGetStarted("starter")}
-                className="w-full bg-[#046A38] hover:bg-[#03522b] text-white py-3.5 rounded-md text-xs sm:text-sm font-bold text-center transition-all shadow-md active:scale-95 cursor-pointer flex flex-col items-center justify-center gap-0.5 disabled:opacity-80"
+                className="w-full bg-[#046A38] hover:bg-[#03522b] text-white py-3.5 rounded-md text-xs sm:text-sm font-bold text-center transition-all shadow-md active:scale-95 cursor-pointer flex flex-col items-center justify-center gap-0.5"
               >
-                {transferringPlan === "professional" ? (
-                  <div className="flex items-center gap-2 py-1">
-                    <Loader2 className="w-4 h-4 animate-spin text-white" />
-                    <span>Transferring to Razorpay...</span>
-                  </div>
-                ) : (
-                  <>
-                    <span>Start 7-Day Free Trial (₹0 Today)</span>
-                    <span className="text-[10px] font-normal text-[#9EF6B6]">
-                      Razorpay AutoPay Setup • Cancel Anytime
-                    </span>
-                  </>
-                )}
+                <span>Start 7-Day Free Trial (₹0 Today)</span>
+                <span className="text-[10px] font-normal text-[#9EF6B6]">
+                  Razorpay AutoPay Setup • Cancel Anytime
+                </span>
               </button>
             </div>
           </div>
@@ -386,23 +350,13 @@ export default function Pricing() {
             <div className="pt-6">
               <button
                 type="button"
-                disabled={Boolean(transferringPlan)}
                 onClick={() => handleGetStarted("premium")}
-                className="w-full bg-[#046A38] hover:bg-[#03522b] text-[#FFFFFF] py-3.5 rounded-md text-xs sm:text-sm font-bold text-center transition-all shadow-md active:scale-95 cursor-pointer ring-2 ring-[#9EF6B6]/50 flex flex-col items-center justify-center gap-0.5 disabled:opacity-80"
+                className="w-full bg-[#046A38] hover:bg-[#03522b] text-[#FFFFFF] py-3.5 rounded-md text-xs sm:text-sm font-bold text-center transition-all shadow-md active:scale-95 cursor-pointer ring-2 ring-[#9EF6B6]/50 flex flex-col items-center justify-center gap-0.5"
               >
-                {transferringPlan === "business" ? (
-                  <div className="flex items-center gap-2 py-1">
-                    <Loader2 className="w-4 h-4 animate-spin text-white" />
-                    <span>Transferring to Razorpay...</span>
-                  </div>
-                ) : (
-                  <>
-                    <span>Start 7-Day Free Trial (₹0 Today)</span>
-                    <span className="text-[10px] font-normal text-[#9EF6B6]">
-                      Razorpay AutoPay Setup • Cancel Anytime
-                    </span>
-                  </>
-                )}
+                <span>Start 7-Day Free Trial (₹0 Today)</span>
+                <span className="text-[10px] font-normal text-[#9EF6B6]">
+                  Razorpay AutoPay Setup • Cancel Anytime
+                </span>
               </button>
             </div>
           </div>

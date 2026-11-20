@@ -609,11 +609,6 @@ function OnboardingContent() {
 
       const RazorpaySDK = (window as any).Razorpay;
       if (!RazorpaySDK) {
-        // Fallback: If SDK cannot load on client, redirect directly to Razorpay's hosted AutoPay link
-        if (orderData.shortUrl) {
-          window.location.href = orderData.shortUrl;
-          return;
-        }
         throw new Error("Razorpay gateway SDK unavailable. Please check your network connection.");
       }
 
@@ -736,13 +731,8 @@ function OnboardingContent() {
       rzpInstance.on("payment.failed", (resp: any) => {
         const desc = resp.error?.description || "";
         if (desc.toLowerCase().includes("website") || desc.toLowerCase().includes("match")) {
-          // If Razorpay domain check blocks domain, seamlessly redirect to official rzp.io checkout!
-          if (orderData.shortUrl) {
-            window.location.href = orderData.shortUrl;
-            return;
-          }
           setFeedbackError(
-            `Razorpay Domain Notice: ${getPlatformDisplayHost()} needs to be registered in your Razorpay Dashboard. You can also click 'Open Portal ↗' below to authorize directly on Razorpay's servers.`
+            `Razorpay Domain Notice: ${getPlatformDisplayHost()} needs to be registered in your Razorpay Dashboard.`
           );
         } else if (
           desc.toLowerCase().includes("restricted") ||
@@ -1697,38 +1687,7 @@ function OnboardingContent() {
               </div>
             </div>
 
-            {/* Direct Razorpay Hosted Portal Option */}
-            {hostedMandateUrl && (
-              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-slate-800 dark:text-amber-200 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
-                <div className="space-y-1 text-left">
-                  <span className="font-bold font-mono text-xs text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    Direct Portal Option (Official Razorpay Server):
-                  </span>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                    If mobile popup is blocked by your browser, open Razorpay&apos;s verified authorization link directly:
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <a
-                    href={hostedMandateUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-4 py-2.5 rounded-full bg-[#046A38] text-white font-mono font-bold text-xs uppercase shadow hover:bg-[#043D2E] transition-all whitespace-nowrap cursor-pointer flex items-center gap-1"
-                  >
-                    Open Portal ↗
-                  </a>
-                  <button
-                    type="button"
-                    onClick={checkMandateStatusDirect}
-                    disabled={checkingMandateStatus}
-                    className="px-4 py-2.5 rounded-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 text-xs font-mono font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 shadow-xs whitespace-nowrap cursor-pointer"
-                  >
-                    {checkingMandateStatus ? "Checking..." : "I have completed setup ✓"}
-                  </button>
-                </div>
-              </div>
-            )}
+
 
             {/* Verified Mandate Banner */}
             {isPaymentVerified && (

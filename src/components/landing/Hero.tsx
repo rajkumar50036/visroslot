@@ -31,44 +31,21 @@ export default function Hero() {
     }
   };
 
-  const handleSelectQuickPlan = async (plan: "starter" | "premium") => {
+  const handleSelectQuickPlan = (plan: "starter" | "premium") => {
     const canonicalPlan = plan === "premium" ? "business" : "professional";
-    setTransferringPlan(plan);
+    const hasSession =
+      typeof document !== "undefined" &&
+      (document.cookie.includes("visroslot_session=") ||
+        document.cookie.includes("slotora_session="));
 
-    try {
-      const res = await fetch("/api/subscription/create-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          plan: canonicalPlan,
-          cycle: "monthly",
-          trial: true,
-        }),
-      });
-
-      const data = await res.json();
-
-      if (data.alreadySubscribed) {
-        router.push("/app/overview");
-        return;
-      }
-
-      if (data.shortUrl) {
-        if (data.userId && typeof document !== "undefined") {
-          document.cookie = `visroslot_session=${data.userId}; path=/; max-age=604800; SameSite=Lax`;
-          document.cookie = `slotora_session=${data.userId}; path=/; max-age=604800; SameSite=Lax`;
-        }
-        window.location.href = data.shortUrl;
-        return;
-      }
-
-      router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=monthly&auto=true`);
-    } catch (err) {
-      console.error("Direct payment transfer error:", err);
-      router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=monthly&auto=true`);
-    } finally {
-      setTransferringPlan(null);
+    if (!hasSession) {
+      // First login before payment so user is never lost!
+      router.push(`/login?next=/onboarding?step=plan&plan=${canonicalPlan}`);
+      return;
     }
+
+    // If logged in, proceed to onboarding plan step where the in-page Razorpay modal opens
+    router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=monthly&auto=true`);
   };
 
   return (
@@ -142,20 +119,13 @@ export default function Hero() {
                     <p className="text-[11px] text-[#D8DED8] mt-1">Up to 3 Staff • 300 Bookings</p>
                   </div>
                   <div className="mt-2 text-[11px] font-bold text-[#9EF6B6] flex items-center gap-1.5 group-hover:underline">
-                    {transferringPlan === "starter" ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#9EF6B6]" />
-                        <span>Transferring to Razorpay...</span>
-                      </>
-                    ) : (
-                      <span>Start 7-Day Trial →</span>
-                    )}
+                    <span>Start 7-Day Trial →</span>
                   </div>
                 </div>
 
                 {/* Premium Plan Mini-Card */}
                 <div
-                  onClick={() => !transferringPlan && handleSelectQuickPlan("premium")}
+                  onClick={() => handleSelectQuickPlan("premium")}
                   className="p-3.5 rounded-lg bg-[#046A38]/30 hover:bg-[#046A38]/45 border-2 border-[#9EF6B6]/60 transition-all cursor-pointer relative group flex flex-col justify-between"
                 >
                   <div className="absolute -top-2.5 right-3 bg-[#9EF6B6] text-[#043D2E] text-[9px] font-mono font-bold px-2 py-0.5 rounded-full uppercase shadow-xs">
@@ -175,14 +145,7 @@ export default function Hero() {
                     <p className="text-[11px] text-[#D8DED8] mt-1">Up to 10 Staff • UNLIMITED Bookings</p>
                   </div>
                   <div className="mt-2 text-[11px] font-bold text-[#9EF6B6] flex items-center gap-1.5 group-hover:underline">
-                    {transferringPlan === "premium" ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                        <span className="text-white">Transferring to Razorpay...</span>
-                      </>
-                    ) : (
-                      <span>Start 7-Day Trial →</span>
-                    )}
+                    <span>Start 7-Day Trial →</span>
                   </div>
                 </div>
               </div>

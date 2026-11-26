@@ -169,10 +169,10 @@ export default function Pricing() {
         <div className="max-w-3xl mx-auto p-4 rounded-xl bg-[#046A38]/10 border border-[#046A38]/30 dark:border-[#9EF6B6]/30 text-center space-y-1 shadow-xs">
           <div className="flex items-center justify-center gap-2 text-xs font-mono font-bold text-[#046A38] dark:text-[#9EF6B6] uppercase">
             <Sparkles className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6]" />
-            <span>AutoPay 7-Day Free Trial: ₹0 Charged Today</span>
+            <span>AutoPay 7-Day Free Trial: ₹0 Charged Today (Up to 10 Trial Bookings)</span>
           </div>
           <p className="text-xs text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-            A temporary ₹2 verification token is debited and automatically refunded back to your bank account immediately. Recurring debit begins on Day 8 only according to your selected plan. Cancel anytime with 1 click.
+            Test all features risk-free with up to 10 real appointments during your 7-day trial. A temporary ₹2 authorization token is debited and refunded immediately by Razorpay. Recurring billing begins on Day 8 only. Cancel anytime with 1 click before Day 8 to avoid charges.
           </p>
         </div>
 

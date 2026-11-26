@@ -18,6 +18,9 @@ const BookingSchema = z.object({
   customerEmail: z.string().email("Invalid customer email address"),
   customerPhone: z.string().min(8, "Phone number is too short"),
   customerNotes: z.string().optional(),
+  dpdpConsent: z.boolean().optional(),
+  marketingConsent: z.boolean().optional(),
+  consentTimestamp: z.string().optional(),
 });
 
 function generateBookingReference(): string {
@@ -62,6 +65,9 @@ export async function POST(request: Request) {
         booking_reference: bookingReference,
         management_token: managementToken,
         status: "CONFIRMED",
+        dpdp_consent: true,
+        marketing_consent: Boolean(validated.marketingConsent),
+        consent_timestamp: validated.consentTimestamp || new Date().toISOString(),
         created_at: new Date().toISOString(),
       };
 
@@ -196,6 +202,9 @@ export async function POST(request: Request) {
           notes: validated.customerNotes || null,
           total_bookings: 1,
           last_visit_at: visitTimestamp,
+          dpdp_consent: true,
+          marketing_consent: Boolean(validated.marketingConsent),
+          consent_timestamp: validated.consentTimestamp || nowIso,
           created_at: nowIso,
           updated_at: nowIso,
         });
@@ -342,6 +351,9 @@ export async function POST(request: Request) {
             name: serviceName,
             price: servicePrice,
           },
+          dpdp_consent: true,
+          marketing_consent: Boolean(validated.marketingConsent),
+          consent_timestamp: validated.consentTimestamp || nowIso,
           created_at: nowIso,
           updated_at: nowIso,
         });

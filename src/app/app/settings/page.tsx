@@ -35,7 +35,7 @@ export default function SettingsPage() {
   const logoInputRef = useRef<HTMLInputElement>(null);
   const ownerAvatarInputRef = useRef<HTMLInputElement>(null);
 
-  const [activeTab, setActiveTab] = useState<"business" | "location" | "owner" | "rules">("business");
+  const [activeTab, setActiveTab] = useState<"business" | "location" | "owner" | "rules" | "privacy">("business");
   const [business, setBusiness] = useState<Business | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -579,6 +579,19 @@ export default function SettingsPage() {
         >
           <Sliders className="w-3.5 h-3.5" />
           <span>Booking Rules & Policies</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("privacy")}
+          className={`px-4 py-2 rounded-xl text-xs font-mono font-bold transition-all flex items-center gap-2 cursor-pointer ${
+            activeTab === "privacy"
+              ? "bg-[#046A38] text-white dark:bg-[#9EF6B6] dark:text-[#043D2E] shadow-xs"
+              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-navy-900"
+          }`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>Privacy &amp; Data (DPDP)</span>
         </button>
       </div>
 
@@ -1174,6 +1187,139 @@ export default function SettingsPage() {
                 <option value={12}>Allow cancel up to 12 hours before</option>
                 <option value={24}>Allow cancel up to 24 hours before</option>
               </select>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: Privacy, Data & DPDP Compliance */}
+      {activeTab === "privacy" && (
+        <div className="space-y-6">
+          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
+            <div className="pb-4 border-b border-slate-100 dark:border-navy-800 flex items-center justify-between">
+              <div>
+                <span className="text-xs font-mono uppercase tracking-wider text-[#046A38] dark:text-[#9EF6B6] font-bold">
+                  DPDP Act 2023 &amp; Rules 2025
+                </span>
+                <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white mt-0.5">
+                  Tenant Data Protection &amp; Privacy Rights
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Manage your data isolation controls, export your customer records, or request account erasure.
+                </p>
+              </div>
+              <ShieldCheck className="w-8 h-8 text-[#046A38] dark:text-[#9EF6B6] shrink-0" />
+            </div>
+
+            {/* Architecture Disclosures */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800">
+                <div className="font-bold text-slate-900 dark:text-white">Tenant Isolation</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Multi-tenant Cloud Firestore security rules prevent cross-business data access.</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800">
+                <div className="font-bold text-slate-900 dark:text-white">Encryption Standard</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">All customer and appointment data is encrypted in transit (TLS 1.3) and at rest (AES-256).</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800">
+                <div className="font-bold text-slate-900 dark:text-white">Grievance SLA</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Statutory 48h formal acknowledgment with resolution within 30 calendar days.</div>
+              </div>
+            </div>
+
+            {/* Action 1: Export My Business Data */}
+            <div className="p-4 rounded-xl bg-[#FAF9F3] dark:bg-navy-950 border border-[#D8DED8] dark:border-navy-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div>
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                  Download Tenant Data (Right to Access - Section 11)
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Download a machine-readable JSON archive containing your configured services, staff rosters, business metadata, and operating rules.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const exportPayload = {
+                    business,
+                    exported_at: new Date().toISOString(),
+                    tenant_id: business?.id,
+                    data_fiduciary: "VISROSLOT",
+                    statutory_standard: "DPDP Act 2023 Section 11",
+                  };
+                  const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: "application/json" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `visroslot-tenant-export-${business?.slug || "backup"}.json`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="px-4 py-2 rounded-lg bg-[#046A38] hover:bg-[#03522b] text-white text-xs font-bold transition-all shadow-xs shrink-0 cursor-pointer"
+              >
+                Download Data Archive (JSON)
+              </button>
+            </div>
+
+            {/* Action 2: Link to Statutory Requests Portal */}
+            <div className="p-4 rounded-xl bg-[#FAF9F3] dark:bg-navy-950 border border-[#D8DED8] dark:border-navy-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div>
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                  Submit Statutory Privacy Request
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Exercise statutory rights to correct records, withdraw consent, or lodge a formal grievance with the Data Protection Officer.
+                </p>
+              </div>
+              <Link
+                href="/privacy/requests"
+                target="_blank"
+                className="px-4 py-2 rounded-lg border border-[#046A38] text-[#046A38] dark:text-[#9EF6B6] hover:bg-[#046A38]/10 text-xs font-bold transition-all shrink-0"
+              >
+                Open DPDP Rights Portal →
+              </Link>
+            </div>
+
+            {/* Action 3: Account Erasure & Deletion */}
+            <div className="p-4 sm:p-5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/20 space-y-3">
+              <div className="flex items-center gap-2 text-rose-700 dark:text-rose-400">
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <h3 className="font-bold text-sm">
+                  Request Business Account Deletion (Right to Erasure - Section 12)
+                </h3>
+              </div>
+              <p className="text-xs text-rose-800/80 dark:text-rose-300/80 leading-relaxed">
+                Deactivating your account immediately pauses your public booking URL, suspends active schedules, and anonymizes your personal contact information. As mandated by Section 8(7) of the DPDP Act, historical financial invoices and tax audit transactions are retained for 7 years under Indian tax regulations.
+              </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  const confirmDel = window.confirm(
+                    "Are you sure you want to delete and anonymize your business account? This will pause your public booking page and cannot be undone."
+                  );
+                  if (!confirmDel) return;
+
+                  try {
+                    setSaving(true);
+                    const res = await fetch("/api/privacy/delete-account", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || "Failed to process account deletion.");
+
+                    alert("Your account has been deactivated and anonymized in compliance with DPDP Section 12.");
+                    window.location.href = "/";
+                  } catch (e: any) {
+                    alert(e.message || "Could not complete deletion.");
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+              >
+                Request Account Erasure &amp; Anonymization
+              </button>
             </div>
           </div>
         </div>

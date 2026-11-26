@@ -485,6 +485,93 @@ export default function CustomerProfilePage() {
                 </div>
               )}
             </div>
+
+            {/* DPDP Act 2023 Privacy & Data Rights Card */}
+            <div className="p-6 sm:p-8 rounded-lg bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 shadow-xs space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-[#D8DED8] dark:border-[#D8DED8]/20">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-[#046A38] dark:text-[#9EF6B6]" />
+                  <h3 className="font-display text-base font-bold text-[#10251D] dark:text-[#FFFFFF]">
+                    Data &amp; Privacy Rights (DPDP Act 2023)
+                  </h3>
+                </div>
+                <span className="text-[10px] font-mono font-bold bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] px-2 py-0.5 rounded uppercase">
+                  Protected
+                </span>
+              </div>
+
+              <p className="text-xs text-[#404944] dark:text-[#D8DED8] leading-relaxed">
+                Under India&apos;s Digital Personal Data Protection Act, 2023, you retain sovereign rights to access, download, correct, or request deletion of your personal contact data and past booking records.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const customerExport = {
+                      profile: { fullName, email, phone, role },
+                      recentAppointments,
+                      exported_at: new Date().toISOString(),
+                      data_fiduciary: "VISROSLOT",
+                      governing_law: "DPDP Act 2023 Section 11",
+                    };
+                    const blob = new Blob([JSON.stringify(customerExport, null, 2)], { type: "application/json" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `my-visroslot-data-${Date.now()}.json`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="px-4 py-2.5 rounded-md border border-[#D8DED8] dark:border-[#D8DED8]/30 hover:bg-[#FAF9F3] dark:hover:bg-[#10251D] text-xs font-semibold text-[#10251D] dark:text-white transition-all text-center cursor-pointer"
+                >
+                  Download My Data (JSON)
+                </button>
+
+                <Link
+                  href="/privacy/requests"
+                  className="px-4 py-2.5 rounded-md border border-[#046A38] text-[#046A38] dark:text-[#9EF6B6] hover:bg-[#046A38]/10 text-xs font-bold transition-all text-center"
+                >
+                  DPDP Rights Portal →
+                </Link>
+              </div>
+
+              <div className="pt-3 border-t border-[#D8DED8] dark:border-[#D8DED8]/15 flex items-center justify-between">
+                <div className="text-[11px] text-[#707974] dark:text-[#A7B9AA]">
+                  Need account erasure?
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const confirmDel = window.confirm(
+                      "Are you sure you want to permanently delete your account and personal records? This action complies with DPDP Section 12 and cannot be undone."
+                    );
+                    if (!confirmDel) return;
+
+                    try {
+                      setSaving(true);
+                      const res = await fetch("/api/privacy/delete-account", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ userId }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) throw new Error(data.error || "Failed to process deletion.");
+
+                      alert("Your account has been deleted and your personal details have been anonymized.");
+                      window.location.href = "/";
+                    } catch (e: any) {
+                      alert(e.message || "Failed to delete account.");
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  className="text-xs font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 underline cursor-pointer"
+                >
+                  Request Account Deletion
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </main>

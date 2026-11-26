@@ -94,6 +94,10 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
     notes: "",
   });
 
+  // DPDP Act 2023 Statutory Consent States (Non-preselected)
+  const [dpdpConsent, setDpdpConsent] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
+
   // Submission State
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -311,6 +315,9 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
           customerEmail: customer.email.trim(),
           customerPhone: customer.phone.trim(),
           customerNotes: customer.notes.trim(),
+          dpdpConsent: true,
+          marketingConsent: marketingConsent,
+          consentTimestamp: new Date().toISOString(),
         }),
       });
 
@@ -1204,6 +1211,38 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                       className="w-full px-3.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#046A38]"
                     />
                   </div>
+
+                  {/* DPDP Act 2023 Consent Management (Non-preselected) */}
+                  <div className="pt-3 pb-1 space-y-2.5 border-t border-slate-100 dark:border-slate-800">
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        required
+                        checked={dpdpConsent}
+                        onChange={(e) => setDpdpConsent(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#046A38] focus:ring-[#046A38] cursor-pointer shrink-0"
+                      />
+                      <span className="text-[11px] text-slate-600 dark:text-slate-300 leading-tight">
+                        I consent to VISROSLOT and {business?.name || "this business"} processing my contact information strictly for appointment scheduling and service confirmation under the{" "}
+                        <Link href="/privacy" target="_blank" className="text-[#046A38] dark:text-[#9EF6B6] underline font-semibold">
+                          Privacy Notice (DPDP Act 2023)
+                        </Link>
+                        . <span className="text-rose-500 font-bold">*</span>
+                      </span>
+                    </label>
+
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={marketingConsent}
+                        onChange={(e) => setMarketingConsent(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#046A38] focus:ring-[#046A38] cursor-pointer shrink-0"
+                      />
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                        I wish to receive optional promotional updates and discounts from {business?.name || "this business"}. (Optional)
+                      </span>
+                    </label>
+                  </div>
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -1215,7 +1254,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     <ArrowLeft className="w-3.5 h-3.5" /> Back
                   </button>
                   <button
-                    disabled={!customer.fullName.trim() || !customer.phone.trim()}
+                    disabled={!customer.fullName.trim() || !customer.phone.trim() || !dpdpConsent}
                     onClick={() => setStep(4)}
                     className="px-6 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#043D2E] text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50 transition-colors"
                   >
@@ -1272,6 +1311,13 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     <span className="text-slate-500 dark:text-slate-400">Price</span>
                     <span className="font-display text-base font-bold text-[#046A38]">
                       ₹{Number(selectedService?.price || 0).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-slate-800">
+                    <span className="text-slate-500 dark:text-slate-400">Privacy Notice &amp; Consent</span>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[#046A38] dark:text-[#9EF6B6] font-bold">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>DPDP Section 6 Recorded</span>
                     </span>
                   </div>
                 </div>

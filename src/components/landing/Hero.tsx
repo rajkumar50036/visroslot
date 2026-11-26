@@ -183,6 +183,9 @@ export default function Hero() {
                     visroslot.com/app/overview
                   </span>
                 </div>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold uppercase tracking-wider">
+                  DEMO DATA • PREVIEW
+                </span>
               </div>
 
               {/* Dashboard Interior */}
@@ -193,7 +196,7 @@ export default function Hero() {
                     <div className="text-[11px] text-[#A7B9AA]">Today&apos;s Bookings</div>
                     <div className="text-xl font-black text-[#FFFFFF] flex items-baseline justify-center sm:justify-start gap-1.5 mt-0.5">
                       <span className="tabular-nums">14</span>
-                      <span className="text-[10px] text-[#9EF6B6] font-normal">+18%</span>
+                      <span className="text-[10px] text-[#A7B9AA] font-normal">slots today</span>
                     </div>
                   </div>
                   <div className="bg-[#FFFFFF]/5 border border-[#D8DED8]/10 p-3 rounded-lg text-center sm:text-left">
@@ -215,7 +218,7 @@ export default function Hero() {
                 {/* Real-time Booking Stream */}
                 <div className="space-y-2">
                   <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#A7B9AA] px-1 flex items-center justify-between">
-                    <span>Upcoming Appointments Stream</span>
+                    <span>Sample Live Stream (Demo Data)</span>
                     <Link
                       href="/book/demo-salon"
                       className="text-[#9EF6B6] hover:underline normal-case font-sans font-medium"

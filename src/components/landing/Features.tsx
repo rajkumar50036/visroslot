@@ -58,8 +58,11 @@ export default function Features() {
             {/* Interactive Calendar Matrix Mini-Console */}
             <div className="bg-[#FFFFFF] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/20 rounded p-4 text-xs">
               <div className="flex items-center justify-between pb-3 border-b border-[#D8DED8] dark:border-[#D8DED8]/20 mb-3">
-                <span className="font-bold text-[#10251D] dark:text-[#FFFFFF]">
-                  Wednesday Schedule • Floor Bay 1
+                <span className="font-bold text-[#10251D] dark:text-[#FFFFFF] flex items-center gap-2">
+                  <span>Wednesday Schedule • Floor Bay 1</span>
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 font-bold uppercase">
+                    Sample Data
+                  </span>
                 </span>
                 <span className="text-[#046A38] dark:text-[#9EF6B6] font-semibold font-mono">
                   15m Buffer Applied
@@ -104,6 +107,10 @@ export default function Features() {
 
             {/* Staff Rostering Widget */}
             <div className="space-y-2 bg-[#FFFFFF] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/20 rounded p-3 text-xs">
+              <div className="flex items-center justify-between pb-1 border-b border-[#D8DED8]/50 dark:border-[#D8DED8]/10 mb-1">
+                <span className="text-[10px] font-mono uppercase font-bold text-[#707974] dark:text-[#A7B9AA]">Staff Schedule Preview</span>
+                <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 font-bold uppercase">Sample Data</span>
+              </div>
               <div className="flex items-center justify-between py-2 px-2.5 bg-[#F7F6F0] dark:bg-[#043D2E]/50 rounded">
                 <div className="font-semibold text-[#10251D] dark:text-[#FFFFFF]">
                   Kavita Sharma (Lead Stylist)
@@ -168,13 +175,16 @@ export default function Features() {
                     </div>
                     <div>
                       <div className="font-bold text-[#10251D] dark:text-[#FFFFFF] flex items-center gap-2">
-                        <span>Priya Sharma</span>
+                        <span>Sample Client</span>
                         <span className="bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] px-1.5 py-0.5 rounded text-[10px] font-bold">
-                          VIP Client
+                          VIP Tier
+                        </span>
+                        <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 font-bold uppercase">
+                          Demo Data
                         </span>
                       </div>
                       <div className="text-[10px] text-[#707974] dark:text-[#A7B9AA]">
-                        +91 98402 11984 • 12 Past Visits
+                        +91 9XXXX XXXXX • Sample Client Record
                       </div>
                     </div>
                   </div>

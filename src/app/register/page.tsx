@@ -115,6 +115,9 @@ function RegisterForm() {
               billing_cycle: cycleParam,
               onboarding_step: accountType === "owner" ? 2 : 1,
               authProvider: "google",
+              terms_accepted: true,
+              dpdp_consent: true,
+              consent_timestamp: new Date().toISOString(),
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
             },
@@ -216,6 +219,9 @@ function RegisterForm() {
           billing_cycle: cycleParam,
           onboarding_step: accountType === "owner" ? 1 : 1,
           authProvider: "password",
+          terms_accepted: true,
+          dpdp_consent: true,
+          consent_timestamp: new Date().toISOString(),
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         });
@@ -457,13 +463,13 @@ function RegisterForm() {
             className="w-4 h-4 mt-0.5 rounded border-[#D8DED8] text-[#046A38] focus:ring-[#046A38] cursor-pointer"
           />
           <label htmlFor="terms" className="text-xs text-[#404944] dark:text-[#D8DED8] cursor-pointer leading-tight">
-            I agree to the{" "}
+            I confirm that I am at least 18 years of age and agree to the{" "}
             <Link href="/terms" target="_blank" className="text-[#046A38] dark:text-[#9EF6B6] font-semibold hover:underline">
               Terms of Service
             </Link>{" "}
-            and{" "}
+            and statutory{" "}
             <Link href="/privacy" target="_blank" className="text-[#046A38] dark:text-[#9EF6B6] font-semibold hover:underline">
-              Privacy Policy
+              Privacy Notice (DPDP Act 2023)
             </Link>
             .
           </label>

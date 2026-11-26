@@ -129,7 +129,12 @@ export default function Footer() {
               </li>
               <li>
                 <Link href="/privacy" className="hover:text-[#FFFFFF] transition-colors">
-                  Privacy Policy
+                  Privacy Notice (DPDP)
+                </Link>
+              </li>
+              <li>
+                <Link href="/privacy/requests" className="hover:text-[#9EF6B6] font-semibold transition-colors">
+                  DPDP Rights Portal
                 </Link>
               </li>
               <li>
@@ -157,6 +162,9 @@ export default function Footer() {
             </Link>
             <Link href="/privacy" className="hover:text-[#FFFFFF]">
               Privacy
+            </Link>
+            <Link href="/privacy/requests" className="hover:text-[#9EF6B6] font-semibold">
+              DPDP Rights
             </Link>
             <Link href="/cancellation-policy" className="hover:text-[#FFFFFF]">
               Cancellation

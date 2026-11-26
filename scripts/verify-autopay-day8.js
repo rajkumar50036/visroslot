@@ -1,9 +1,9 @@
 const https = require("https");
 const fs = require("fs");
 
-// Read .env.local
-let keyId = "rzp_live_TvNjsnYOY9mDa8";
-let keySecret = "q5G3JDDvpvbpdw31rDJqTd6Y";
+// Read from process.env or .env.local
+let keyId = process.env.RAZORPAY_KEY_ID || "";
+let keySecret = process.env.RAZORPAY_KEY_SECRET || "";
 
 try {
   const env = fs.readFileSync(".env.local", "utf8");

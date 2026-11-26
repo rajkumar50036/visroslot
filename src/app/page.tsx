@@ -1,14 +1,27 @@
 "use client";
 
 import React from "react";
+import dynamic from "next/dynamic";
 import Navbar from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
 import Pricing from "@/components/landing/Pricing";
-import HowItWorks from "@/components/landing/HowItWorks";
-import Features from "@/components/landing/Features";
-import FAQ from "@/components/landing/FAQ";
-import FinalCTA from "@/components/landing/FinalCTA";
-import Footer from "@/components/landing/Footer";
+
+// Code-split below-the-fold components to reduce initial JavaScript payload for mobile devices
+const HowItWorks = dynamic(() => import("@/components/landing/HowItWorks"), {
+  ssr: true,
+});
+const Features = dynamic(() => import("@/components/landing/Features"), {
+  ssr: true,
+});
+const FAQ = dynamic(() => import("@/components/landing/FAQ"), {
+  ssr: true,
+});
+const FinalCTA = dynamic(() => import("@/components/landing/FinalCTA"), {
+  ssr: true,
+});
+const Footer = dynamic(() => import("@/components/landing/Footer"), {
+  ssr: true,
+});
 
 export default function VisroSlotLandingPage() {
   return (

@@ -1,5 +1,7 @@
 const https = require('https');
-const auth = Buffer.from('rzp_live_TvNjsnYOY9mDa8:q5G3JDDvpvbpdw31rDJqTd6Y').toString('base64');
+const keyId = process.env.RAZORPAY_KEY_ID || "";
+const keySecret = process.env.RAZORPAY_KEY_SECRET || "";
+const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
 
 function get(p) {
   return new Promise((res, rej) => {

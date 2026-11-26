@@ -18,7 +18,7 @@
     "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET": "visroslot.firebasestorage.app",
     "FIREBASE_PROJECT_ID": "visroslot",
     "RAZORPAY_KEY_ID": "rzp_live_TvNjsnYOY9mDa8",
-    "RAZORPAY_KEY_SECRET": "q5G3JDDvpvbpdw31rDJqTd6Y",
+    "RAZORPAY_KEY_SECRET": "",
     "RAZORPAY_PRO_MONTHLY_PLAN_ID": "plan_Twc9lFpxSRFc23",
     "RAZORPAY_PRO_YEARLY_PLAN_ID": "plan_Twc9vMU8YEJwiz",
     "RAZORPAY_BUSINESS_MONTHLY_PLAN_ID": "plan_TwcA6JbcglDJ9F",

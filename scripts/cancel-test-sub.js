@@ -1,5 +1,7 @@
 const https = require("https");
-const auth = "Basic " + Buffer.from("rzp_live_TvNjsnYOY9mDa8:q5G3JDDvpvbpdw31rDJqTd6Y").toString("base64");
+const keyId = process.env.RAZORPAY_KEY_ID || "";
+const keySecret = process.env.RAZORPAY_KEY_SECRET || "";
+const auth = "Basic " + Buffer.from(`${keyId}:${keySecret}`).toString("base64");
 const req = https.request({
   hostname: "api.razorpay.com",
   path: "/v1/subscriptions/sub_TwDvJ9Sj2pxZkg/cancel",

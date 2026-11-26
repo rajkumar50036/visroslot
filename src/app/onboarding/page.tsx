@@ -646,7 +646,7 @@ function OnboardingContent() {
             setPaymentProcessing(true);
             setFeedbackSuccess(
               isTrialFlow
-                ? "AutoPay mandate authorized! Verifying and processing immediate ₹2 refund to your bank account..."
+                ? "AutoPay mandate authorized! Setting up your business account..."
                 : "Payment authorized! Verifying subscription and unlocking business setup..."
             );
 
@@ -676,7 +676,7 @@ function OnboardingContent() {
             setIsTrialActive(isTrialFlow);
             setFeedbackSuccess(
               isTrialFlow
-                ? "AutoPay mandate verified! ₹2 verification token has been refunded to your bank account. Redirecting to business profile..."
+                ? "AutoPay mandate verified! Setting up your business profile..."
                 : "Subscription payment confirmed! Redirecting to business profile..."
             );
 
@@ -1539,7 +1539,7 @@ function OnboardingContent() {
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
                 {isOldUser
                   ? "Direct instant payment for returning business owners. Activate your plan to unpause your public booking link immediately."
-                  : "Both plans include a 7-day risk-free trial. Zero rupees are charged today."}
+                  : "Both plans include a 7-day risk-free trial."}
               </p>
 
               {/* Billing Toggle */}
@@ -1761,7 +1761,7 @@ function OnboardingContent() {
                       ) : (
                         <>
                           <ShieldCheck className="w-4 h-4 text-[#9EF6B6]" />
-                          <span>Start 7-Day Free Trial (₹0 Today) • Set Up AutoPay →</span>
+                          <span>Start 7-Day Free Trial • Set Up AutoPay →</span>
                         </>
                       )}
                     </button>

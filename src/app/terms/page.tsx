@@ -52,7 +52,7 @@ export default function TermsPage() {
               <ul className="list-disc pl-5 space-y-1">
                 <li><strong>Starter:</strong> ₹499/month or ₹4,990/year (up to 3 staff members, 300 appointments/month).</li>
                 <li><strong>Premium:</strong> ₹999/month or ₹9,990/year (up to 10 staff members, unlimited appointments).</li>
-                <li><strong>7-Day Free Trial:</strong> Eligible new businesses receive 7 full days of access with up to 10 trial appointments. A ₹2 token verification is debited and refunded immediately by Razorpay. Recurring billing commences on Day 8 only.</li>
+                <li><strong>7-Day Free Trial:</strong> Eligible new businesses receive 7 full days of access with up to 10 trial appointments. Recurring billing commences on Day 8 only.</li>
               </ul>
               <p>
                 <strong>Cancellation &amp; Data Safety:</strong> You may cancel recurring AutoPay mandates at any time. When a subscription expires or AutoPay is cancelled, the public booking link is paused to prevent new booking intake, but 100% of your business data, appointment logs, and customer records remain safely preserved in the database. Making a repayment immediately unpauses the booking link without data loss.

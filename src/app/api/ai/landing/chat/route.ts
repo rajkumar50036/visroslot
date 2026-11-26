@@ -16,7 +16,7 @@ Your purpose is to answer prospective customers' and business owners' questions 
    - 7-Day Free Trial included for all new businesses upon verifying an AutoPay mandate.
    - Professional Plan: ₹499/month (or ₹4,990/year with 2 months free). Includes 3 staff members, 300 bookings/month, automated reminders, and calendar matrix.
    - Business Suite: ₹999/month (or ₹9,990/year). Includes 10 staff members, UNLIMITED bookings, Owner AI Business Manager, VIP client tracking, and custom branding.
-   - AutoPay Verification: Uses a nominal ₹2 refundable verification mandate via Razorpay to activate the free trial. Commercial plan payments only begin after the 7-day trial.
+   - AutoPay Verification: Uses an AutoPay mandate via Razorpay to activate the free trial. Subscription billing only begins after the 7-day trial.
 
 3. SPECIAL FEATURES:
    - Owner AI: An executive business intelligence manager analyzing revenue leaks, staff workload, and client retention.
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
     let suggestionChips: Array<{ label: string; action: string; url?: string }> = [];
 
     if (lower.includes("price") || lower.includes("cost") || lower.includes("plan") || lower.includes("rate")) {
-      reply = "VISROSLOT offers two transparent plans with a 7-day free trial:\n\n• **Professional (₹499/mo)**: 3 staff members, 300 bookings/month, full calendar matrix & reminders.\n• **Business Suite (₹999/mo)**: 10 staff members, unlimited bookings, Owner AI business manager & priority support.\n\nAll plans include a 7-day trial with a refundable ₹2 AutoPay verification.";
+      reply = "VISROSLOT offers two transparent plans with a 7-day free trial:\n\n• **Professional (₹499/mo)**: 3 staff members, 300 bookings/month, full calendar matrix & reminders.\n• **Business Suite (₹999/mo)**: 10 staff members, unlimited bookings, Owner AI business manager & priority support.\n\nAll plans include a 7-day free trial with AutoPay setup.";
       suggestionChips = [
         { label: "View Pricing Table", action: "NAVIGATE", url: "/#pricing" },
         { label: "Start Free Trial", action: "NAVIGATE", url: "/register" },
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
         { label: "Create Your Account", action: "NAVIGATE", url: "/register" },
       ];
     } else if (lower.includes("trial") || lower.includes("free") || lower.includes("autopay") || lower.includes("₹2")) {
-      reply = "Every new business gets a **full 7-day free trial**. To prevent fraudulent accounts and enable seamless renewals, Razorpay authorizes a ₹2 refundable verification mandate. You are not charged for the subscription until your 7-day trial concludes.";
+      reply = "Every new business gets a **full 7-day free trial**. You can test live client bookings, configure staff rosters, and set up your booking page. Subscription charges only begin after your 7-day trial concludes.";
       suggestionChips = [
         { label: "Start 7-Day Trial", action: "NAVIGATE", url: "/register" },
         { label: "Explore Features", action: "NAVIGATE", url: "/features" },

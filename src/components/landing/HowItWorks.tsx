@@ -10,14 +10,14 @@ export default function HowItWorks() {
       num: "01",
       badgeColor: "bg-[#10251D] text-[#FFFFFF]",
       title: "Choose 7-Day Free Trial Plan",
-      description: "Pick Starter (₹499/mo) or Premium (₹999/mo). Test all booking features risk-free with ₹0 charged today.",
+      description: "Pick Starter (₹499/mo) or Premium (₹999/mo). Test all booking features with a 7-day free trial.",
       icon: CheckCircle2,
     },
     {
       num: "02",
       badgeColor: "bg-[#046A38] text-[#FFFFFF]",
       title: "1-Click AutoPay Mandate Setup",
-      description: "Authorize your trial securely via Razorpay. The ₹2 verification token is automatically refunded to your bank account immediately.",
+      description: "Authorize your plan setup securely via Razorpay AutoPay. Recurring billing starts on Day 8 only.",
       icon: CreditCard,
     },
     {
@@ -80,7 +80,7 @@ export default function HowItWorks() {
             href="#pricing"
             className="inline-flex items-center gap-2 px-8 py-3.5 rounded-md text-xs sm:text-sm font-bold text-[#FFFFFF] bg-[#046A38] hover:bg-[#03522b] shadow-md transition-all duration-150 active:scale-95 cursor-pointer"
           >
-            <span>Start 7-Day Free Trial (₹0 Today)</span>
+            <span>Start 7-Day Free Trial</span>
             <ArrowRight className="w-4 h-4" />
           </a>
         </div>

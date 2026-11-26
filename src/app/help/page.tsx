@@ -73,12 +73,12 @@ const helpSections: HelpSection[] = [
       {
         title: "Authorize Razorpay AutoPay mandate",
         description:
-          "Authorize your recurring mandate securely through UPI or card. Zero rupees are charged upfront during trial setup.",
+          "Authorize your recurring mandate securely through UPI or card. Subscription charges start after the 7-day trial.",
       },
       {
         title: "Trial parameters and safeguards",
         description:
-          "During your 7-day trial, you can test with 1 staff member and accept up to 10 real appointments. If you cancel before Day 8, zero charges are ever billed.",
+          "During your 7-day trial, you can test with 1 staff member and accept up to 10 real appointments. You can cancel anytime before Day 8.",
       },
     ],
   },

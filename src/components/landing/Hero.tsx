@@ -60,10 +60,10 @@ export default function Hero() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left Hero Column */}
           <div className="lg:col-span-6 flex flex-col items-start space-y-6">
-            {/* Prominent 7-Day Free Trial Badge */}
+            {/* Clean Platform Value Badge */}
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#046A38]/40 border border-[#9EF6B6]/40 text-[#9EF6B6] text-[11px] font-mono font-bold tracking-widest uppercase shadow-sm">
-              <Sparkles className="w-3.5 h-3.5 text-[#9EF6B6] animate-pulse" />
-              <span>7-Day Free Trial • ₹0 Charged Today • Cancel Anytime</span>
+              <Sparkles className="w-3.5 h-3.5 text-[#9EF6B6]" />
+              <span>Smart Appointment Scheduling &amp; Online Booking</span>
             </div>
 
             <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-black text-[#FFFFFF] tracking-tight leading-[1.08]">
@@ -97,7 +97,7 @@ export default function Hero() {
             <div className="pt-2 w-full space-y-2">
               <div className="text-[11px] font-mono uppercase text-[#A7B9AA] flex items-center gap-1.5 font-bold">
                 <Zap className="w-3.5 h-3.5 text-[#9EF6B6]" />
-                <span>Select Your 7-Day Free Trial Plan (₹0 Today):</span>
+                <span>Select Your Plan:</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
                 {/* Starter Plan Mini-Card */}
@@ -109,7 +109,7 @@ export default function Hero() {
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-xs text-white">Starter Plan</span>
                       <span className="text-[10px] font-mono bg-[#046A38] text-white px-2 py-0.5 rounded font-bold">
-                        ₹0 Today
+                        7-Day Trial
                       </span>
                     </div>
                     <div className="text-base font-black text-[#9EF6B6] mt-0.5">
@@ -135,7 +135,7 @@ export default function Hero() {
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-xs text-white">Premium Plan</span>
                       <span className="text-[10px] font-mono bg-[#9EF6B6] text-[#043D2E] font-bold px-2 py-0.5 rounded">
-                        ₹0 Today
+                        7-Day Trial
                       </span>
                     </div>
                     <div className="text-base font-black text-white mt-0.5">
@@ -155,7 +155,7 @@ export default function Hero() {
             <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-[#D8DED8]/15 w-full text-xs text-[#A7B9AA]">
               <div className="flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-[#9EF6B6]" />
-                <span className="text-[#F7F6F0]">₹0 Charged Today</span>
+                <span className="text-[#F7F6F0]">7-Day Trial Included</span>
               </div>
               <span className="w-1 h-1 rounded-full bg-[#A7B9AA]/40"></span>
               <div className="flex items-center gap-1.5">

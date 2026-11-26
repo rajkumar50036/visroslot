@@ -137,7 +137,7 @@ export async function initiateRazorpayCheckout(opts: CheckoutOptions): Promise<v
       : "499/month";
 
   const descText = isTrial
-    ? `VISROSLOT 7-Day Free Trial • ${planTitle} • ₹0 today • Auto-debit ₹${recurringAmount} starts Day 8`
+    ? `VISROSLOT 7-Day Free Trial • ${planTitle} • Auto-debit ₹${recurringAmount} starts Day 8`
     : `${planTitle} • ₹${amountInRupees} (${cycleLabel})`;
 
   return new Promise((resolve, reject) => {

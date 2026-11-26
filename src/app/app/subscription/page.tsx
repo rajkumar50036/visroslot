@@ -1074,7 +1074,7 @@ function SubscriptionContent() {
                 <span>Payment Schedule:</span>
                 <span className="font-bold text-emerald-600 dark:text-emerald-400">
                   {isTrialAction
-                    ? `7 days free (₹0 verification), then ₹${pendingPlan === "business" ? (billingCycle === "yearly" ? "9,990/year" : "999/month") : (billingCycle === "yearly" ? "4,990/year" : "499/month")}`
+                    ? `7 days free, then ₹${pendingPlan === "business" ? (billingCycle === "yearly" ? "9,990/year" : "999/month") : (billingCycle === "yearly" ? "4,990/year" : "499/month")}`
                     : `₹${pendingPlan === "business" ? (billingCycle === "yearly" ? "9,990/year" : "999/month") : (billingCycle === "yearly" ? "4,990/year" : "499/month")}`}
                 </span>
               </div>
@@ -1087,14 +1087,14 @@ function SubscriptionContent() {
 
             <p className="text-xs text-slate-500 dark:text-navy-300 leading-relaxed">
               Razorpay will authenticate your recurring payment AutoPay mandate.
-              {isTrialAction && " You receive a 7-day risk-free trial. Zero rupees (₹0) are debited today. Regular subscription charges will automatically debit from your bank account starting on Day 8 unless cancelled beforehand."}
+              {isTrialAction && " You receive a 7-day trial. Regular subscription charges will automatically debit from your bank account starting on Day 8 unless cancelled beforehand."}
             </p>
 
             <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-2.5">
-              <span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">₹2</span>
+              <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
               <div className="leading-relaxed text-[11px]">
-                <strong className="block text-emerald-950 dark:text-white">₹2 AutoPay Verification Refund Guarantee</strong>
-                Under NPCI &amp; RBI banking regulations, the nominal ₹2 token debited to verify your bank AutoPay mandate is <strong>automatically refunded back to your original bank account</strong> immediately after verification.
+                <strong className="block text-emerald-950 dark:text-white">Secure AutoPay Mandate Setup</strong>
+                Razorpay authorizes your recurring payment mandate under RBI banking regulations. Subscription debit begins on Day 8 only according to your selected plan.
               </div>
             </div>
 

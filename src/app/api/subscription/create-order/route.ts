@@ -363,7 +363,7 @@ export async function POST(req: NextRequest) {
       planConfig: VISRO_PLANS[targetPlan],
       isRecurringMandate: Boolean(razorpaySubscriptionId),
       mandateDisclosure: effectiveTrial
-        ? `You are authorizing recurring AutoPay with ₹2 refundable bank verification for your 7-day free trial of VISROSLOT. The ₹2 verification is immediately refunded to your original bank account. Subscription charges of ₹${planRecurringPrice}/${billingCycle} debit starting on Day 8.`
+        ? `You are authorizing recurring AutoPay for your 7-day free trial of VISROSLOT. Subscription charges of ₹${planRecurringPrice}/${billingCycle} debit starting on Day 8.`
         : `Direct Plan Activation: Immediate payment of ₹${amountInRupees} for ${targetPlan} plan (${billingCycle}).`,
     });
   } catch (err: any) {

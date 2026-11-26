@@ -31,7 +31,7 @@ export default function FinalCTA() {
             href="#pricing"
             className="w-full sm:w-auto px-8 py-3.5 rounded-md text-xs sm:text-sm font-bold text-[#FFFFFF] bg-[#046A38] hover:bg-[#03522b] shadow-lg transition-all duration-150 active:scale-95 flex items-center justify-center gap-2 group cursor-pointer ring-2 ring-[#9EF6B6]/30"
           >
-            <span>Start 7-Day Free Trial (₹0 Today)</span>
+            <span>Start 7-Day Free Trial</span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
           </a>
           <a
@@ -50,7 +50,7 @@ export default function FinalCTA() {
           </span>
           <span className="flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-[#9EF6B6]" />
-            <span>No charge during trial</span>
+            <span>Cancel anytime</span>
           </span>
           <span className="flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-[#9EF6B6]" />

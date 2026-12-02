@@ -135,9 +135,10 @@ export default function Navbar() {
   };
 
   const navLinks = [
-    { label: "Plans & Trial", href: "/#pricing" },
-    { label: "How It Works", href: "/#how-it-works" },
-    { label: "Features", href: "/#features" },
+    { label: "What It Helps", href: "/#what-helps" },
+    { label: "Why Needed", href: "/#why-needed" },
+    { label: "Plans", href: "/#pricing" },
+    { label: "FAQ", href: "/#faq" },
     { label: "Contact", href: "/contact" },
   ];
 

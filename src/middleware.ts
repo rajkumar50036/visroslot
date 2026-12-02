@@ -54,9 +54,12 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // 4. Protected route check for /app and /onboarding
-  const isProtectedRoute = pathname.startsWith("/app") || pathname.startsWith("/onboarding");
-  const isAuthRoute = pathname === "/login" || pathname === "/register";
+  // 4. Protected route check for /app, /onboarding, /checkout, /create-business-profile
+  const isProtectedRoute =
+    pathname.startsWith("/app") ||
+    pathname.startsWith("/onboarding") ||
+    pathname.startsWith("/checkout") ||
+    pathname.startsWith("/create-business-profile");
 
   const sessionToken =
     request.cookies.get("visroslot_session")?.value ||
@@ -71,12 +74,8 @@ export function middleware(request: NextRequest) {
 
   if (isFirebaseActive && isProtectedRoute && !sessionToken && !isPreview) {
     const redirectUrl = new URL("/login", request.url);
-    redirectUrl.searchParams.set("next", pathname);
+    redirectUrl.searchParams.set("next", pathname + request.nextUrl.search);
     return NextResponse.redirect(redirectUrl);
-  }
-
-  if (isFirebaseActive && isAuthRoute && sessionToken && !request.nextUrl.searchParams.has("logout")) {
-    return NextResponse.redirect(new URL("/app/overview", request.url));
   }
 
   return NextResponse.next();
@@ -88,6 +87,8 @@ export const config = {
     "/dashboard/:path*",
     "/app/:path*",
     "/onboarding",
+    "/checkout",
+    "/create-business-profile",
     "/login",
     "/signup",
     "/register",

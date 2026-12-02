@@ -39,7 +39,7 @@ function VerifyEmailContent() {
 
       <div className="pt-2 flex flex-col gap-2.5">
         <Link
-          href="/onboarding"
+          href="/"
           className="w-full py-3.5 px-4 rounded-full text-xs font-bold font-mono uppercase text-navy-950 bg-gradient-to-r from-gold-400 via-gold-300 to-gold-500 hover:brightness-105 active:scale-95 shadow-md transition-all flex items-center justify-center gap-2"
         >
           <span>Continue Business Setup</span>

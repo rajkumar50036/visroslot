@@ -80,7 +80,7 @@ async function handleCallback(req: NextRequest) {
 
     if (!isSignatureValid) {
       console.error("[Callback Security Warning]: Invalid signature received in Razorpay callback.");
-      return NextResponse.redirect(new URL("/onboarding?step=plan&error=invalid_signature", baseUrl), 303);
+      return NextResponse.redirect(new URL("/checkout?error=invalid_signature", baseUrl), 303);
     }
 
     // Persist verified trial status in Firestore
@@ -148,9 +148,9 @@ async function handleCallback(req: NextRequest) {
       }
     }
 
-    // DIRECT REDIRECT TO NEXT STEP: CREATE BUSINESS PROFILE
+    // DIRECT REDIRECT TO NEXT STEP: VERIFICATION COMPLETED -> CREATE BUSINESS ACCOUNT & BOOKING LINK
     const redirectUrl = new URL(
-      `/onboarding?step=profile&verified=true${userId ? `&uid=${encodeURIComponent(userId)}` : ""}`,
+      `/create-business-profile?verified=true${userId ? `&uid=${encodeURIComponent(userId)}` : ""}`,
       baseUrl
     );
     const response = NextResponse.redirect(redirectUrl, 303);
@@ -172,6 +172,6 @@ async function handleCallback(req: NextRequest) {
     return response;
   } catch (err: any) {
     console.error("Error in subscription callback:", err);
-    return NextResponse.redirect(new URL("/onboarding?step=profile", baseUrl), 303);
+    return NextResponse.redirect(new URL("/create-business-profile", baseUrl), 303);
   }
 }

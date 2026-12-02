@@ -536,9 +536,9 @@ export default function OverviewPage() {
           {/* Client Booking Sharing Link */}
           {!isBookingLinkUnlocked ? (
             <Link
-              href={isBookingLinkPaused ? "/app/subscription#plans" : "/onboarding"}
+              href={isBookingLinkPaused ? "/app/subscription#plans" : "/create-business-profile"}
               className="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-xs font-mono font-bold flex items-center gap-1.5 hover:bg-amber-500/20 transition-all shadow-xs"
-              title={isBookingLinkPaused ? "Booking link paused - Repay or renew your chosen plan to unpause" : "Complete your business profile onboarding to unlock your booking page."}
+              title={isBookingLinkPaused ? "Booking link paused - Repay or renew your chosen plan to unpause" : "Create your business account and booking link."}
             >
               <Lock className="w-4 h-4 text-amber-500" />
               <span>{isBookingLinkPaused ? "Sharing Link Paused (Repay to Unpause)" : "Sharing Link Locked"}</span>
@@ -673,11 +673,45 @@ export default function OverviewPage() {
             </p>
           </div>
           <Link
-            href="/onboarding?step=profile"
+            href="/create-business-profile"
             className="px-5 py-2.5 rounded-xl bg-[#101A2B] hover:bg-navy-900 text-[#C49A46] font-mono text-xs font-bold uppercase tracking-wider shadow-sm flex items-center gap-2 cursor-pointer shrink-0"
           >
-            <span>Set Up Business Profile →</span>
+            <span>Create Business &amp; Booking Link →</span>
           </Link>
+        </div>
+      )}
+
+      {/* Quick Setup Guide when Services or Staff are not added yet */}
+      {isProfileCompleted && (!hasServices || !hasStaff) && (
+        <div className="p-5 rounded-2xl bg-[#046A38]/10 border border-[#046A38]/30 dark:border-[#9EF6B6]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <span className="text-[11px] font-mono font-bold uppercase text-[#046A38] dark:text-[#9EF6B6]">
+              Quick Setup • Start Taking Bookings
+            </span>
+            <p className="text-xs sm:text-sm text-[#10251D] dark:text-[#FFFFFF] font-semibold">
+              Your booking link is live! Add your services and staff so customers can pick slots cleanly.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!hasServices && (
+              <Link
+                href="/app/services"
+                className="px-4 py-2 rounded-lg bg-[#046A38] hover:bg-[#03522b] text-white text-xs font-bold flex items-center gap-1.5"
+              >
+                <span>+ Add Services</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            )}
+            {!hasStaff && (
+              <Link
+                href="/app/staff"
+                className="px-4 py-2 rounded-lg bg-[#10251D] dark:bg-white text-white dark:text-[#10251D] text-xs font-bold flex items-center gap-1.5"
+              >
+                <span>+ Add Staff ({isBusiness ? "Max 10" : "Max 3"})</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            )}
+          </div>
         </div>
       )}
 

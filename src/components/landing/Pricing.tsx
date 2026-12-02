@@ -67,13 +67,13 @@ export default function Pricing() {
         document.cookie.includes("slotora_session="));
 
     if (!hasSession && !isLoggedIn) {
-      // USER DIRECTIVE: First redirect to login page so user is not lost!
-      router.push(`/login?next=/onboarding?step=plan&plan=${canonicalPlan}`);
+      // First login before payment so user is not lost
+      router.push(`/login?next=${encodeURIComponent(`/checkout?plan=${canonicalPlan}&cycle=${billingCycle}`)}`);
       return;
     }
 
-    // If logged in, go to onboarding plan step where Razorpay in-page modal opens
-    router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=${billingCycle}&auto=true`);
+    // Redirect straight to Payment Gateway flow
+    router.push(`/checkout?plan=${canonicalPlan}&cycle=${billingCycle}`);
   };
 
   const comparisonFeatures = [

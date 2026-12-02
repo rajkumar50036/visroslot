@@ -40,12 +40,11 @@ export default function Hero() {
 
     if (!hasSession) {
       // First login before payment so user is never lost!
-      router.push(`/login?next=/onboarding?step=plan&plan=${canonicalPlan}`);
+      router.push(`/login?next=${encodeURIComponent(`/checkout?plan=${canonicalPlan}&cycle=monthly`)}`);
       return;
     }
 
-    // If logged in, proceed to onboarding plan step where the in-page Razorpay modal opens
-    router.push(`/onboarding?step=plan&plan=${canonicalPlan}&cycle=monthly&auto=true`);
+    router.push(`/checkout?plan=${canonicalPlan}&cycle=monthly`);
   };
 
   return (

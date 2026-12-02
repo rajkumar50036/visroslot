@@ -87,6 +87,17 @@ canvas {
   }
 }
 
+@keyframes horizonPulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: translateX(-50%) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.03);
+  }
+}
+
 .animate-visro-fade-up {
   animation: visroFadeUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -105,6 +116,10 @@ canvas {
 
 .animate-visro-pop {
   animation: visroPopIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-horizon-pulse {
+  animation: horizonPulse 7s ease-in-out infinite;
 }
 
 

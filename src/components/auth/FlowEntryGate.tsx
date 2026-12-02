@@ -340,11 +340,11 @@ export default function FlowEntryGate({
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#06120D] text-[#FFFFFF] grid grid-cols-1 lg:grid-cols-2 overflow-x-hidden selection:bg-[#046A38] selection:text-white">
+    <div className="min-h-screen w-full bg-[#06120D] text-[#FFFFFF] grid grid-cols-1 md:grid-cols-2 overflow-x-hidden selection:bg-[#046A38] selection:text-white">
       {/* ================================================================= */}
       {/* LEFT HALF: Atmospheric Horizon Visual + Editorial Typography       */}
       {/* ================================================================= */}
-      <div className="relative min-h-[340px] lg:min-h-screen flex flex-col justify-between p-6 sm:p-10 lg:p-14 overflow-hidden bg-gradient-to-b from-[#040B08] via-[#071811] to-[#040C09] border-b lg:border-b-0 lg:border-r border-white/10">
+      <div className="relative min-h-[300px] md:min-h-screen flex flex-col justify-between p-6 sm:p-8 lg:p-14 overflow-hidden bg-gradient-to-b from-[#040B08] via-[#071811] to-[#040C09] border-b md:border-b-0 md:border-r border-white/10">
         {/* Animated Starfield & Horizon Arc Atmosphere */}
         <div
           aria-hidden="true"
@@ -357,7 +357,7 @@ export default function FlowEntryGate({
 
           {/* Sweeping Glowing Curved Horizon Arc */}
           <div
-            className="animate-horizon-pulse absolute left-1/2 top-[34%] lg:top-[38%] w-[160%] aspect-square rounded-full border-t-[2px] border-[#9EF6B6]/80"
+            className="animate-horizon-pulse absolute left-1/2 top-[34%] md:top-[38%] w-[160%] aspect-square rounded-full border-t-[2px] border-[#9EF6B6]/80"
             style={{
               background:
                 "radial-gradient(ellipse 65% 32% at 50% 0%, rgba(158, 246, 182, 0.24) 0%, rgba(4, 106, 56, 0.14) 22%, rgba(4, 12, 9, 0.96) 55%)",
@@ -367,7 +367,7 @@ export default function FlowEntryGate({
           />
 
           {/* Bright horizon flare star */}
-          <div className="hidden lg:block absolute left-[54%] top-[38.2%] w-2 h-2 rounded-full bg-white shadow-[0_0_24px_6px_rgba(158,246,182,0.85)] animate-pulse" />
+          <div className="hidden md:block absolute left-[54%] top-[38.2%] w-2 h-2 rounded-full bg-white shadow-[0_0_24px_6px_rgba(158,246,182,0.85)] animate-pulse" />
         </div>
 
         {/* Top-Left Logo */}
@@ -376,18 +376,18 @@ export default function FlowEntryGate({
         </div>
 
         {/* Bottom-Left Editorial Copy (Matching Reference Screenshot Position) */}
-        <div className="relative z-10 mt-auto pt-24 lg:pt-0 space-y-4 animate-visro-fade-up">
+        <div className="relative z-10 mt-auto pt-20 md:pt-0 space-y-3 sm:space-y-4 animate-visro-fade-up">
           <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#9EF6B6]/90 font-semibold">
             VISROSLOT BOOKING OS
           </div>
 
-          <h1 className="font-display text-3xl sm:text-4xl lg:text-[44px] font-bold tracking-tight text-[#FFFFFF] leading-[1.12]">
+          <h1 className="font-display text-3xl lg:text-[44px] font-bold tracking-tight text-[#FFFFFF] leading-[1.12]">
             Run your business.
             <br />
             See the bigger picture.
           </h1>
 
-          <p className="text-sm sm:text-base text-[#A7B9AA] max-w-md leading-relaxed">
+          <p className="text-xs sm:text-sm lg:text-base text-[#A7B9AA] max-w-md leading-relaxed">
             Appointments, staff schedules and client bookings, together in one workspace.
           </p>
 
@@ -400,7 +400,7 @@ export default function FlowEntryGate({
       {/* ================================================================= */}
       {/* RIGHT HALF: Centered Sleek Auth Stack (Pill CTAs + Accordions)     */}
       {/* ================================================================= */}
-      <div className="relative flex flex-col justify-center items-center px-6 py-10 sm:px-10 lg:px-14 bg-[#081510]">
+      <div className="relative flex flex-col justify-center items-center px-6 py-8 md:py-6 sm:px-8 lg:px-14 bg-[#081510]">
         <div className="w-full max-w-[370px] space-y-6 animate-visro-fade-up-delay-1">
           {/* Centered Brand Mark + Heading */}
           <div className="flex flex-col items-center text-center space-y-4">

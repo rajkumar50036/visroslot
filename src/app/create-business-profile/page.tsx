@@ -13,7 +13,6 @@ import {
   Link2,
   Loader2,
   AlertCircle,
-  Sparkles,
 } from "lucide-react";
 import {
   collection,
@@ -27,6 +26,7 @@ import {
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { VisroSlotLogo } from "@/components/brand/VisroSlotLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import JourneyStepIndicator from "@/components/onboarding/JourneyStepIndicator";
 import { getBookingUrlForSlug, getPlatformDisplayHost } from "@/lib/config/domain";
 import { OWNER_EMAIL } from "@/lib/auth/userBusiness";
 
@@ -47,6 +47,7 @@ function CreateBusinessContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isVerifiedRedirect = searchParams.get("verified") === "true";
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -60,7 +61,6 @@ function CreateBusinessContent() {
   );
   const [existingBizId, setExistingBizId] = useState<string | null>(null);
 
-  // Form fields
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [category, setCategory] = useState("Salon");
@@ -70,8 +70,9 @@ function CreateBusinessContent() {
   const [slugChecking, setSlugChecking] = useState(false);
   const [slugAvailable, setSlugAvailable] = useState<boolean | null>(null);
 
-  // Completed state
-  const [createdBookingUrl, setCreatedBookingUrl] = useState<string | null>(null);
+  const [createdBookingUrl, setCreatedBookingUrl] = useState<string | null>(
+    null
+  );
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -99,7 +100,9 @@ function CreateBusinessContent() {
       try {
         const [userSnap, busSnap] = await Promise.all([
           getDoc(doc(db, "users", uid)),
-          getDocs(query(collection(db, "businesses"), where("owner_id", "==", uid))),
+          getDocs(
+            query(collection(db, "businesses"), where("owner_id", "==", uid))
+          ),
         ]);
 
         if (!isMounted) return;
@@ -318,7 +321,9 @@ function CreateBusinessContent() {
 
       setCreatedBookingUrl(resolvedUrl);
     } catch (err: any) {
-      setErrorMsg(err.message || "Could not create your business account. Please retry.");
+      setErrorMsg(
+        err.message || "Could not create your business account. Please retry."
+      );
     } finally {
       setSaving(false);
     }
@@ -326,39 +331,38 @@ function CreateBusinessContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex flex-col items-center justify-center gap-3">
-        <Loader2 className="w-8 h-8 animate-spin text-[#046A38]" />
-        <span className="font-mono text-xs text-[#404944] dark:text-[#D8DED8]">
-          Loading business account setup...
+      <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-7 h-7 animate-spin text-[#123C30]" />
+        <span className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
+          Loading workspace setup...
         </span>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] text-[#10251D] dark:text-[#FFFFFF] flex flex-col justify-between transition-colors duration-200">
-      <header className="w-full border-b border-[#D8DED8] dark:border-[#D8DED8]/15 bg-[#F7F6F0]/90 dark:bg-[#10251D]/90 px-4 sm:px-8 py-3.5">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
+    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] text-[#161B18] dark:text-[#F2F4F2] flex flex-col transition-colors duration-200">
+      <header className="w-full border-b border-[#E6EBE5] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#0E1513] px-4 sm:px-8 py-3.5">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
           <VisroSlotLogo size="sm" href="/" />
           <ThemeToggle variant="compact" size="sm" />
         </div>
       </header>
 
+      <JourneyStepIndicator activeStep={4} />
+
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
         {createdBookingUrl ? (
-          <div className="w-full max-w-xl bg-[#FFFFFF] dark:bg-[#043D2E] border-2 border-[#046A38] rounded-2xl p-6 sm:p-8 space-y-6 shadow-xl animate-visro-pop">
+          <div className="w-full max-w-xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#123C30] dark:border-[#C6A15B] rounded-[12px] p-6 sm:p-8 space-y-6 animate-visro-pop">
             <div className="text-center space-y-2">
-              <div className="w-14 h-14 rounded-full bg-[#046A38]/15 text-[#046A38] dark:text-[#9EF6B6] flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-8 h-8" />
+              <div className="w-12 h-12 rounded-lg bg-[#123C30]/10 dark:bg-[#C6A15B]/15 text-[#123C30] dark:text-[#C6A15B] flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-7 h-7" />
               </div>
-              <span className="inline-block px-3 py-0.5 rounded-full bg-[#046A38] text-white text-[10px] font-mono font-bold uppercase">
-                Business Account &amp; Booking Link Live
-              </span>
-              <h1 className="font-display text-2xl sm:text-3xl font-black">
-                {name} is Ready!
+              <h1 className="font-display text-2xl sm:text-3xl font-semibold">
+                {name} is ready
               </h1>
-              <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8]">
-                Share your public booking link below with customers and start managing your business under the{" "}
+              <p className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
+                Your public booking link is active under the{" "}
                 <strong>
                   {selectedPlan === "business" ? "Premium Plan" : "Starter Plan"}
                 </strong>
@@ -366,11 +370,11 @@ function CreateBusinessContent() {
               </p>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#FAF9F3] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/20 space-y-3">
-              <div className="text-[11px] font-mono font-bold uppercase text-[#046A38] dark:text-[#9EF6B6]">
-                Your Public Booking Link
+            <div className="p-4 rounded-[10px] bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] space-y-3">
+              <div className="text-xs font-semibold text-[#123C30] dark:text-[#C6A15B]">
+                Public booking link
               </div>
-              <div className="p-3 rounded-lg bg-white dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 font-mono text-xs font-semibold break-all select-all">
+              <div className="p-3 rounded-lg bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] text-sm font-medium break-all select-all">
                 {createdBookingUrl}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -381,62 +385,57 @@ function CreateBusinessContent() {
                     setCopied(true);
                     setTimeout(() => setCopied(false), 2000);
                   }}
-                  className="flex-1 py-2.5 px-4 rounded-lg bg-[#10251D] dark:bg-white text-white dark:text-[#10251D] text-xs font-mono font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 py-2.5 px-4 rounded-lg bg-[#123C30] text-[#FFFFFF] text-sm font-medium flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {copied ? (
-                    <Check className="w-4 h-4 text-[#9EF6B6] dark:text-[#046A38]" />
+                    <Check className="w-4 h-4" />
                   ) : (
                     <Copy className="w-4 h-4" />
                   )}
-                  <span>{copied ? "Copied!" : "Copy Booking Link"}</span>
+                  <span>{copied ? "Copied" : "Copy link"}</span>
                 </button>
                 <a
                   href={`/book/${slug}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="py-2.5 px-4 rounded-lg border border-[#D8DED8] dark:border-[#D8DED8]/30 text-xs font-mono font-bold flex items-center gap-1.5 hover:bg-[#F7F6F0] dark:hover:bg-[#10251D]"
+                  className="py-2.5 px-4 rounded-lg border border-[#E6EBE5] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-sm font-medium inline-flex items-center gap-1.5"
                 >
                   <ExternalLink className="w-4 h-4" />
-                  <span>Preview</span>
+                  <span>Preview page</span>
                 </a>
               </div>
             </div>
 
             <Link
               href="/app/overview"
-              className="w-full py-3.5 px-6 rounded-xl bg-[#046A38] hover:bg-[#03522b] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-md transition-all"
+              className="w-full py-3.5 px-5 rounded-[10px] bg-[#123C30] hover:bg-[#0D2E25] dark:bg-[#FFFFFF] dark:hover:bg-[#FAF9F6] text-[#FFFFFF] dark:text-[#161B18] text-sm font-medium flex items-center justify-center gap-2 transition-colors duration-150"
             >
-              <span>Go to Business Dashboard</span>
+              <span>Open Business Dashboard</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
         ) : (
           <form
             onSubmit={handleCreateBusiness}
-            className="w-full max-w-xl bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/25 rounded-2xl p-6 sm:p-8 space-y-5 shadow-lg animate-visro-fade-up"
+            className="w-full max-w-xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] rounded-[12px] p-6 sm:p-8 space-y-6 animate-visro-fade-up"
           >
-            <div className="space-y-1.5 border-b border-[#D8DED8] dark:border-[#D8DED8]/15 pb-4">
-              {isVerifiedRedirect ? (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#046A38] text-white text-[11px] font-mono font-bold uppercase mb-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Verification Completed • Create Business Account</span>
-                </div>
-              ) : (
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#046A38]/10 text-[#046A38] dark:text-[#9EF6B6] text-[11px] font-mono font-bold uppercase">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Create Business Account &amp; Booking Link</span>
-                </div>
+            <div className="space-y-1.5 border-b border-[#E6EBE5] dark:border-[#22322D] pb-4">
+              {isVerifiedRedirect && (
+                <p className="text-xs font-semibold text-[#123C30] dark:text-[#C6A15B] flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Verification completed</span>
+                </p>
               )}
-              <h1 className="font-display text-2xl sm:text-3xl font-black">
-                Create Business Account
+              <h1 className="font-display text-2xl sm:text-3xl font-semibold">
+                Create your business profile
               </h1>
-              <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8]">
-                Enter your business details to generate your dedicated customer booking link immediately.
+              <p className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
+                Add your business details to launch your dedicated customer booking link.
               </p>
             </div>
 
             {errorMsg && (
-              <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
+              <div className="p-3.5 rounded-[10px] bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 text-xs flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{errorMsg}</span>
               </div>
@@ -444,29 +443,29 @@ function CreateBusinessContent() {
 
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-mono uppercase font-bold mb-1.5">
-                  Business Name *
+                <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                  Business name *
                 </label>
                 <div className="relative">
-                  <Building2 className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#046A38]" />
+                  <Building2 className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#4B5751]" />
                   <input
                     type="text"
                     required
                     placeholder="e.g. Aura Luxury Salon"
                     value={name}
                     onChange={(e) => handleNameChange(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3 text-sm bg-[#FAF9F3] dark:bg-[#10251D] border-2 border-[#046A38]/50 focus:border-[#046A38] rounded-xl font-semibold focus:outline-none"
+                    className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] focus:border-[#123C30] rounded-lg font-medium focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-mono uppercase font-bold mb-1.5 flex items-center gap-1.5">
-                  <Link2 className="w-3.5 h-3.5 text-[#046A38]" />
-                  <span>Create Your Booking Link *</span>
+                <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5 flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5 text-[#123C30] dark:text-[#C6A15B]" />
+                  <span>Booking link *</span>
                 </label>
                 <div className="flex items-center">
-                  <span className="px-3 py-3 text-xs font-mono bg-[#F7F6F0] dark:bg-[#10251D]/60 text-[#707974] dark:text-[#A7B9AA] border border-r-0 border-[#D8DED8] dark:border-[#D8DED8]/25 rounded-l-xl">
+                  <span className="px-3 py-2.5 text-xs sm:text-sm bg-[#FAF9F6] dark:bg-[#0E1513] text-[#4B5751] dark:text-[#A6B5AD] border border-r-0 border-[#E6EBE5] dark:border-[#22322D] rounded-l-lg">
                     {getPlatformDisplayHost()}/book/
                   </span>
                   <input
@@ -481,35 +480,35 @@ function CreateBusinessContent() {
                       setSlug(clean);
                       checkSlugAvailability(clean);
                     }}
-                    className="w-full px-3.5 py-3 text-xs font-mono bg-[#FAF9F3] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/25 rounded-r-xl focus:outline-none focus:border-[#046A38]"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-r-lg focus:outline-none focus:border-[#123C30]"
                   />
                 </div>
                 {slugChecking && (
-                  <span className="text-[11px] text-[#707974] mt-1 block">
-                    Checking link availability...
+                  <span className="text-xs text-[#4B5751] mt-1 block">
+                    Checking availability...
                   </span>
                 )}
                 {slugAvailable === true && (
-                  <span className="text-[11px] text-[#046A38] dark:text-[#9EF6B6] font-bold mt-1 block">
-                    ✓ This booking link is available!
+                  <span className="text-xs text-[#123C30] dark:text-[#C6A15B] font-medium mt-1 block">
+                    Available
                   </span>
                 )}
                 {slugAvailable === false && (
-                  <span className="text-[11px] text-rose-500 font-bold mt-1 block">
-                    ✕ Already taken. Please modify your booking link.
+                  <span className="text-xs text-rose-600 font-medium mt-1 block">
+                    Already taken. Please choose another link.
                   </span>
                 )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-mono uppercase font-bold mb-1.5">
+                  <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
                     Category *
                   </label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full px-3.5 py-3 text-xs bg-[#FAF9F3] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/25 rounded-xl focus:outline-none focus:border-[#046A38]"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
                   >
                     {CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -520,8 +519,8 @@ function CreateBusinessContent() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-mono uppercase font-bold mb-1.5">
-                    Business Mobile *
+                  <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                    Business mobile *
                   </label>
                   <input
                     type="tel"
@@ -530,14 +529,14 @@ function CreateBusinessContent() {
                     placeholder="10-digit mobile"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-                    className="w-full px-3.5 py-3 text-xs font-mono bg-[#FAF9F3] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/25 rounded-xl focus:outline-none focus:border-[#046A38]"
+                    className="w-full px-3.5 py-2.5 text-sm tabular-nums bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-mono uppercase font-bold mb-1.5">
+                  <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
                     City *
                   </label>
                   <input
@@ -546,11 +545,11 @@ function CreateBusinessContent() {
                     placeholder="e.g. Hyderabad"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="w-full px-3.5 py-3 text-xs bg-[#FAF9F3] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/25 rounded-xl focus:outline-none focus:border-[#046A38]"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-mono uppercase font-bold mb-1.5">
+                  <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
                     Area / Address
                   </label>
                   <input
@@ -558,7 +557,7 @@ function CreateBusinessContent() {
                     placeholder="Shop no., street"
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
-                    className="w-full px-3.5 py-3 text-xs bg-[#FAF9F3] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/25 rounded-xl focus:outline-none focus:border-[#046A38]"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
                   />
                 </div>
               </div>
@@ -567,16 +566,16 @@ function CreateBusinessContent() {
             <button
               type="submit"
               disabled={saving || slugAvailable === false}
-              className="w-full py-3.5 px-6 rounded-xl bg-[#046A38] hover:bg-[#03522b] text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer transition-all"
+              className="w-full py-3.5 px-5 rounded-[10px] bg-[#123C30] hover:bg-[#0D2E25] dark:bg-[#FFFFFF] dark:hover:bg-[#FAF9F6] text-[#FFFFFF] dark:text-[#161B18] text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer transition-colors duration-150"
             >
               {saving ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Creating Business Account &amp; Link...</span>
+                  <span>Launching Booking Page...</span>
                 </>
               ) : (
                 <>
-                  <span>Create Business Account &amp; Booking Link</span>
+                  <span>Launch Booking Page</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
@@ -592,8 +591,8 @@ export default function CreateBusinessProfilePage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-[#046A38]" />
+        <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center">
+          <Loader2 className="w-7 h-7 animate-spin text-[#123C30]" />
         </div>
       }
     >

@@ -1,74 +1,90 @@
 "use client";
 
-import React, { useEffect, useState, Suspense } from "react";
+import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
-import { getFirebaseClient } from "@/lib/firebase/client";
-import { resolveFlowDestination } from "@/lib/auth/resolveFlowDestination";
-import FlowEntryGate from "@/components/auth/FlowEntryGate";
-import PostLoginFlowPage from "@/components/landing/PostLoginFlowPage";
+import Navbar from "@/components/landing/Navbar";
+import Hero from "@/components/landing/Hero";
+import JourneyStepIndicator from "@/components/onboarding/JourneyStepIndicator";
 
-type ViewState = "checking" | "entry" | "post_login" | "redirecting";
+// Code-split below-the-fold sections for fast initial load and mobile performance
+const Features = dynamic(() => import("@/components/landing/Features"), {
+  ssr: true,
+});
+const Pricing = dynamic(() => import("@/components/landing/Pricing"), {
+  ssr: true,
+});
+const FAQ = dynamic(() => import("@/components/landing/FAQ"), {
+  ssr: true,
+});
+const FinalCTA = dynamic(() => import("@/components/landing/FinalCTA"), {
+  ssr: true,
+});
+const Footer = dynamic(() => import("@/components/landing/Footer"), {
+  ssr: true,
+});
 
-function HomeFlowController() {
+export default function VisroSlotLandingPage() {
   const router = useRouter();
-  const [view, setView] = useState<ViewState>(() => {
-    if (typeof document !== "undefined") {
-      const hasCookie =
-        document.cookie.includes("visroslot_session=") ||
-        document.cookie.includes("slotora_session=");
-      return hasCookie ? "checking" : "entry";
-    }
-    return "entry";
-  });
+  const [isSignedInUnpaid, setIsSignedInUnpaid] = useState(false);
 
   useEffect(() => {
+    const hasCookie =
+      typeof document !== "undefined" &&
+      (document.cookie.includes("visroslot_session=") ||
+        document.cookie.includes("slotora_session="));
+    if (!hasCookie) return;
+
     let isMounted = true;
-    const { auth, db, isConfigured } = getFirebaseClient();
+    let unsubscribe = () => {};
 
-    if (!isConfigured || !auth) {
-      setView("entry");
-      return;
-    }
-
-    const unsubscribe = auth.onAuthStateChanged(async (user) => {
-      if (!isMounted) return;
-
-      if (!user) {
-        setView("entry");
-        return;
-      }
-
-      if (typeof document !== "undefined") {
-        document.cookie = `visroslot_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
-        document.cookie = `slotora_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
-      }
-
-      if (!db) {
-        setView("post_login");
-        return;
-      }
-
-      try {
-        const res = await resolveFlowDestination(
-          db,
-          user.uid,
-          user.email || "",
-          "owner",
-          null
-        );
+    Promise.all([
+      import("@/lib/firebase/client"),
+      import("@/lib/auth/resolveFlowDestination"),
+    ])
+      .then(([{ getFirebaseClient }, { resolveFlowDestination }]) => {
         if (!isMounted) return;
+        const { auth, db, isConfigured } = getFirebaseClient();
+        if (!isConfigured || !auth) return;
 
-        if (!res.hasPlan && res.role === "OWNER") {
-          setView("post_login");
-        } else {
-          setView("redirecting");
-          router.replace(res.destination);
-        }
-      } catch (e) {
-        if (isMounted) setView("post_login");
-      }
-    });
+        unsubscribe = auth.onAuthStateChanged(async (user) => {
+          if (!isMounted) return;
+          if (!user) {
+            setIsSignedInUnpaid(false);
+            return;
+          }
+
+          if (typeof document !== "undefined") {
+            document.cookie = `visroslot_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
+            document.cookie = `slotora_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
+          }
+
+          if (!db) {
+            setIsSignedInUnpaid(true);
+            return;
+          }
+
+          try {
+            const res = await resolveFlowDestination(
+              db,
+              user.uid,
+              user.email || "",
+              "owner",
+              null
+            );
+            if (!isMounted) return;
+
+            if (!res.hasPlan && res.role === "OWNER") {
+              setIsSignedInUnpaid(true);
+            } else {
+              router.replace(res.destination);
+            }
+          } catch {
+            if (isMounted) setIsSignedInUnpaid(true);
+          }
+        });
+      })
+      .catch(() => {});
 
     return () => {
       isMounted = false;
@@ -76,39 +92,25 @@ function HomeFlowController() {
     };
   }, [router]);
 
-  if (view === "checking" || view === "redirecting") {
-    return (
-      <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex flex-col items-center justify-center gap-3 text-[#10251D] dark:text-[#FFFFFF]">
-        <Loader2 className="w-8 h-8 animate-spin text-[#046A38]" />
-        <span className="font-mono text-xs text-[#404944] dark:text-[#D8DED8]">
-          {view === "redirecting" ? "Opening your workspace..." : "Loading VISROSLOT..."}
-        </span>
-      </div>
-    );
-  }
-
-  if (view === "post_login") {
-    return <PostLoginFlowPage />;
-  }
-
   return (
-    <FlowEntryGate
-      initialMode="signin"
-      onAuthenticatedUnpaid={() => setView("post_login")}
-    />
-  );
-}
+    <div className="min-h-screen bg-[#FAF9F6] text-[#161B18] dark:bg-[#0E1513] dark:text-[#F2F4F2] font-sans transition-colors duration-200 selection:bg-[#123C30] selection:text-white">
+      <Navbar />
 
-export default function VisroSlotLandingPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-[#046A38]" />
+      {isSignedInUnpaid && (
+        <div className="pt-16">
+          <JourneyStepIndicator activeStep={2} />
         </div>
-      }
-    >
-      <HomeFlowController />
-    </Suspense>
+      )}
+
+      <main className={isSignedInUnpaid ? "" : "pt-0"}>
+        <Hero isSignedIn={isSignedInUnpaid} />
+        <Features />
+        <Pricing />
+        <FAQ />
+        <FinalCTA isSignedIn={isSignedInUnpaid} />
+      </main>
+
+      <Footer />
+    </div>
   );
 }

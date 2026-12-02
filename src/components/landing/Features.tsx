@@ -1,284 +1,354 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
+  Bell,
   Calendar,
-  CalendarCheck,
-  Users,
-  UserCheck,
-  Layers,
-  TrendingUp,
-  Star,
-  Sparkles,
   Check,
-  ArrowRight,
-  ShieldCheck,
-  Clock,
+  Copy,
+  ExternalLink,
+  QrCode,
+  Users,
 } from "lucide-react";
 
 export default function Features() {
+  const [copiedDemo, setCopiedDemo] = useState(false);
+
+  const handleCopyDemo = () => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard
+        .writeText("https://visroslot.pages.dev/book/demo-salon")
+        .catch(() => {});
+    }
+    setCopiedDemo(true);
+    setTimeout(() => setCopiedDemo(false), 1800);
+  };
+
   return (
-    <section id="features" className="py-16 md:py-24 bg-[#FFFFFF] dark:bg-[#10251D] text-[#10251D] dark:text-[#FFFFFF] border-b border-[#D8DED8] dark:border-[#D8DED8]/20 transition-colors">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
+    <section
+      id="features"
+      className="py-20 sm:py-28 bg-[#FFFFFF] dark:bg-[#0E1513] text-[#161B18] dark:text-[#F2F4F2] border-b border-[#E6EBE5] dark:border-[#22322D] transition-colors duration-200"
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-20 sm:space-y-28">
         {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto space-y-3">
-          <span className="text-[#046A38] dark:text-[#9EF6B6] text-xs font-mono font-bold uppercase tracking-widest">
-            Built for Precision
-          </span>
-          <h2 className="font-display text-3xl sm:text-4xl md:text-5xl font-black text-[#10251D] dark:text-[#FFFFFF] tracking-tight">
-            One Platform. Complete Clarity.
+        <div className="max-w-2xl space-y-3">
+          <p className="text-sm font-medium text-[#123C30] dark:text-[#C6A15B]">
+            Platform capabilities
+          </p>
+          <h2 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold tracking-[-0.02em] leading-[1.12] text-[#161B18] dark:text-[#F2F4F2]">
+            Designed around how service businesses actually work.
           </h2>
-          <p className="text-base text-[#404944] dark:text-[#D8DED8] max-w-2xl mx-auto leading-relaxed">
-            Purpose-built scheduling infrastructure for modern appointment-driven enterprises. Everything you need to eliminate friction and elevate client relations.
+          <p className="text-[15px] sm:text-[17px] text-[#4B5751] dark:text-[#A6B5AD] leading-[1.6]">
+            Replace missed phone calls and manual notebooks with structured availability, clear team rosters, and an instant client booking page.
           </p>
         </div>
 
-        {/* 3 Core Architecture Pillars Bento */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Pillar 1: Appointment Intelligence (7 cols) */}
-          <div className="lg:col-span-7 bg-[#F7F6F0] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 rounded-lg p-6 sm:p-8 flex flex-col justify-between shadow-xs">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] text-xs font-mono font-bold">
-                  <Calendar className="w-3.5 h-3.5" /> Pillar 01
-                </span>
-                <span className="text-xs text-[#707974] dark:text-[#A7B9AA] font-mono">
-                  Automatic Conflict Prevention
-                </span>
-              </div>
-              <h3 className="font-display text-2xl font-bold text-[#10251D] dark:text-[#FFFFFF] mb-2">
-                Appointment Intelligence
-              </h3>
-              <p className="text-sm text-[#404944] dark:text-[#D8DED8] mb-6 leading-relaxed">
-                Smart buffer algorithms protect your specialists against burnout. Custom slot durations, automated sanitization buffers, and real-time bay conflict resolution keep day-to-day operations frictionless.
-              </p>
+        {/* 1. Personal booking link and QR code (Text Left, Visual Right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+          <div className="lg:col-span-5 space-y-4">
+            <h3 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#161B18] dark:text-[#F2F4F2]">
+              Personal booking link and QR code
+            </h3>
+            <p className="text-[15px] sm:text-[16px] text-[#4B5751] dark:text-[#A6B5AD] leading-[1.65]">
+              Every business gets a dedicated booking URL and scannable QR code the moment onboarding finishes. Share it in your WhatsApp profile, Instagram bio, or reception desk so customers book in three steps without downloading an app.
+            </p>
+            <div className="pt-1">
+              <Link
+                href="/book/demo-salon"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-[#123C30] dark:text-[#C6A15B] hover:underline"
+              >
+                <span>Open live client booking example</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </Link>
             </div>
+          </div>
 
-            {/* Interactive Calendar Matrix Mini-Console */}
-            <div className="bg-[#FFFFFF] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/20 rounded p-4 text-xs">
-              <div className="flex items-center justify-between pb-3 border-b border-[#D8DED8] dark:border-[#D8DED8]/20 mb-3">
-                <span className="font-bold text-[#10251D] dark:text-[#FFFFFF] flex items-center gap-2">
-                  <span>Wednesday Schedule • Floor Bay 1</span>
-                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 font-bold uppercase">
-                    Sample Data
+          <div className="lg:col-span-7">
+            <div className="p-5 sm:p-7 rounded-[12px] bg-[#FAF9F6] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E6EBE5] dark:border-[#22322D]">
+                <div className="space-y-1 min-w-0">
+                  <span className="text-xs font-medium text-[#4B5751] dark:text-[#A6B5AD]">
+                    Public booking page
                   </span>
-                </span>
-                <span className="text-[#046A38] dark:text-[#9EF6B6] font-semibold font-mono">
-                  15m Buffer Applied
-                </span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
-                <div className="bg-[#043D2E] text-[#FFFFFF] p-2.5 rounded font-medium">
-                  <div className="font-mono">09:00 - 10:00</div>
-                  <div className="text-[10px] text-[#9EF6B6] mt-0.5">Reserved (VIP)</div>
-                </div>
-                <div className="bg-[#F7F6F0] dark:bg-[#043D2E]/60 text-[#10251D] dark:text-[#D8DED8] border border-[#D8DED8] dark:border-[#D8DED8]/20 p-2.5 rounded">
-                  <div className="font-mono">10:00 - 10:15</div>
-                  <div className="text-[10px] text-[#707974] dark:text-[#A7B9AA] mt-0.5">Sanitize Buffer</div>
-                </div>
-                <div className="bg-[#046A38] text-[#FFFFFF] p-2.5 rounded font-medium">
-                  <div className="font-mono">10:15 - 11:30</div>
-                  <div className="text-[10px] opacity-90 mt-0.5">Styling &amp; Spa</div>
-                </div>
-                <div className="border border-dashed border-[#046A38] text-[#046A38] dark:text-[#9EF6B6] p-2.5 rounded">
-                  <div className="font-mono">11:30 - 12:30</div>
-                  <div className="text-[10px] font-bold mt-0.5">+ Available</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Pillar 2: Seamless Staff Coordination (5 cols) */}
-          <div className="lg:col-span-5 bg-[#F7F6F0] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 rounded-lg p-6 sm:p-8 flex flex-col justify-between shadow-xs">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] text-xs font-mono font-bold">
-                  <UserCheck className="w-3.5 h-3.5" /> Pillar 02
-                </span>
-              </div>
-              <h3 className="font-display text-2xl font-bold text-[#10251D] dark:text-[#FFFFFF] mb-2">
-                Staff Coordination
-              </h3>
-              <p className="text-sm text-[#404944] dark:text-[#D8DED8] mb-4 leading-relaxed">
-                Assign independent working hours, personal break rules, and distinct specialty tier assignments across your roster.
-              </p>
-            </div>
-
-            {/* Staff Rostering Widget */}
-            <div className="space-y-2 bg-[#FFFFFF] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/20 rounded p-3 text-xs">
-              <div className="flex items-center justify-between pb-1 border-b border-[#D8DED8]/50 dark:border-[#D8DED8]/10 mb-1">
-                <span className="text-[10px] font-mono uppercase font-bold text-[#707974] dark:text-[#A7B9AA]">Staff Schedule Preview</span>
-                <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 font-bold uppercase">Sample Data</span>
-              </div>
-              <div className="flex items-center justify-between py-2 px-2.5 bg-[#F7F6F0] dark:bg-[#043D2E]/50 rounded">
-                <div className="font-semibold text-[#10251D] dark:text-[#FFFFFF]">
-                  Kavita Sharma (Lead Stylist)
-                </div>
-                <span className="px-2 py-0.5 rounded-full bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] text-[10px] font-bold">
-                  On Shift
-                </span>
-              </div>
-              <div className="flex items-center justify-between py-2 px-2.5 bg-[#F7F6F0] dark:bg-[#043D2E]/50 rounded">
-                <div className="font-semibold text-[#10251D] dark:text-[#FFFFFF]">
-                  Rahul Mehta (Specialist)
-                </div>
-                <span className="px-2 py-0.5 rounded-full bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] text-[10px] font-bold">
-                  On Shift
-                </span>
-              </div>
-              <div className="flex items-center justify-between py-2 px-2.5 bg-[#FFFFFF] dark:bg-[#10251D] border border-dashed border-[#D8DED8] dark:border-[#D8DED8]/20 rounded">
-                <div className="font-medium text-[#707974] dark:text-[#A7B9AA]">
-                  Dr. Ananya Rao (Consultant)
-                </div>
-                <span className="text-[10px] text-[#707974] dark:text-[#A7B9AA] font-mono">
-                  Starts 12:30 PM
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Pillar 3: Customer Management & Retention (12 cols) */}
-          <div className="lg:col-span-12 bg-[#F7F6F0] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 rounded-lg p-6 sm:p-8 shadow-xs">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
-              <div className="md:col-span-5 space-y-3">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] text-xs font-mono font-bold">
-                  <Users className="w-3.5 h-3.5" /> Pillar 03
-                </span>
-                <h3 className="font-display text-2xl font-bold text-[#10251D] dark:text-[#FFFFFF]">
-                  Customer CRM &amp; Lifetime Ledger
-                </h3>
-                <p className="text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-                  Store historical records, contact data, service notes, and repeat booking frequency in one sovereign database. Zero commissions, zero third-party lock-in.
-                </p>
-                <div className="flex flex-wrap items-center gap-4 text-xs text-[#10251D] dark:text-[#FFFFFF] font-semibold pt-1">
-                  <div className="flex items-center gap-1.5">
-                    <Check className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6]" />
-                    <span>Private notes</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Check className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6]" />
-                    <span>VIP tagging</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Check className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6]" />
-                    <span>Lifetime spend tracking</span>
+                  <div className="text-sm font-medium text-[#161B18] dark:text-[#F2F4F2] truncate">
+                    visroslot.pages.dev/book/your-business
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleCopyDemo}
+                  className="px-3.5 py-2 rounded-lg bg-[#FFFFFF] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] text-xs font-medium text-[#161B18] dark:text-[#F2F4F2] hover:border-[#123C30]/50 inline-flex items-center gap-1.5 shrink-0 transition-colors duration-150 cursor-pointer"
+                >
+                  {copiedDemo ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#123C30] dark:text-[#C6A15B]" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-[#4B5751]" />
+                      <span>Copy link</span>
+                    </>
+                  )}
+                </button>
               </div>
 
-              <div className="md:col-span-7 bg-[#FFFFFF] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/20 rounded p-4 text-xs">
-                <div className="flex items-center justify-between pb-3 border-b border-[#D8DED8] dark:border-[#D8DED8]/20 mb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-[#046A38] text-[#FFFFFF] flex items-center justify-center font-bold text-xs">
-                      PS
-                    </div>
-                    <div>
-                      <div className="font-bold text-[#10251D] dark:text-[#FFFFFF] flex items-center gap-2">
-                        <span>Sample Client</span>
-                        <span className="bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] px-1.5 py-0.5 rounded text-[10px] font-bold">
-                          VIP Tier
-                        </span>
-                        <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 font-bold uppercase">
-                          Demo Data
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-[#707974] dark:text-[#A7B9AA]">
-                        +91 9XXXX XXXXX • Sample Client Record
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-bold text-[#10251D] dark:text-[#FFFFFF] font-mono">
-                      ₹18,400 LTV
-                    </div>
-                    <div className="text-[10px] text-[#046A38] dark:text-[#9EF6B6] font-medium">
-                      High Retention
-                    </div>
-                  </div>
+              <div className="flex items-center gap-5 bg-[#FFFFFF] dark:bg-[#0E1513] p-4 rounded-[10px] border border-[#E6EBE5] dark:border-[#22322D]">
+                <div className="w-16 h-16 rounded-lg bg-[#FAF9F6] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] flex items-center justify-center shrink-0 text-[#123C30] dark:text-[#F2F4F2]">
+                  <QrCode className="w-9 h-9 stroke-[1.5]" />
                 </div>
-                <div className="text-xs bg-[#F7F6F0] dark:bg-[#043D2E]/40 p-2.5 rounded text-[#404944] dark:text-[#D8DED8]">
-                  <span className="font-semibold text-[#10251D] dark:text-[#FFFFFF]">Stylist Note:</span> Prefers chemical-free Keratin blend, window-facing bay, sparkling water upon arrival.
+                <div className="space-y-1">
+                  <div className="text-sm font-semibold text-[#161B18] dark:text-[#F2F4F2]">
+                    Counter &amp; storefront QR code
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#4B5751] dark:text-[#A6B5AD]">
+                    Clients scan with any phone camera to pick a service and confirm a slot on the spot.
+                  </p>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* 6 Grid Core Capabilities */}
-        <div className="pt-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            <div className="p-6 rounded-lg bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 shadow-xs">
-              <div className="w-10 h-10 rounded-md bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] flex items-center justify-center mb-4">
-                <CalendarCheck className="w-5 h-5" />
+        {/* 2. Automatic appointment availability (Visual Left, Text Right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+          <div className="lg:col-span-7 order-2 lg:order-1">
+            <div className="p-5 sm:p-7 rounded-[12px] bg-[#FAF9F6] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] space-y-3">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E6EBE5] dark:border-[#22322D] text-xs font-medium text-[#4B5751] dark:text-[#A6B5AD]">
+                <span className="inline-flex items-center gap-1.5 text-[#161B18] dark:text-[#F2F4F2]">
+                  <Calendar className="w-3.5 h-3.5 text-[#123C30] dark:text-[#C6A15B]" />
+                  <span>Slot Availability Engine</span>
+                </span>
+                <span>15 min preparation buffer</span>
               </div>
-              <h4 className="text-base font-bold text-[#10251D] dark:text-[#FFFFFF] mb-2 font-display">
-                Online Self-Service Booking
-              </h4>
-              <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-                Give customers a clean booking link and QR code to reserve appointments 24/7 without endless back-and-forth messaging.
-              </p>
-            </div>
 
-            <div className="p-6 rounded-lg bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 shadow-xs">
-              <div className="w-10 h-10 rounded-md bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] flex items-center justify-center mb-4">
-                <Layers className="w-5 h-5" />
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <div className="p-3 rounded-lg bg-[#123C30] text-[#FFFFFF]">
+                  <div className="font-medium tabular-nums">09:00 – 10:00</div>
+                  <div className="text-[11px] text-[#E6EBE5] mt-1">Booked</div>
+                </div>
+                <div className="p-3 rounded-lg bg-[#FFFFFF] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] text-[#4B5751] dark:text-[#A6B5AD]">
+                  <div className="font-medium tabular-nums">10:00 – 10:15</div>
+                  <div className="text-[11px] mt-1">Buffer lock</div>
+                </div>
+                <div className="p-3 rounded-lg bg-[#FFFFFF] dark:bg-[#0E1513] border border-[#123C30]/40 dark:border-[#C6A15B]/50 text-[#161B18] dark:text-[#F2F4F2]">
+                  <div className="font-medium tabular-nums">10:15 – 11:00</div>
+                  <div className="text-[11px] text-[#123C30] dark:text-[#C6A15B] font-medium mt-1">
+                    Open slot
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-[#FFFFFF] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] text-[#4B5751] dark:text-[#A6B5AD]">
+                  <div className="font-medium tabular-nums">13:00 – 14:00</div>
+                  <div className="text-[11px] mt-1">Daily break</div>
+                </div>
               </div>
-              <h4 className="text-base font-bold text-[#10251D] dark:text-[#FFFFFF] mb-2 font-display">
-                Service Catalog &amp; Menus
-              </h4>
-              <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-                Configure service descriptions, slot durations, buffer intervals, and transparent prices with instant customer visibility.
-              </p>
             </div>
+          </div>
 
-            <div className="p-6 rounded-lg bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 shadow-xs">
-              <div className="w-10 h-10 rounded-md bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] flex items-center justify-center mb-4">
-                <TrendingUp className="w-5 h-5" />
-              </div>
-              <h4 className="text-base font-bold text-[#10251D] dark:text-[#FFFFFF] mb-2 font-display">
-                Real-Time Analytics
-              </h4>
-              <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-                Track slot utilization, peak business hours, team productivity, and repeat booking trends directly from your console.
-              </p>
-            </div>
+          <div className="lg:col-span-5 order-1 lg:order-2 space-y-4">
+            <h3 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#161B18] dark:text-[#F2F4F2]">
+              Automatic appointment availability
+            </h3>
+            <p className="text-[15px] sm:text-[16px] text-[#4B5751] dark:text-[#A6B5AD] leading-[1.65]">
+              Set your working days, service durations, break windows, and buffer times once. VISROSLOT calculates open slots in real time and locks each booking atomically so two clients can never reserve the same slot.
+            </p>
+          </div>
+        </div>
 
-            <div className="p-6 rounded-lg bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 shadow-xs">
-              <div className="w-10 h-10 rounded-md bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] flex items-center justify-center mb-4">
-                <Star className="w-5 h-5" />
-              </div>
-              <h4 className="text-base font-bold text-[#10251D] dark:text-[#FFFFFF] mb-2 font-display">
-                Verified Reviews System
-              </h4>
-              <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-                Collect genuine customer feedback tied strictly to completed appointments with owner moderation controls.
-              </p>
-            </div>
+        {/* 3. Staff scheduling and synchronization (Text Left, Visual Right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+          <div className="lg:col-span-5 space-y-4">
+            <h3 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#161B18] dark:text-[#F2F4F2]">
+              Staff scheduling and synchronization
+            </h3>
+            <p className="text-[15px] sm:text-[16px] text-[#4B5751] dark:text-[#A6B5AD] leading-[1.65]">
+              Manage up to 3 team members on Starter or 10 on Premium. Clients can choose their preferred specialist or let VISROSLOT automatically assign an available staff member without overlapping shifts.
+            </p>
+          </div>
 
-            <div className="p-6 rounded-lg bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 shadow-xs">
-              <div className="w-10 h-10 rounded-md bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] flex items-center justify-center mb-4">
-                <Sparkles className="w-5 h-5" />
+          <div className="lg:col-span-7">
+            <div className="p-5 sm:p-7 rounded-[12px] bg-[#FAF9F6] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] space-y-3">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E6EBE5] dark:border-[#22322D] text-xs font-medium text-[#4B5751] dark:text-[#A6B5AD]">
+                <span className="inline-flex items-center gap-1.5 text-[#161B18] dark:text-[#F2F4F2]">
+                  <Users className="w-3.5 h-3.5 text-[#123C30] dark:text-[#C6A15B]" />
+                  <span>Team Roster Sync</span>
+                </span>
+                <span>Balanced slot assignment</span>
               </div>
-              <h4 className="text-base font-bold text-[#10251D] dark:text-[#FFFFFF] mb-2 font-display">
-                AI Business Assistant
-              </h4>
-              <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-                Smart natural language copilot for owners to analyze daily revenue trends and client queries automatically.
-              </p>
-            </div>
 
-            <div className="p-6 rounded-lg bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 shadow-xs">
-              <div className="w-10 h-10 rounded-md bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] flex items-center justify-center mb-4">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <h4 className="text-base font-bold text-[#10251D] dark:text-[#FFFFFF] mb-2 font-display">
-                Enterprise Cloud Security
-              </h4>
-              <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-                Google Firebase multi-tenant isolation, atomic slot transaction locking, and strict role-based data security.
-              </p>
+              {[
+                {
+                  name: "Lead Stylist",
+                  hours: "09:00 AM – 06:00 PM",
+                  state: "Available at 10:30 AM",
+                  active: true,
+                },
+                {
+                  name: "Senior Specialist",
+                  hours: "10:00 AM – 07:00 PM",
+                  state: "In session until 11:00 AM",
+                  active: true,
+                },
+                {
+                  name: "Afternoon Consultant",
+                  hours: "12:00 PM – 08:00 PM",
+                  state: "Starts at 12:00 PM",
+                  active: false,
+                },
+              ].map((member) => (
+                <div
+                  key={member.name}
+                  className="p-3.5 rounded-[10px] bg-[#FFFFFF] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] flex items-center justify-between gap-3 text-xs sm:text-sm"
+                >
+                  <div>
+                    <div className="font-semibold text-[#161B18] dark:text-[#F2F4F2]">
+                      {member.name}
+                    </div>
+                    <div className="text-xs text-[#4B5751] dark:text-[#A6B5AD] tabular-nums mt-0.5">
+                      {member.hours}
+                    </div>
+                  </div>
+                  <span
+                    className={`text-xs font-medium px-2.5 py-1 rounded-md ${
+                      member.active
+                        ? "bg-[#FAF9F6] dark:bg-[#141F1C] text-[#123C30] dark:text-[#C6A15B] border border-[#E6EBE5] dark:border-[#22322D]"
+                        : "text-[#4B5751] dark:text-[#A6B5AD]"
+                    }`}
+                  >
+                    {member.state}
+                  </span>
+                </div>
+              ))}
             </div>
+          </div>
+        </div>
+
+        {/* 4. Instant owner booking notifications (Visual Left, Text Right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+          <div className="lg:col-span-7 order-2 lg:order-1">
+            <div className="p-5 sm:p-7 rounded-[12px] bg-[#FAF9F6] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] space-y-3">
+              <div className="p-4 rounded-[10px] bg-[#FFFFFF] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] flex items-start justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-[#123C30] text-[#FFFFFF] flex items-center justify-center shrink-0 mt-0.5">
+                    <Bell className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-sm font-semibold text-[#161B18] dark:text-[#F2F4F2]">
+                      New booking received
+                    </div>
+                    <p className="text-xs text-[#4B5751] dark:text-[#A6B5AD]">
+                      Confirmed for 11:30 AM · Owner dashboard alert chime active
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[11px] font-medium text-[#123C30] dark:text-[#C6A15B] shrink-0">
+                  Owner only
+                </span>
+              </div>
+
+              <div className="px-4 py-3 rounded-[10px] bg-[#FFFFFF] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] flex items-center justify-between text-xs text-[#4B5751] dark:text-[#A6B5AD]">
+                <span>Customer booking confirmation stays quiet &amp; clean</span>
+                <span className="text-[#161B18] dark:text-[#F2F4F2] font-medium">
+                  Self-manage link sent
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 order-1 lg:order-2 space-y-4">
+            <h3 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#161B18] dark:text-[#F2F4F2]">
+              Instant owner booking notifications
+            </h3>
+            <p className="text-[15px] sm:text-[16px] text-[#4B5751] dark:text-[#A6B5AD] leading-[1.65]">
+              Know the second a new appointment lands. Your owner console triggers real-time visual and audio alerts exclusively on the business side while customers complete a calm, streamlined booking flow.
+            </p>
+          </div>
+        </div>
+
+        {/* 5. Customer directory and appointment history (Text Left, Visual Right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+          <div className="lg:col-span-5 space-y-4">
+            <h3 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#161B18] dark:text-[#F2F4F2]">
+              Customer directory and appointment history
+            </h3>
+            <p className="text-[15px] sm:text-[16px] text-[#4B5751] dark:text-[#A6B5AD] leading-[1.65]">
+              Every completed or scheduled visit automatically builds a structured directory of your clients. Review past appointments, contact numbers, and private staff service notes with full DPDP-compliant data ownership.
+            </p>
+          </div>
+
+          <div className="lg:col-span-7">
+            <div className="p-5 sm:p-7 rounded-[12px] bg-[#FAF9F6] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] space-y-3">
+              <div className="p-4 rounded-[10px] bg-[#FFFFFF] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] space-y-3">
+                <div className="flex items-center justify-between pb-3 border-b border-[#E6EBE5] dark:border-[#22322D]">
+                  <div className="space-y-0.5">
+                    <div className="text-sm font-semibold text-[#161B18] dark:text-[#F2F4F2]">
+                      Client Directory Record
+                    </div>
+                    <div className="text-xs text-[#4B5751] dark:text-[#A6B5AD]">
+                      Visit history &amp; private notes stored in your workspace
+                    </div>
+                  </div>
+                  <span className="text-xs font-medium text-[#123C30] dark:text-[#C6A15B]">
+                    DPDP Protected
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="p-2.5 rounded-lg bg-[#FAF9F6] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D]">
+                    <div className="text-[#4B5751] dark:text-[#A6B5AD]">
+                      Preferred service
+                    </div>
+                    <div className="font-medium text-[#161B18] dark:text-[#F2F4F2] mt-0.5">
+                      Regular Consultation
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#FAF9F6] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D]">
+                    <div className="text-[#4B5751] dark:text-[#A6B5AD]">
+                      Staff notes
+                    </div>
+                    <div className="font-medium text-[#161B18] dark:text-[#F2F4F2] mt-0.5">
+                      Morning slots preferred
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 6. Appointment management (Visual Left, Text Right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+          <div className="lg:col-span-7 order-2 lg:order-1">
+            <div className="p-5 sm:p-7 rounded-[12px] bg-[#FAF9F6] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D]">
+              <div className="p-4 rounded-[10px] bg-[#FFFFFF] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="text-sm font-semibold text-[#161B18] dark:text-[#F2F4F2]">
+                    Appointment #VS-104 • 11:30 AM
+                  </div>
+                  <div className="text-xs text-[#4B5751] dark:text-[#A6B5AD]">
+                    Update appointment status or allow clients to reschedule from their manage link
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 text-xs font-medium">
+                  <span className="px-3 py-1.5 rounded-lg bg-[#123C30] text-[#FFFFFF]">
+                    Complete
+                  </span>
+                  <span className="px-3 py-1.5 rounded-lg bg-[#FAF9F6] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] text-[#161B18] dark:text-[#F2F4F2]">
+                    Reschedule
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 order-1 lg:order-2 space-y-4">
+            <h3 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#161B18] dark:text-[#F2F4F2]">
+              Appointment management
+            </h3>
+            <p className="text-[15px] sm:text-[16px] text-[#4B5751] dark:text-[#A6B5AD] leading-[1.65]">
+              Confirm bookings, mark visits completed, handle cancellations cleanly, and let customers reschedule within your configured notice hours using their private booking token link.
+            </p>
           </div>
         </div>
       </div>

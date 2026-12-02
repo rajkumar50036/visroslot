@@ -4,14 +4,15 @@
 
 @layer base {
   body {
-    background-color: #FFFFFF;
-    color: #0F172A;
+    background-color: #FAF9F6;
+    color: #161B18;
     font-family: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
   .dark body, body.dark {
-    background-color: #070D1E;
-    color: #F8FAFC;
+    background-color: #0E1513;
+    color: #F2F4F2;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -27,39 +28,24 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
-
-  /* Architectural Grid Background */
-  .bg-grid-swiss {
-    background-image: 
-      linear-gradient(to right, rgba(220, 216, 207, 0.45) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(220, 216, 207, 0.45) 1px, transparent 1px);
-    background-size: 48px 48px;
-  }
-
-  .bg-dots-swiss {
-    background-image: radial-gradient(rgba(23, 23, 23, 0.12) 1px, transparent 1px);
-    background-size: 24px 24px;
-  }
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
 }
 
-/* Custom Selection */
 ::selection {
-  background-color: #046A38;
+  background-color: #123C30;
   color: #FFFFFF;
 }
 
-/* Smooth Canvas Container */
 canvas {
   touch-action: pan-y;
 }
 
-@keyframes visroFadeUp {
+@keyframes editorialReveal {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -67,60 +53,38 @@ canvas {
   }
 }
 
-@keyframes visroFloat {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-
-@keyframes visroPopIn {
-  0% {
+@keyframes modalReveal {
+  from {
     opacity: 0;
-    transform: scale(0.92);
+    transform: scale(0.98);
   }
-  100% {
+  to {
     opacity: 1;
     transform: scale(1);
   }
 }
 
-@keyframes horizonPulse {
-  0%, 100% {
-    opacity: 0.72;
-    transform: translateX(-50%) scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: translateX(-50%) scale(1.03);
-  }
-}
-
 .animate-visro-fade-up {
-  animation: visroFadeUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: editorialReveal 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-visro-fade-up-delay-1 {
-  animation: visroFadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+  animation: editorialReveal 240ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
 }
 
 .animate-visro-fade-up-delay-2 {
-  animation: visroFadeUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.16s both;
-}
-
-.animate-visro-float {
-  animation: visroFloat 4s ease-in-out infinite;
+  animation: editorialReveal 260ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
 }
 
 .animate-visro-pop {
-  animation: visroPopIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: modalReveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.animate-horizon-pulse {
-  animation: horizonPulse 7s ease-in-out infinite;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
-
-
-

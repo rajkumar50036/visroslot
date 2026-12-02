@@ -2,10 +2,22 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { Menu, X, Building2, LogOut, ChevronDown, Phone, ArrowRight, UserCheck } from "lucide-react";
-import { VisroSlotLogo, VISRO_PHONE, VISRO_PHONE_TEL } from "@/components/brand/VisroSlotLogo";
+import {
+  Menu,
+  X,
+  Building2,
+  LogOut,
+  ChevronDown,
+  Phone,
+  ArrowRight,
+  UserCheck,
+} from "lucide-react";
+import {
+  VisroSlotLogo,
+  VISRO_PHONE,
+  VISRO_PHONE_TEL,
+} from "@/components/brand/VisroSlotLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { getFirebaseClient } from "@/lib/firebase/client";
 
 interface UserSession {
   uid: string;
@@ -29,7 +41,7 @@ export default function Navbar() {
     const handleScroll = () => {
       if (!ticking) {
         window.requestAnimationFrame(() => {
-          setIsScrolled(window.scrollY > 15);
+          setIsScrolled(window.scrollY > 12);
           ticking = false;
         });
         ticking = true;
@@ -39,17 +51,29 @@ export default function Navbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Listen to Firebase Auth state for real-time user session detection
   useEffect(() => {
+    const hasCookie =
+      typeof document !== "undefined" &&
+      (document.cookie.includes("visroslot_session=") ||
+        document.cookie.includes("slotora_session="));
+
+    if (!hasCookie) {
+      setUserSession(null);
+      return;
+    }
+
     let unsubscribe = () => {};
-    try {
-      const { auth, db } = getFirebaseClient();
-      if (auth) {
-        import("firebase/auth").then(({ onAuthStateChanged }) => {
-          unsubscribe = onAuthStateChanged(auth, async (user) => {
+    import("@/lib/firebase/client")
+      .then(({ getFirebaseClient }) => {
+        const { auth, db } = getFirebaseClient();
+        if (auth) {
+          import("firebase/auth").then(({ onAuthStateChanged }) => {
+            unsubscribe = onAuthStateChanged(auth, async (user) => {
             if (user) {
               const email = user.email?.toLowerCase() || "";
-              const isOwner = email === "rajkumar50036@gmail.com" || user.uid === "vMZQTGlYSfM8adohQAZmSE3cNX02";
+              const isOwner =
+                email === "rajkumar50036@gmail.com" ||
+                user.uid === "vMZQTGlYSfM8adohQAZmSE3cNX02";
 
               let isPaid = isOwner;
               let hasBusiness = false;
@@ -57,17 +81,34 @@ export default function Navbar() {
 
               if (db) {
                 try {
-                  const { collection, query, where, getDocs, doc, getDoc } = await import("firebase/firestore");
+                  const {
+                    collection,
+                    query,
+                    where,
+                    getDocs,
+                    doc,
+                    getDoc,
+                  } = await import("firebase/firestore");
 
                   const userSnap = await getDoc(doc(db, "users", user.uid));
                   if (userSnap.exists()) {
                     const uData = userSnap.data();
-                    if (uData.lifetime_free || uData.is_owner || uData.is_paid || uData.subscription_status === "active") {
+                    if (
+                      uData.lifetime_free ||
+                      uData.is_owner ||
+                      uData.is_paid ||
+                      uData.subscription_status === "active"
+                    ) {
                       isPaid = true;
                     }
                   }
 
-                  const busSnap = await getDocs(query(collection(db, "businesses"), where("owner_id", "==", user.uid)));
+                  const busSnap = await getDocs(
+                    query(
+                      collection(db, "businesses"),
+                      where("owner_id", "==", user.uid)
+                    )
+                  );
                   if (!busSnap.empty) {
                     hasBusiness = true;
                     const bData = busSnap.docs[0].data();
@@ -75,10 +116,18 @@ export default function Navbar() {
                     if (bData.lifetime_free) isPaid = true;
 
                     if (!isPaid) {
-                      const subSnap = await getDocs(query(collection(db, "subscriptions"), where("business_id", "==", busSnap.docs[0].id)));
+                      const subSnap = await getDocs(
+                        query(
+                          collection(db, "subscriptions"),
+                          where("business_id", "==", busSnap.docs[0].id)
+                        )
+                      );
                       if (!subSnap.empty) {
                         const sData = subSnap.docs[0].data();
-                        if (sData.status === "ACTIVE" && sData.plan_id !== "free") {
+                        if (
+                          sData.status === "ACTIVE" &&
+                          sData.plan_id !== "free"
+                        ) {
                           isPaid = true;
                         }
                       }
@@ -92,7 +141,8 @@ export default function Navbar() {
               setUserSession({
                 uid: user.uid,
                 email: user.email || "",
-                displayName: user.displayName || user.email?.split("@")[0] || "User",
+                displayName:
+                  user.displayName || user.email?.split("@")[0] || "Account",
                 photoURL: user.photoURL || undefined,
                 isOwner,
                 isPaid,
@@ -103,17 +153,19 @@ export default function Navbar() {
               setUserSession(null);
             }
           });
-        });
-      }
-    } catch (e) {
-      console.warn("Firebase client unavailable in Navbar:", e);
-    }
+          });
+        }
+      })
+      .catch((e) => {
+        console.warn("Firebase client unavailable in Navbar:", e);
+      });
 
     return () => unsubscribe();
   }, []);
 
   const handleSignOut = async () => {
     try {
+      const { getFirebaseClient } = await import("@/lib/firebase/client");
       const { auth } = getFirebaseClient();
       if (auth) {
         const { signOut } = await import("firebase/auth");
@@ -124,93 +176,99 @@ export default function Navbar() {
     }
 
     if (typeof document !== "undefined") {
-      document.cookie = "visroslot_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-      document.cookie = "slotora_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+      document.cookie =
+        "visroslot_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+      document.cookie =
+        "slotora_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
     }
 
     setUserSession(null);
     setProfileDropdownOpen(false);
     setMobileMenuOpen(false);
-    window.location.href = "/";
+    window.location.href = "/?logout=true";
   };
 
   const navLinks = [
-    { label: "What It Helps", href: "/#what-helps" },
-    { label: "Why Needed", href: "/#why-needed" },
-    { label: "Plans", href: "/#pricing" },
+    { label: "Features", href: "/#features" },
+    { label: "Pricing", href: "/#pricing" },
     { label: "FAQ", href: "/#faq" },
     { label: "Contact", href: "/contact" },
   ];
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-200 border-b ${
+      className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-200 border-b ${
         isScrolled
-          ? "bg-[#F7F6F0]/95 dark:bg-[#10251D]/95 backdrop-blur-md border-[#D8DED8] dark:border-[#D8DED8]/20 shadow-sm py-3"
-          : "bg-[#F7F6F0]/90 dark:bg-[#10251D]/90 backdrop-blur-sm border-[#D8DED8]/80 dark:border-[#D8DED8]/15 py-4"
+          ? "bg-[#FFFFFF] dark:bg-[#0E1513] border-[#E6EBE5] dark:border-[#22322D]"
+          : "bg-[#FAF9F6] dark:bg-[#0E1513] border-[#E6EBE5]/80 dark:border-[#22322D]"
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-4">
-          {/* Official VisroSlot Logo Lockup */}
+        <div className="h-16 flex items-center justify-between gap-4">
+          {/* Logo */}
           <div className="flex items-center">
             <VisroSlotLogo size="md" href="/" />
           </div>
 
-          {/* Desktop Nav Links */}
-          <nav className="hidden lg:flex items-center space-x-7">
+          {/* Desktop Navigation — Inter Weight 500 */}
+          <nav className="hidden lg:flex items-center gap-8">
             {navLinks.map((link) => (
               <Link
                 key={link.label}
                 href={link.href}
-                className="text-[13px] font-medium text-[#404944] dark:text-[#D8DED8] hover:text-[#046A38] dark:hover:text-[#9EF6B6] transition-colors duration-150 py-1"
+                className="text-sm font-medium text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] dark:hover:text-[#F2F4F2] transition-colors duration-150 py-1"
               >
                 {link.label}
               </Link>
             ))}
           </nav>
 
-          {/* Right CTAs */}
-          <div className="hidden lg:flex items-center gap-3.5">
-            {/* Phone direct link */}
+          {/* Right Actions */}
+          <div className="hidden lg:flex items-center gap-3">
             <a
               href={VISRO_PHONE_TEL}
-              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-[#404944] hover:text-[#046A38] dark:text-[#A7B9AA] dark:hover:text-[#F7F6F0] transition-colors"
-              title="Call VISROSLOT Operations"
+              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm font-medium text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#123C30] dark:hover:text-[#F2F4F2] transition-colors duration-150 tabular-nums"
+              title="Call VISROSLOT Support"
             >
-              <Phone className="w-3.5 h-3.5 text-[#046A38] dark:text-[#9EF6B6]" />
-              <span className="font-mono">{VISRO_PHONE}</span>
+              <Phone className="w-3.5 h-3.5 text-[#123C30] dark:text-[#C6A15B]" />
+              <span>{VISRO_PHONE}</span>
             </a>
 
-            {/* Theme Toggle */}
             <ThemeToggle variant="compact" size="sm" />
 
-            {/* Profile Pill or Login / Get Started */}
             {userSession ? (
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-                  className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-[#FFFFFF] hover:bg-[#F7F6F0] dark:bg-[#043D2E] dark:hover:bg-[#046A38] border border-[#D8DED8] dark:border-[#D8DED8]/30 transition-all text-left shadow-xs"
+                  className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-lg bg-[#FFFFFF] hover:bg-[#FAF9F6] dark:bg-[#141F1C] dark:hover:bg-[#1B2A26] border border-[#E6EBE5] dark:border-[#22322D] transition-colors duration-150 text-left cursor-pointer"
                 >
                   {userSession.photoURL ? (
-                    <img src={userSession.photoURL} alt="" className="w-7 h-7 rounded-full object-cover ring-1 ring-[#046A38]" />
+                    <img
+                      src={userSession.photoURL}
+                      alt=""
+                      className="w-6 h-6 rounded-md object-cover"
+                    />
                   ) : (
-                    <div className="w-7 h-7 rounded-full bg-[#043D2E] text-[#FFFFFF] font-bold text-xs flex items-center justify-center font-sans shadow-inner">
+                    <div className="w-6 h-6 rounded-md bg-[#123C30] text-[#FFFFFF] font-semibold text-xs flex items-center justify-center">
                       {userSession.displayName.charAt(0).toUpperCase()}
                     </div>
                   )}
-                  <span className="text-xs font-semibold text-[#10251D] dark:text-[#FFFFFF] max-w-[110px] truncate">
+                  <span className="text-sm font-medium text-[#161B18] dark:text-[#F2F4F2] max-w-[120px] truncate">
                     {userSession.displayName}
                   </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#707974] dark:text-[#A7B9AA]" />
+                  <ChevronDown className="w-3.5 h-3.5 text-[#4B5751] dark:text-[#A6B5AD]" />
                 </button>
 
                 {profileDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-64 rounded-xl bg-[#FFFFFF] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/25 shadow-xl py-2 z-50 text-xs">
-                    <div className="px-3.5 py-2.5 border-b border-[#D8DED8] dark:border-[#D8DED8]/15">
-                      <p className="font-semibold text-[#10251D] dark:text-[#FFFFFF] truncate">{userSession.displayName}</p>
-                      <p className="text-[11px] text-[#707974] dark:text-[#A7B9AA] truncate mt-0.5">{userSession.email}</p>
+                  <div className="absolute right-0 mt-2 w-60 rounded-xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] shadow-lg py-2 z-50 text-sm">
+                    <div className="px-4 py-2.5 border-b border-[#E6EBE5] dark:border-[#22322D]">
+                      <p className="font-semibold text-[#161B18] dark:text-[#F2F4F2] truncate">
+                        {userSession.displayName}
+                      </p>
+                      <p className="text-xs text-[#4B5751] dark:text-[#A6B5AD] truncate mt-0.5">
+                        {userSession.email}
+                      </p>
                     </div>
 
                     <div className="py-1">
@@ -218,37 +276,37 @@ export default function Navbar() {
                         <Link
                           href="/app/overview"
                           onClick={() => setProfileDropdownOpen(false)}
-                          className="flex items-center gap-2 px-3.5 py-2 text-[#10251D] dark:text-[#FFFFFF] hover:bg-[#F7F6F0] dark:hover:bg-[#043D2E] transition-colors"
+                          className="flex items-center gap-2.5 px-4 py-2 text-[#161B18] dark:text-[#F2F4F2] hover:bg-[#FAF9F6] dark:hover:bg-[#1B2A26] transition-colors"
                         >
-                          <Building2 className="w-4 h-4 text-[#046A38]" />
+                          <Building2 className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B]" />
                           <span>Owner Dashboard</span>
                         </Link>
                       ) : (
                         <Link
-                          href="/profile"
+                          href="/#pricing"
                           onClick={() => setProfileDropdownOpen(false)}
-                          className="flex items-center gap-2 px-3.5 py-2 text-[#10251D] dark:text-[#FFFFFF] hover:bg-[#F7F6F0] dark:hover:bg-[#043D2E] transition-colors"
+                          className="flex items-center gap-2.5 px-4 py-2 text-[#161B18] dark:text-[#F2F4F2] hover:bg-[#FAF9F6] dark:hover:bg-[#1B2A26] transition-colors"
                         >
-                          <UserCheck className="w-4 h-4 text-[#046A38]" />
-                          <span>My Customer Account</span>
+                          <Building2 className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B]" />
+                          <span>Choose Your Plan</span>
                         </Link>
                       )}
 
                       <Link
                         href="/profile"
                         onClick={() => setProfileDropdownOpen(false)}
-                        className="flex items-center gap-2 px-3.5 py-2 text-[#10251D] dark:text-[#FFFFFF] hover:bg-[#F7F6F0] dark:hover:bg-[#043D2E] transition-colors"
+                        className="flex items-center gap-2.5 px-4 py-2 text-[#161B18] dark:text-[#F2F4F2] hover:bg-[#FAF9F6] dark:hover:bg-[#1B2A26] transition-colors"
                       >
-                        <UserCheck className="w-4 h-4 text-[#707974]" />
-                        <span>Profile & Appointments</span>
+                        <UserCheck className="w-4 h-4 text-[#4B5751] dark:text-[#A6B5AD]" />
+                        <span>Profile &amp; Appointments</span>
                       </Link>
                     </div>
 
-                    <div className="pt-1 border-t border-[#D8DED8] dark:border-[#D8DED8]/15">
+                    <div className="pt-1 border-t border-[#E6EBE5] dark:border-[#22322D]">
                       <button
                         type="button"
                         onClick={handleSignOut}
-                        className="w-full flex items-center gap-2 px-3.5 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors text-left"
+                        className="w-full flex items-center gap-2.5 px-4 py-2 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors text-left cursor-pointer"
                       >
                         <LogOut className="w-4 h-4" />
                         <span>Sign Out</span>
@@ -258,16 +316,16 @@ export default function Navbar() {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <Link
                   href="/login"
-                  className="text-xs font-semibold text-[#10251D] dark:text-[#FFFFFF] hover:text-[#046A38] dark:hover:text-[#9EF6B6] px-3 py-2 rounded-lg transition-colors"
+                  className="text-sm font-medium text-[#161B18] dark:text-[#F2F4F2] hover:text-[#123C30] dark:hover:text-[#C6A15B] px-3 py-2 rounded-lg transition-colors duration-150"
                 >
-                  Sign In
+                  Sign in
                 </Link>
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#046A38] hover:bg-[#043D2E] text-[#FFFFFF] text-xs font-bold transition-all duration-150 active:scale-95 shadow-sm ring-2 ring-[#9EF6B6]/30"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#123C30] hover:bg-[#0D2E25] dark:bg-[#FFFFFF] dark:hover:bg-[#FAF9F6] text-[#FFFFFF] dark:text-[#161B18] text-sm font-medium transition-colors duration-150"
                 >
                   <span>Get Started</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -276,44 +334,51 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* Mobile Actions: Theme Toggle + Sign In / Profile + Menu Button */}
+          {/* Mobile Controls */}
           <div className="flex items-center gap-2 lg:hidden">
             <ThemeToggle variant="compact" size="sm" />
 
-            {/* Mobile Sign In button beside theme mode, or Profile button if already logged in */}
             {userSession ? (
               <Link
                 href={userSession.hasBusiness ? "/app/overview" : "/profile"}
-                className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/30 shadow-xs"
+                className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D]"
                 title="My Profile"
               >
                 {userSession.photoURL ? (
-                  <img src={userSession.photoURL} alt="" className="w-5 h-5 rounded-full object-cover ring-1 ring-[#046A38]" />
+                  <img
+                    src={userSession.photoURL}
+                    alt=""
+                    className="w-5 h-5 rounded object-cover"
+                  />
                 ) : (
-                  <div className="w-5 h-5 rounded-full bg-[#046A38] text-white font-bold text-[10px] flex items-center justify-center">
+                  <div className="w-5 h-5 rounded bg-[#123C30] text-white font-semibold text-[11px] flex items-center justify-center">
                     {userSession.displayName.charAt(0).toUpperCase()}
                   </div>
                 )}
-                <span className="text-[11px] font-bold text-[#10251D] dark:text-[#FFFFFF] max-w-[70px] truncate">
-                  Profile
+                <span className="text-xs font-medium text-[#161B18] dark:text-[#F2F4F2] max-w-[70px] truncate">
+                  Account
                 </span>
               </Link>
             ) : (
               <Link
                 href="/login"
-                className="px-2.5 py-1 rounded-md bg-[#046A38] text-[#FFFFFF] text-xs font-bold hover:bg-[#03522b] transition-colors shadow-xs"
+                className="px-3 py-1.5 rounded-lg bg-[#123C30] text-[#FFFFFF] text-xs font-medium hover:bg-[#0D2E25] transition-colors"
               >
-                Sign In
+                Sign in
               </Link>
             )}
 
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg text-[#10251D] dark:text-[#FFFFFF] hover:bg-[#D8DED8]/40 dark:hover:bg-[#043D2E] transition-colors"
+              className="p-2 rounded-lg text-[#161B18] dark:text-[#F2F4F2] hover:bg-[#E6EBE5]/60 dark:hover:bg-[#141F1C] transition-colors cursor-pointer"
               aria-label="Toggle Menu"
             >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              {mobileMenuOpen ? (
+                <X className="w-5 h-5" />
+              ) : (
+                <Menu className="w-5 h-5" />
+              )}
             </button>
           </div>
         </div>
@@ -321,61 +386,65 @@ export default function Navbar() {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-[#F7F6F0] dark:bg-[#10251D] border-b border-[#D8DED8] dark:border-[#D8DED8]/20 px-4 pt-3 pb-6 space-y-4">
-          <nav className="flex flex-col space-y-2">
+        <div className="lg:hidden bg-[#FFFFFF] dark:bg-[#0E1513] border-b border-[#E6EBE5] dark:border-[#22322D] px-4 pt-3 pb-6 space-y-4">
+          <nav className="flex flex-col space-y-1">
             {navLinks.map((link) => (
               <Link
                 key={link.label}
                 href={link.href}
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-lg text-sm font-medium text-[#10251D] dark:text-[#FFFFFF] hover:bg-[#D8DED8]/40 dark:hover:bg-[#043D2E]"
+                className="px-3 py-2.5 rounded-lg text-sm font-medium text-[#161B18] dark:text-[#F2F4F2] hover:bg-[#FAF9F6] dark:hover:bg-[#141F1C]"
               >
                 {link.label}
               </Link>
             ))}
           </nav>
 
-          <div className="pt-3 border-t border-[#D8DED8] dark:border-[#D8DED8]/20 space-y-2.5">
+          <div className="pt-3 border-t border-[#E6EBE5] dark:border-[#22322D] space-y-3">
             <a
               href={VISRO_PHONE_TEL}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-[#404944] dark:text-[#A7B9AA]"
+              className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-[#4B5751] dark:text-[#A6B5AD] tabular-nums"
             >
-              <Phone className="w-4 h-4 text-[#046A38]" />
+              <Phone className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B]" />
               <span>{VISRO_PHONE}</span>
             </a>
 
             {userSession ? (
-              <div className="space-y-2 pt-2">
+              <div className="space-y-2">
                 <Link
-                  href={userSession.hasBusiness ? "/app/overview" : "/profile"}
+                  href={userSession.hasBusiness ? "/app/overview" : "/#pricing"}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#046A38] text-[#FFFFFF] text-xs font-bold"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#123C30] text-[#FFFFFF] text-sm font-medium"
                 >
                   <Building2 className="w-4 h-4" />
-                  <span>{userSession.hasBusiness ? "Go to Dashboard" : "My Account"}</span>
+                  <span>
+                    {userSession.hasBusiness
+                      ? "Open Dashboard"
+                      : "Choose Your Plan"}
+                  </span>
                 </Link>
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 text-xs font-medium"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-rose-700 dark:text-rose-400 border border-[#E6EBE5] dark:border-[#22322D] text-sm font-medium cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Sign Out</span>
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2 pt-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <Link
                   href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-center px-4 py-2.5 rounded-lg border border-[#D8DED8] dark:border-[#D8DED8]/30 text-[#10251D] dark:text-[#FFFFFF] text-xs font-bold"
+                  className="flex items-center justify-center px-4 py-2.5 rounded-lg border border-[#E6EBE5] dark:border-[#22322D] text-[#161B18] dark:text-[#F2F4F2] text-sm font-medium"
                 >
-                  Sign In
+                  Sign in
                 </Link>
                 <Link
                   href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#046A38] text-[#FFFFFF] text-xs font-bold shadow-sm ring-2 ring-[#9EF6B6]/30"
+                  className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#123C30] text-[#FFFFFF] text-sm font-medium"
                 >
                   <span>Get Started</span>
                   <ArrowRight className="w-3.5 h-3.5" />

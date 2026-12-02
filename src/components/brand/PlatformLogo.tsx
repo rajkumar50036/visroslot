@@ -203,13 +203,13 @@ export function PlatformLogo({
       {/* Brand Wordmark & Tagline: Highly readable on both light & dark */}
       <div className="flex flex-col leading-none justify-center">
         <div className="flex items-center">
-          <span className={`font-display uppercase ${compactConfig.titleClass} ${titleColor} transition-colors tracking-wider`}>
-            VISRO<span className="text-orange-500 font-black">SLOT</span>
+          <span className={`font-display uppercase ${compactConfig.titleClass} ${titleColor} transition-colors tracking-wide`}>
+            VISRO<span className="text-[#9A4012] dark:text-[#C6A15B] font-bold">SLOT</span>
           </span>
         </div>
         {showTagline && (
           <span
-            className={`hidden sm:block font-mono uppercase ${compactConfig.taglineClass} ${taglineColor} mt-0.5 transition-colors`}
+            className={`hidden sm:block font-sans uppercase ${compactConfig.taglineClass} ${taglineColor} mt-0.5 transition-colors`}
           >
             EVERY SLOT. SIMPLIFIED.
           </span>

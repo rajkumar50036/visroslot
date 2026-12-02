@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Manrope, JetBrains_Mono } from "next/font/google";
+import { Inter, Manrope } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { GlobalDeploySignoutGuard } from "@/components/auth/GlobalDeploySignoutGuard";
@@ -8,19 +8,15 @@ import { InAppBrowserBreakout } from "@/components/browser/InAppBrowserBreakout"
 
 const inter = Inter({
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-inter",
   display: "swap",
 });
 
 const manrope = Manrope({
   subsets: ["latin"],
+  weight: ["500", "600", "700"],
   variable: "--font-manrope",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-jetbrains-mono",
   display: "swap",
 });
 
@@ -56,13 +52,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`light scroll-smooth ${inter.variable} ${manrope.variable} ${jetbrainsMono.variable}`}
+      className={`light scroll-smooth ${inter.variable} ${manrope.variable}`}
     >
       <head>
-        {/* Speed Boost: Preconnect critical infrastructure */}
+        {/* Preconnect critical infrastructure */}
         <link rel="preconnect" href="https://firestore.googleapis.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
-        <link rel="preload" href="/assets/visroslot-logo.png" as="image" type="image/png" />
 
         {/* Synchronous Default Light Theme Enforcer */}
         <script
@@ -70,9 +65,8 @@ export default function RootLayout({
             __html: `(function(){try{var t=localStorage.getItem('visroslot_theme');if(!t||t==='light'){document.documentElement.classList.add('light');document.documentElement.classList.remove('dark');}else if(t==='dark'){document.documentElement.classList.add('dark');document.documentElement.classList.remove('light');}}catch(e){document.documentElement.classList.add('light');}})();`,
           }}
         />
-
       </head>
-      <body className="antialiased min-h-screen bg-white text-charcoal dark:bg-navy-950 dark:text-white font-sans transition-colors duration-200 selection:bg-gold selection:text-navy-950">
+      <body className="antialiased min-h-screen bg-[#FAF9F6] text-[#161B18] dark:bg-[#0E1513] dark:text-[#F2F4F2] font-sans transition-colors duration-200 selection:bg-[#123C30] selection:text-white">
         <ThemeProvider>
           <InAppBrowserBreakout />
           <GlobalDeploySignoutGuard />

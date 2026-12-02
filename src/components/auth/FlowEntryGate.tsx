@@ -16,6 +16,7 @@ import {
   Building2,
   ChevronDown,
   ChevronUp,
+  Calendar,
 } from "lucide-react";
 import {
   signInWithEmailAndPassword,
@@ -34,6 +35,7 @@ import {
   VISRO_PHONE,
   VISRO_PHONE_TEL,
 } from "@/components/brand/VisroSlotLogo";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 interface FlowEntryGateProps {
   initialMode?: "signin" | "signup";
@@ -57,7 +59,6 @@ export default function FlowEntryGate({
     typeParam === "customer" ? "customer" : "owner"
   );
 
-  // Form Fields
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -65,7 +66,6 @@ export default function FlowEntryGate({
   const [showPassword, setShowPassword] = useState(false);
   const [dpdpConsent, setDpdpConsent] = useState(false);
 
-  // Accordions (matching reference footer disclosures)
   const [infoOpen, setInfoOpen] = useState(false);
   const [policiesOpen, setPoliciesOpen] = useState(false);
 
@@ -143,7 +143,7 @@ export default function FlowEntryGate({
           return;
         }
         setErrorMessage(
-          "Google sign-in is blocked inside in-app browsers. Please open in Chrome or Safari, or use Email & Password."
+          "Google sign-in is restricted inside in-app browsers. Please open in Chrome or Safari, or continue with email below."
         );
         return;
       }
@@ -216,7 +216,7 @@ export default function FlowEntryGate({
 
         await navigateAfterAuth(db, user.uid, cleanEmail);
       } else {
-        router.push(accountType === "owner" ? "/?welcome=1" : "/profile");
+        router.push(accountType === "owner" ? "/#pricing" : "/profile");
       }
     } catch (err: any) {
       if (err.code === "auth/popup-blocked") {
@@ -283,7 +283,7 @@ export default function FlowEntryGate({
           ).catch(() => {});
           await navigateAfterAuth(db, cred.user.uid, cleanEmail);
         } else {
-          router.push(accountType === "owner" ? "/?welcome=1" : "/profile");
+          router.push(accountType === "owner" ? "/#pricing" : "/profile");
         }
       } else {
         const cleanDigits = phone.replace(/\D/g, "").slice(-10);
@@ -314,7 +314,7 @@ export default function FlowEntryGate({
           );
           await navigateAfterAuth(db, cred.user.uid, cleanEmail);
         } else {
-          router.push(accountType === "owner" ? "/?welcome=1" : "/profile");
+          router.push(accountType === "owner" ? "/#pricing" : "/profile");
         }
       }
     } catch (err: any) {
@@ -340,135 +340,125 @@ export default function FlowEntryGate({
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#06120D] text-[#FFFFFF] grid grid-cols-1 md:grid-cols-2 overflow-x-hidden selection:bg-[#046A38] selection:text-white">
-      {/* ================================================================= */}
-      {/* LEFT HALF: Atmospheric Horizon Visual + Editorial Typography       */}
-      {/* ================================================================= */}
-      <div className="relative min-h-[300px] md:min-h-screen flex flex-col justify-between p-6 sm:p-8 lg:p-14 overflow-hidden bg-gradient-to-b from-[#040B08] via-[#071811] to-[#040C09] border-b md:border-b-0 md:border-r border-white/10">
-        {/* Animated Starfield & Horizon Arc Atmosphere */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-hidden"
-        >
-          {/* Subtle stars */}
-          <div className="absolute top-[16%] left-[22%] w-1 h-1 rounded-full bg-[#9EF6B6]/50 animate-pulse" />
-          <div className="absolute top-[28%] right-[25%] w-1.5 h-1.5 rounded-full bg-white/40 animate-pulse" />
-          <div className="absolute top-[42%] left-[55%] w-1 h-1 rounded-full bg-[#9EF6B6]/60 animate-pulse" />
-
-          {/* Sweeping Glowing Curved Horizon Arc */}
-          <div
-            className="animate-horizon-pulse absolute left-1/2 top-[34%] md:top-[38%] w-[160%] aspect-square rounded-full border-t-[2px] border-[#9EF6B6]/80"
-            style={{
-              background:
-                "radial-gradient(ellipse 65% 32% at 50% 0%, rgba(158, 246, 182, 0.24) 0%, rgba(4, 106, 56, 0.14) 22%, rgba(4, 12, 9, 0.96) 55%)",
-              boxShadow:
-                "0 -22px 70px -10px rgba(4, 106, 56, 0.55), 0 -4px 24px rgba(158, 246, 182, 0.45)",
-            }}
-          />
-
-          {/* Bright horizon flare star */}
-          <div className="hidden md:block absolute left-[54%] top-[38.2%] w-2 h-2 rounded-full bg-white shadow-[0_0_24px_6px_rgba(158,246,182,0.85)] animate-pulse" />
-        </div>
-
-        {/* Top-Left Logo */}
-        <div className="relative z-10 flex items-center justify-between">
+    <div className="min-h-screen w-full bg-[#FAF9F6] dark:bg-[#0E1513] text-[#161B18] dark:text-[#F2F4F2] grid grid-cols-1 md:grid-cols-2 overflow-x-hidden transition-colors duration-200 selection:bg-[#123C30] selection:text-white">
+      {/* LEFT PANEL: Deep Forest Editorial Brand Side */}
+      <div className="relative flex flex-col justify-between p-6 sm:p-10 lg:p-14 bg-[#123C30] text-[#FFFFFF] border-b md:border-b-0 md:border-r border-[#E6EBE5]/20">
+        <div className="flex items-center justify-between">
           <VisroSlotLogo variant="dark" size="sm" href="/" showTagline={false} />
+          <div className="md:hidden">
+            <ThemeToggle variant="compact" size="sm" />
+          </div>
         </div>
 
-        {/* Bottom-Left Editorial Copy (Matching Reference Screenshot Position) */}
-        <div className="relative z-10 mt-auto pt-20 md:pt-0 space-y-3 sm:space-y-4 animate-visro-fade-up">
-          <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#9EF6B6]/90 font-semibold">
-            VISROSLOT BOOKING OS
-          </div>
-
-          <h1 className="font-display text-3xl lg:text-[44px] font-bold tracking-tight text-[#FFFFFF] leading-[1.12]">
-            Run your business.
-            <br />
-            See the bigger picture.
+        <div className="my-10 md:my-auto space-y-6 max-w-md animate-visro-fade-up">
+          <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold tracking-[-0.02em] leading-[1.12] text-[#FFFFFF]">
+            Less scheduling. More business.
           </h1>
-
-          <p className="text-xs sm:text-sm lg:text-base text-[#A7B9AA] max-w-md leading-relaxed">
-            Appointments, staff schedules and client bookings, together in one workspace.
+          <p className="text-[15px] sm:text-[16px] text-[#E6EBE5] leading-[1.6]">
+            Manage appointments, organize your team and let customers book anytime — all from one workspace.
           </p>
 
-          <p className="text-xs text-[#707974] pt-1">
-            Built for everyday service businesses.
-          </p>
+          {/* Compact Real Schedule Preview Card */}
+          <div className="p-4 rounded-[12px] bg-[#0D2E25] border border-[#FFFFFF]/15 space-y-3">
+            <div className="flex items-center justify-between text-xs text-[#E6EBE5]">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <Calendar className="w-3.5 h-3.5 text-[#C6A15B]" />
+                <span>Next steps after sign in</span>
+              </span>
+              <span className="text-[#C6A15B] font-medium">4 steps</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs text-[#E6EBE5]">
+              <div className="p-2.5 rounded-lg bg-[#123C30] border border-[#FFFFFF]/10">
+                1. Sign in
+              </div>
+              <div className="p-2.5 rounded-lg bg-[#123C30] border border-[#FFFFFF]/10">
+                2. Choose plan
+              </div>
+              <div className="p-2.5 rounded-lg bg-[#123C30] border border-[#FFFFFF]/10">
+                3. Confirm payment
+              </div>
+              <div className="p-2.5 rounded-lg bg-[#123C30] border border-[#FFFFFF]/10">
+                4. Launch booking page
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="text-xs text-[#A6B5AD]">
+          Built for salons, clinics, studios, and service teams.
         </div>
       </div>
 
-      {/* ================================================================= */}
-      {/* RIGHT HALF: Centered Sleek Auth Stack (Pill CTAs + Accordions)     */}
-      {/* ================================================================= */}
-      <div className="relative flex flex-col justify-center items-center px-6 py-8 md:py-6 sm:px-8 lg:px-14 bg-[#081510]">
-        <div className="w-full max-w-[370px] space-y-6 animate-visro-fade-up-delay-1">
-          {/* Centered Brand Mark + Heading */}
-          <div className="flex flex-col items-center text-center space-y-4">
-            <VisroSlotLogo
-              variant="dark"
-              size="md"
-              href={null}
-              showTagline={false}
-            />
+      {/* RIGHT PANEL: Auth Stack on Warm Ivory (Light) / Charcoal Forest (Dark) */}
+      <div className="relative flex flex-col justify-center items-center px-6 py-10 sm:px-10 lg:px-14 bg-[#FAF9F6] dark:bg-[#0E1513]">
+        <div className="hidden md:block absolute top-6 right-6">
+          <ThemeToggle variant="compact" size="sm" />
+        </div>
+
+        <div className="w-full max-w-[380px] space-y-6 animate-visro-fade-up-delay-1">
+          {/* Heading */}
+          <div className="space-y-3 text-center">
+            <div className="flex justify-center">
+              <VisroSlotLogo size="md" href={null} showTagline={false} />
+            </div>
 
             <div className="space-y-1">
-              <h2 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[#FFFFFF]">
+              <h2 className="font-display text-2xl sm:text-[26px] font-semibold tracking-tight text-[#161B18] dark:text-[#F2F4F2]">
                 {authMode === "signup"
                   ? "Create your account"
-                  : "Sign in to your business"}
+                  : "Sign in to your account"}
               </h2>
-              <p className="text-xs sm:text-sm text-[#A7B9AA]">
-                Your business, all in one place.
+              <p className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
+                Your booking workspace, all in one place.
               </p>
             </div>
 
-            {/* Subtle Account Switcher (Business vs Customer) */}
-            <div className="inline-flex items-center p-0.5 rounded-full bg-white/5 border border-white/10 text-[11px] font-mono">
+            {/* Account Role Switcher */}
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] text-xs">
               <button
                 type="button"
                 onClick={() => setAccountType("owner")}
-                className={`px-3.5 py-1 rounded-full transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-md transition-colors duration-150 inline-flex items-center gap-1.5 cursor-pointer ${
                   accountType === "owner"
-                    ? "bg-[#046A38] text-white font-semibold"
-                    : "text-[#A7B9AA] hover:text-white"
+                    ? "bg-[#123C30] text-[#FFFFFF] font-medium"
+                    : "text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] dark:hover:text-[#F2F4F2]"
                 }`}
               >
-                <Building2 className="w-3 h-3" />
+                <Building2 className="w-3.5 h-3.5" />
                 <span>Business</span>
               </button>
               <button
                 type="button"
                 onClick={() => setAccountType("customer")}
-                className={`px-3.5 py-1 rounded-full transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-md transition-colors duration-150 inline-flex items-center gap-1.5 cursor-pointer ${
                   accountType === "customer"
-                    ? "bg-[#046A38] text-white font-semibold"
-                    : "text-[#A7B9AA] hover:text-white"
+                    ? "bg-[#123C30] text-[#FFFFFF] font-medium"
+                    : "text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] dark:hover:text-[#F2F4F2]"
                 }`}
               >
-                <User className="w-3 h-3" />
+                <User className="w-3.5 h-3.5" />
                 <span>Customer</span>
               </button>
             </div>
           </div>
 
           {errorMessage && (
-            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+            <div className="p-3.5 rounded-[10px] bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          {/* Action Buttons Stack (Matches Reference Screenshot Clean Pill Buttons) */}
+          {/* Auth Actions */}
           <div className="space-y-3">
-            {/* Primary White Pill: Continue with Google */}
             <button
               type="button"
               onClick={handleGoogleAuth}
               disabled={googleLoading || loading}
-              className="w-full py-3.5 px-5 rounded-full bg-[#FFFFFF] hover:bg-[#F3F4F6] text-[#111827] text-sm font-semibold transition-all active:scale-[0.99] flex items-center justify-center gap-2.5 shadow-sm disabled:opacity-60 cursor-pointer"
+              className="w-full py-3 px-4 rounded-[10px] bg-[#FFFFFF] dark:bg-[#141F1C] hover:bg-[#FAF9F6] dark:hover:bg-[#1B2A26] border border-[#E6EBE5] dark:border-[#22322D] text-[#161B18] dark:text-[#F2F4F2] text-sm font-medium transition-colors duration-150 flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
             >
               {googleLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#046A38]" />
+                <Loader2 className="w-4 h-4 animate-spin text-[#123C30] dark:text-[#C6A15B]" />
               ) : (
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                   <path
@@ -494,36 +484,35 @@ export default function FlowEntryGate({
               </span>
             </button>
 
-            {/* Secondary Pill or Expanded Email Form */}
             {!emailFormOpen ? (
               <button
                 type="button"
                 onClick={() => handleOpenEmailMode("signin")}
-                className="w-full py-3.5 px-5 rounded-full bg-[#142920] hover:bg-[#19352A] text-[#FFFFFF] border border-white/10 text-sm font-semibold transition-all active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3 px-4 rounded-[10px] bg-[#123C30] hover:bg-[#0D2E25] dark:bg-[#FFFFFF] dark:hover:bg-[#FAF9F6] text-[#FFFFFF] dark:text-[#161B18] text-sm font-medium transition-colors duration-150 flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Mail className="w-4 h-4 text-[#9EF6B6]" />
+                <Mail className="w-4 h-4" />
                 <span>Continue with email</span>
               </button>
             ) : (
               <form
                 onSubmit={handleEmailAuth}
-                className="p-4 rounded-2xl bg-[#0D2119] border border-white/15 space-y-3 animate-visro-pop"
+                className="p-4 sm:p-5 rounded-[12px] bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] space-y-3.5 animate-visro-pop"
               >
                 {authMode === "signup" && (
-                  <div className="space-y-2.5">
+                  <div className="space-y-3">
                     <div className="relative">
-                      <User className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A7B9AA]" />
+                      <User className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#4B5751]" />
                       <input
                         type="text"
                         required
                         placeholder="Full name"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        className="w-full pl-10 pr-3.5 py-2.5 text-xs bg-[#06120D] border border-white/15 rounded-xl text-white placeholder-[#707974] focus:outline-none focus:border-[#9EF6B6]"
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg text-[#161B18] dark:text-[#F2F4F2] placeholder-[#4B5751]/70 focus:outline-none focus:border-[#123C30]"
                       />
                     </div>
                     <div className="relative">
-                      <Phone className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A7B9AA]" />
+                      <Phone className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#4B5751]" />
                       <input
                         type="tel"
                         required
@@ -531,29 +520,31 @@ export default function FlowEntryGate({
                         placeholder="10-digit mobile number"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-                        className="w-full pl-10 pr-3.5 py-2.5 text-xs bg-[#06120D] border border-white/15 rounded-xl text-white placeholder-[#707974] font-mono focus:outline-none focus:border-[#9EF6B6]"
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg text-[#161B18] dark:text-[#F2F4F2] placeholder-[#4B5751]/70 tabular-nums focus:outline-none focus:border-[#123C30]"
                       />
                     </div>
                   </div>
                 )}
 
                 <div className="relative">
-                  <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A7B9AA]" />
+                  <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#4B5751]" />
                   <input
                     ref={emailInputRef}
                     type="email"
                     required
                     placeholder={
-                      accountType === "owner" ? "owner@yourbusiness.com" : "you@example.com"
+                      accountType === "owner"
+                        ? "owner@yourbusiness.com"
+                        : "you@example.com"
                     }
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full pl-10 pr-3.5 py-2.5 text-xs bg-[#06120D] border border-white/15 rounded-xl text-white placeholder-[#707974] focus:outline-none focus:border-[#9EF6B6]"
+                    className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg text-[#161B18] dark:text-[#F2F4F2] placeholder-[#4B5751]/70 focus:outline-none focus:border-[#123C30]"
                   />
                 </div>
 
                 <div className="relative">
-                  <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A7B9AA]" />
+                  <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#4B5751]" />
                   <input
                     type={showPassword ? "text" : "password"}
                     required
@@ -564,12 +555,12 @@ export default function FlowEntryGate({
                     }
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-10 pr-10 py-2.5 text-xs bg-[#06120D] border border-white/15 rounded-xl text-white placeholder-[#707974] focus:outline-none focus:border-[#9EF6B6]"
+                    className="w-full pl-10 pr-10 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg text-[#161B18] dark:text-[#F2F4F2] placeholder-[#4B5751]/70 focus:outline-none focus:border-[#123C30]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#A7B9AA] hover:text-white cursor-pointer"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#4B5751] hover:text-[#161B18] dark:hover:text-[#F2F4F2] cursor-pointer"
                     tabIndex={-1}
                     aria-label={showPassword ? "Hide password" : "Show password"}
                   >
@@ -582,17 +573,17 @@ export default function FlowEntryGate({
                 </div>
 
                 {authMode === "signin" && (
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-xs">
                     <button
                       type="button"
                       onClick={() => setEmailFormOpen(false)}
-                      className="text-[#A7B9AA] hover:text-white cursor-pointer"
+                      className="text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] dark:hover:text-[#F2F4F2] cursor-pointer"
                     >
                       ← Back
                     </button>
                     <Link
                       href="/forgot-password"
-                      className="text-[#9EF6B6] hover:underline"
+                      className="text-[#123C30] dark:text-[#C6A15B] font-medium hover:underline"
                     >
                       Forgot password?
                     </Link>
@@ -600,20 +591,26 @@ export default function FlowEntryGate({
                 )}
 
                 {authMode === "signup" && (
-                  <label className="flex items-start gap-2 text-[11px] text-[#A7B9AA] cursor-pointer select-none pt-0.5">
+                  <label className="flex items-start gap-2.5 text-xs text-[#4B5751] dark:text-[#A6B5AD] cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={dpdpConsent}
                       onChange={(e) => setDpdpConsent(e.target.checked)}
-                      className="mt-0.5 rounded border-white/30 bg-[#06120D] text-[#046A38]"
+                      className="mt-0.5 rounded border-[#E6EBE5] text-[#123C30]"
                     />
                     <span>
                       I accept the{" "}
-                      <Link href="/privacy" className="text-[#9EF6B6] underline">
-                        Privacy Notice
+                      <Link
+                        href="/privacy"
+                        className="text-[#123C30] dark:text-[#C6A15B] underline"
+                      >
+                        Privacy Policy
                       </Link>{" "}
                       and{" "}
-                      <Link href="/terms" className="text-[#9EF6B6] underline">
+                      <Link
+                        href="/terms"
+                        className="text-[#123C30] dark:text-[#C6A15B] underline"
+                      >
                         Terms of Service
                       </Link>
                       .
@@ -624,7 +621,7 @@ export default function FlowEntryGate({
                 <button
                   type="submit"
                   disabled={loading || googleLoading}
-                  className="w-full py-3 rounded-full bg-[#046A38] hover:bg-[#058246] text-white text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                  className="w-full py-2.5 rounded-lg bg-[#123C30] hover:bg-[#0D2E25] dark:bg-[#FFFFFF] dark:hover:bg-[#FAF9F6] text-[#FFFFFF] dark:text-[#161B18] text-sm font-medium transition-colors duration-150 flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
                 >
                   {loading ? (
                     <>
@@ -646,11 +643,11 @@ export default function FlowEntryGate({
             )}
           </div>
 
-          {/* New to VISROSLOT? Outlined Pill CTA */}
-          <div className="pt-2 space-y-2.5 text-center">
-            <div className="text-xs text-[#A7B9AA]">
+          {/* Switch Mode CTA */}
+          <div className="pt-1 space-y-2.5 text-center">
+            <div className="text-xs text-[#4B5751] dark:text-[#A6B5AD]">
               {authMode === "signup"
-                ? "Already have a business account?"
+                ? "Already have an account?"
                 : "New to VISROSLOT?"}
             </div>
 
@@ -658,91 +655,87 @@ export default function FlowEntryGate({
               <button
                 type="button"
                 onClick={() => handleOpenEmailMode("signin")}
-                className="relative w-full py-3 px-5 rounded-full border border-white/25 hover:border-[#9EF6B6]/70 text-white text-sm font-semibold transition-all flex items-center justify-center cursor-pointer"
+                className="relative w-full py-2.5 px-4 rounded-[10px] border border-[#E6EBE5] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] hover:border-[#123C30]/50 text-[#161B18] dark:text-[#F2F4F2] text-sm font-medium transition-colors duration-150 flex items-center justify-center cursor-pointer"
               >
                 <span>Sign in instead</span>
-                <ArrowRight className="w-4 h-4 absolute right-5 text-[#A7B9AA]" />
+                <ArrowRight className="w-4 h-4 absolute right-4 text-[#4B5751]" />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => handleOpenEmailMode("signup")}
-                className="relative w-full py-3 px-5 rounded-full border border-white/25 hover:border-[#9EF6B6]/70 text-white text-sm font-semibold transition-all flex items-center justify-center cursor-pointer group"
+                className="relative w-full py-2.5 px-4 rounded-[10px] border border-[#E6EBE5] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] hover:border-[#123C30]/50 text-[#161B18] dark:text-[#F2F4F2] text-sm font-medium transition-colors duration-150 flex items-center justify-center cursor-pointer"
               >
                 <span>Create your business</span>
-                <ArrowRight className="w-4 h-4 absolute right-5 text-[#A7B9AA] group-hover:translate-x-0.5 group-hover:text-white transition-all" />
+                <ArrowRight className="w-4 h-4 absolute right-4 text-[#4B5751]" />
               </button>
             )}
           </div>
 
-          {/* Legal Note & Expandable Footer Accordions */}
-          <div className="pt-3 space-y-3 text-center">
-            <p className="text-[11px] text-[#707974] leading-relaxed">
+          {/* Legal & DPDP Disclosures */}
+          <div className="pt-2 space-y-3 text-center">
+            <p className="text-xs text-[#4B5751] dark:text-[#A6B5AD] leading-relaxed">
               For authorized business users aged 18+. New business owners accept applicable terms and policies during setup.
             </p>
 
-            <div className="flex items-center justify-center gap-4 text-[11px] text-[#A7B9AA]">
-              <Link href="/privacy" className="hover:text-white transition-colors">
+            <div className="flex items-center justify-center gap-4 text-xs text-[#4B5751] dark:text-[#A6B5AD]">
+              <Link href="/privacy" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
                 Privacy Policy
               </Link>
-              <Link href="/terms" className="hover:text-white transition-colors">
+              <Link href="/terms" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
                 Terms of Service
               </Link>
-              <Link href="/help" className="hover:text-white transition-colors">
+              <Link href="/help" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
                 Help
               </Link>
             </div>
 
-            <div className="border-t border-white/10 pt-2 text-left text-xs">
+            <div className="border-t border-[#E6EBE5] dark:border-[#22322D] pt-2 text-left text-xs">
               <button
                 type="button"
                 onClick={() => setInfoOpen(!infoOpen)}
-                className="w-full py-2 flex items-center justify-between text-[#D8DED8] hover:text-white transition-colors cursor-pointer"
+                className="w-full py-2 flex items-center justify-between text-[#161B18] dark:text-[#F2F4F2] font-medium cursor-pointer"
               >
                 <span>How we use your information</span>
                 {infoOpen ? (
-                  <ChevronUp className="w-4 h-4 text-[#A7B9AA]" />
+                  <ChevronUp className="w-4 h-4 text-[#4B5751]" />
                 ) : (
-                  <ChevronDown className="w-4 h-4 text-[#A7B9AA]" />
+                  <ChevronDown className="w-4 h-4 text-[#4B5751]" />
                 )}
               </button>
               {infoOpen && (
-                <p className="pb-2 text-[11px] text-[#A7B9AA] leading-relaxed">
-                  Your account details are used strictly to authenticate your workspace, generate your booking link, and notify you of appointments. VISROSLOT never sells user or customer data.
+                <p className="pb-2 text-xs text-[#4B5751] dark:text-[#A6B5AD] leading-relaxed">
+                  Account details are used solely to authenticate your workspace, generate your booking link, and deliver appointment notifications. VISROSLOT never sells user or customer data.
                 </p>
               )}
 
-              <div className="border-t border-white/10">
+              <div className="border-t border-[#E6EBE5] dark:border-[#22322D]">
                 <button
                   type="button"
                   onClick={() => setPoliciesOpen(!policiesOpen)}
-                  className="w-full py-2 flex items-center justify-between text-[#D8DED8] hover:text-white transition-colors cursor-pointer"
+                  className="w-full py-2 flex items-center justify-between text-[#161B18] dark:text-[#F2F4F2] font-medium cursor-pointer"
                 >
                   <span>More information &amp; policies</span>
                   {policiesOpen ? (
-                    <ChevronUp className="w-4 h-4 text-[#A7B9AA]" />
+                    <ChevronUp className="w-4 h-4 text-[#4B5751]" />
                   ) : (
-                    <ChevronDown className="w-4 h-4 text-[#A7B9AA]" />
+                    <ChevronDown className="w-4 h-4 text-[#4B5751]" />
                   )}
                 </button>
                 {policiesOpen && (
-                  <div className="pb-2 flex flex-wrap gap-3 text-[11px] text-[#9EF6B6]">
+                  <div className="pb-2 flex flex-wrap gap-3 text-xs text-[#123C30] dark:text-[#C6A15B] font-medium">
                     <Link href="/privacy/requests" className="hover:underline">
-                      Data Rights Portal
+                      DPDP Rights Portal
                     </Link>
                     <Link href="/cancellation-policy" className="hover:underline">
                       Cancellation Policy
                     </Link>
-                    <a href={VISRO_PHONE_TEL} className="hover:underline">
+                    <a href={VISRO_PHONE_TEL} className="hover:underline tabular-nums">
                       Support: {VISRO_PHONE}
                     </a>
                   </div>
                 )}
               </div>
-            </div>
-
-            <div className="pt-1 text-[10px] font-mono text-[#707974]">
-              © {new Date().getFullYear()} VISROSLOT • EVERY SLOT. SIMPLIFIED.
             </div>
           </div>
         </div>

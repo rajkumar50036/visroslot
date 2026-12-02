@@ -1,65 +1,71 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Check,
-  ArrowRight,
-  ShieldCheck,
-  Sparkles,
-  HelpCircle,
-  Users,
-  CalendarCheck2,
-  ChevronDown,
-  Lock,
-  Percent,
-  XCircle,
-  Loader2,
-} from "lucide-react";
-import { getFirebaseClient } from "@/lib/firebase/client";
-import { doc, getDoc } from "firebase/firestore";
+import { Check, ChevronDown } from "lucide-react";
 
 export default function Pricing() {
   const router = useRouter();
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">(
+    "monthly"
+  );
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isOldUser, setIsOldUser] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   useEffect(() => {
-    const { auth, db, isConfigured } = getFirebaseClient();
-    if (isConfigured && auth) {
-      const unsub = auth.onAuthStateChanged(async (user) => {
-        if (user) {
-          setIsLoggedIn(true);
-          if (db) {
-            try {
-              const uSnap = await getDoc(doc(db, "users", user.uid));
-              if (uSnap.exists()) {
-                const u = uSnap.data();
-                if (u.trial_used || u.payment_verified || u.paymentVerified || u.subscription_status) {
-                  setIsOldUser(true);
-                }
-              }
-            } catch (e) {
-              console.warn("User trial check notice:", e);
-            }
-          }
-        } else {
-          const hasCookie =
-            typeof document !== "undefined" &&
-            (document.cookie.includes("visroslot_session=") ||
-              document.cookie.includes("slotora_session="));
-          setIsLoggedIn(hasCookie);
-        }
-      });
-      return () => unsub();
+    const hasCookie =
+      typeof document !== "undefined" &&
+      (document.cookie.includes("visroslot_session=") ||
+        document.cookie.includes("slotora_session="));
+
+    if (!hasCookie) {
+      setIsLoggedIn(false);
+      return;
     }
+
+    setIsLoggedIn(true);
+    let unsub = () => {};
+    Promise.all([
+      import("@/lib/firebase/client"),
+      import("firebase/firestore"),
+    ])
+      .then(([{ getFirebaseClient }, { doc, getDoc }]) => {
+        const { auth, db, isConfigured } = getFirebaseClient();
+        if (isConfigured && auth) {
+          unsub = auth.onAuthStateChanged(async (user) => {
+            if (user) {
+              setIsLoggedIn(true);
+              if (db) {
+                try {
+                  const uSnap = await getDoc(doc(db, "users", user.uid));
+                  if (uSnap.exists()) {
+                    const u = uSnap.data();
+                    if (
+                      u.trial_used ||
+                      u.payment_verified ||
+                      u.paymentVerified ||
+                      u.subscription_status
+                    ) {
+                      setIsOldUser(true);
+                    }
+                  }
+                } catch {}
+              }
+            }
+          });
+        }
+      })
+      .catch(() => {});
+
+    return () => unsub();
   }, []);
 
-  const handleGetStarted = (plan: "starter" | "premium" | "professional" | "business") => {
-    const canonicalPlan = plan === "premium" || plan === "business" ? "business" : "professional";
+  const handleGetStarted = (
+    plan: "starter" | "premium" | "professional" | "business"
+  ) => {
+    const canonicalPlan =
+      plan === "premium" || plan === "business" ? "business" : "professional";
 
     const hasSession =
       typeof document !== "undefined" &&
@@ -67,367 +73,304 @@ export default function Pricing() {
         document.cookie.includes("slotora_session="));
 
     if (!hasSession && !isLoggedIn) {
-      // First login before payment so user is not lost
-      router.push(`/login?next=${encodeURIComponent(`/checkout?plan=${canonicalPlan}&cycle=${billingCycle}`)}`);
+      router.push(
+        `/login?next=${encodeURIComponent(
+          `/checkout?plan=${canonicalPlan}&cycle=${billingCycle}`
+        )}`
+      );
       return;
     }
 
-    // Redirect straight to Payment Gateway flow
     router.push(`/checkout?plan=${canonicalPlan}&cycle=${billingCycle}`);
   };
 
   const comparisonFeatures = [
-    { name: "Staff Members", starter: "Up to 3 Staff", premium: "Up to 10 Staff" },
-    { name: "Monthly Bookings", starter: "300 per month", premium: "Unlimited (No Caps)" },
-    { name: "Public Booking Link & QR Code", starter: "Included", premium: "Included" },
-    { name: "Calendar & Schedule Matrix", starter: "Included", premium: "Included" },
-    { name: "Customer CRM Directory", starter: "Standard", premium: "Advanced with private notes" },
-    { name: "Operating Hours & Break Setup", starter: "Included", premium: "Included" },
-    { name: "Analytics & Performance Reports", starter: "Basic", premium: "Advanced real-time metrics" },
-    { name: "VISROSLOT AI Allowance", starter: "Starter Tier", premium: "Premium Tier" },
-    { name: "Priority Support", starter: "Email & Phone", premium: "VIP Dedicated Priority" },
+    {
+      name: "Staff members",
+      starter: "Up to 3 staff",
+      premium: "Up to 10 staff",
+    },
+    {
+      name: "Monthly bookings",
+      starter: "300 per month",
+      premium: "Unlimited",
+    },
+    {
+      name: "Public booking link & QR code",
+      starter: "Included",
+      premium: "Included",
+    },
+    {
+      name: "Calendar & schedule matrix",
+      starter: "Included",
+      premium: "Included",
+    },
+    {
+      name: "Customer directory & history",
+      starter: "Standard",
+      premium: "Advanced with private notes",
+    },
+    {
+      name: "Working hours & break setup",
+      starter: "Included",
+      premium: "Included",
+    },
+    {
+      name: "Analytics & reports",
+      starter: "Standard",
+      premium: "Advanced",
+    },
+    {
+      name: "Support",
+      starter: "Email & Phone",
+      premium: "Priority support",
+    },
   ];
 
   const pricingFaqs = [
     {
-      q: "What is included in the free trial?",
-      a: "Eligible businesses receive 7 full days of platform access with no upfront credit card required. You can test live client bookings, configure staff rosters, and trial the interactive operational dashboard completely risk-free.",
+      q: "What is included in the 7-day free trial?",
+      a: "Eligible new businesses receive 7 days of platform access with up to 10 real trial appointments to test client bookings, staff rosters, and the owner dashboard. Recurring billing starts on Day 8 according to your chosen plan unless cancelled before Day 8.",
     },
     {
-      q: "Can I change my plan later?",
-      a: "Yes. You can upgrade from Professional to Business Suite anytime directly from your business dashboard. Upgrading immediately expands your staff capacity and removes booking limits.",
+      q: "Can I upgrade my plan later?",
+      a: "Yes. You can upgrade from Starter to Premium anytime from your business dashboard to increase your staff limit from 3 to 10 and remove the monthly booking cap.",
     },
     {
-      q: "How many staff members can I add?",
-      a: "The Professional plan supports up to 3 individual staff members with independent working hours. The Business plan supports up to 10 staff members.",
-    },
-    {
-      q: "Can I use my public booking link on WhatsApp or Instagram?",
-      a: "Yes. Every registered business receives a branded public URL and instant QR code. You can paste the URL into your Instagram bio, attach it to WhatsApp business replies, or place it on Google Business profiles.",
-    },
-    {
-      q: "Are there any hidden transaction fees?",
-      a: "No hidden fees. 0% booking commission, unlimited appointment management, and simple transparent billing for your chosen tier.",
-    },
-    {
-      q: "Are customer records and appointments secure?",
-      a: "All data is strictly encrypted in transit and at rest. You retain complete, exclusive ownership of your customer database, client histories, and private notes without third-party data monetization.",
+      q: "Are there any per-booking fees?",
+      a: "No. VISROSLOT charges a flat monthly or annual subscription fee with 0% booking commission.",
     },
   ];
 
   return (
     <section
       id="pricing"
-      className="py-16 sm:py-24 bg-[#F7F6F0] dark:bg-[#10251D] text-[#10251D] dark:text-[#FFFFFF] border-b border-[#D8DED8] dark:border-[#D8DED8]/20 transition-colors"
+      className="py-20 sm:py-28 bg-[#FAF9F6] dark:bg-[#0E1513] text-[#161B18] dark:text-[#F2F4F2] border-b border-[#E6EBE5] dark:border-[#22322D] transition-colors duration-200"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
-        {/* Header */}
-        <div className="text-center space-y-3 max-w-3xl mx-auto">
-          <span className="text-[#046A38] dark:text-[#9EF6B6] text-xs font-mono font-bold uppercase tracking-widest">
-            Predictable Investment
-          </span>
-          <h2 className="font-display text-3xl sm:text-4xl md:text-5xl font-black text-[#10251D] dark:text-[#FFFFFF] tracking-tight">
-            Simple, Predictable Pricing
+        {/* Header & Billing Cycle */}
+        <div className="text-center space-y-4 max-w-2xl mx-auto">
+          <p className="text-sm font-medium text-[#123C30] dark:text-[#C6A15B]">
+            Pricing
+          </p>
+          <h2 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold tracking-[-0.02em] leading-[1.12] text-[#161B18] dark:text-[#F2F4F2]">
+            Clear plans built for growing teams.
           </h2>
-          <p className="text-base text-[#404944] dark:text-[#D8DED8] max-w-2xl mx-auto leading-relaxed">
-            Choose the right plan for your business. Both plans include our 7-day trial and all core scheduling tools.
+          <p className="text-[15px] sm:text-[17px] text-[#4B5751] dark:text-[#A6B5AD] leading-[1.6]">
+            {isOldUser
+              ? "Select a plan to reactivate your account and unpause your public booking link."
+              : "Start with a 7-day free trial (up to 10 trial bookings). Recurring billing begins on Day 8."}
           </p>
 
-          {/* Billing Cycle Selector */}
-          <div className="pt-4 flex items-center justify-center">
-            <div className="inline-flex items-center p-1 rounded-full bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 shadow-xs">
+          <div className="pt-2 flex items-center justify-center">
+            <div className="inline-flex items-center p-1 rounded-lg bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D]">
               <button
                 type="button"
                 onClick={() => setBillingCycle("monthly")}
-                className={`px-5 py-2 rounded-full text-xs font-mono font-bold transition-all ${
+                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors duration-150 cursor-pointer ${
                   billingCycle === "monthly"
-                    ? "bg-[#046A38] text-[#FFFFFF] shadow-xs"
-                    : "text-[#404944] dark:text-[#D8DED8] hover:text-[#10251D] dark:hover:text-[#FFFFFF]"
+                    ? "bg-[#123C30] text-[#FFFFFF]"
+                    : "text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] dark:hover:text-[#F2F4F2]"
                 }`}
               >
-                Monthly Billing
+                Monthly
               </button>
               <button
                 type="button"
                 onClick={() => setBillingCycle("yearly")}
-                className={`px-5 py-2 rounded-full text-xs font-mono font-bold transition-all flex items-center gap-1.5 ${
+                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors duration-150 inline-flex items-center gap-2 cursor-pointer ${
                   billingCycle === "yearly"
-                    ? "bg-[#046A38] text-[#FFFFFF] shadow-xs"
-                    : "text-[#404944] dark:text-[#D8DED8] hover:text-[#10251D] dark:hover:text-[#FFFFFF]"
+                    ? "bg-[#123C30] text-[#FFFFFF]"
+                    : "text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] dark:hover:text-[#F2F4F2]"
                 }`}
               >
-                <span>Annual Billing</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] bg-[#10251D] dark:bg-[#FFFFFF] text-[#9EF6B6] dark:text-[#043D2E] font-bold">
-                  Save 2 Months Free
+                <span>Annual</span>
+                <span className="text-xs font-semibold text-[#7A5C22] dark:text-[#C6A15B]">
+                  2 months free
                 </span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* 7-Day Free Trial Details */}
-        <div className="max-w-3xl mx-auto p-4 rounded-xl bg-[#046A38]/10 border border-[#046A38]/30 dark:border-[#9EF6B6]/30 text-center space-y-1 shadow-xs">
-          <div className="flex items-center justify-center gap-2 text-xs font-mono font-bold text-[#046A38] dark:text-[#9EF6B6] uppercase">
-            <Sparkles className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6]" />
-            <span>7-Day Free Trial Included (Up to 10 Trial Bookings)</span>
-          </div>
-          <p className="text-xs text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-            Test all features with up to 10 real appointments during your 7-day trial. Recurring subscription billing begins on Day 8 only according to your selected plan. Cancel anytime before Day 8 to prevent recurring charges.
-          </p>
-        </div>
-
-        {/* 2 Official Server-Controlled Subscription Plans */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto items-stretch">
-          {/* PLAN 1: STARTER */}
-          <div className="bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/30 rounded-lg p-6 sm:p-8 flex flex-col justify-between shadow-xs">
+        {/* Two Plan Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 max-w-4xl mx-auto items-stretch">
+          {/* STARTER */}
+          <div className="bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] rounded-[12px] p-6 sm:p-8 flex flex-col justify-between">
             <div className="space-y-6">
-              <div className="flex items-center justify-between pb-3 border-b border-[#D8DED8] dark:border-[#D8DED8]/20">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#707974] dark:text-[#A7B9AA]">
-                  Standard Plan
-                </span>
-                <span className="text-[11px] bg-[#F7F6F0] dark:bg-[#10251D] text-[#10251D] dark:text-[#FFFFFF] px-2.5 py-0.5 rounded font-semibold border border-[#D8DED8] dark:border-[#D8DED8]/20">
-                  {isOldUser ? "Direct Plan Activation" : "7-Day Free Trial"}
-                </span>
-              </div>
-
-              <div>
-                <h3 className="font-display text-2xl sm:text-3xl font-black text-[#10251D] dark:text-[#FFFFFF]">
+              <div className="flex items-center justify-between pb-4 border-b border-[#E6EBE5] dark:border-[#22322D]">
+                <h3 className="font-display text-2xl font-semibold text-[#161B18] dark:text-[#F2F4F2]">
                   Starter
                 </h3>
-                <p className="text-xs text-[#404944] dark:text-[#D8DED8] mt-1">
-                  Suitable for growing businesses and solo professionals.
-                </p>
+                <span className="text-xs font-medium text-[#4B5751] dark:text-[#A6B5AD]">
+                  {isOldUser ? "Direct activation" : "7-day free trial"}
+                </span>
               </div>
 
               <div className="space-y-1">
-                <div className="flex items-baseline gap-2">
-                  <span className="font-display text-4xl sm:text-5xl font-black text-[#10251D] dark:text-[#FFFFFF] tabular-nums">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-display text-4xl font-semibold text-[#161B18] dark:text-[#F2F4F2] tabular-nums">
                     ₹{billingCycle === "monthly" ? "499" : "4,990"}
                   </span>
-                  <span className="text-xs text-[#707974] dark:text-[#A7B9AA] font-mono">
+                  <span className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
                     /{billingCycle === "monthly" ? "month" : "year"}
                   </span>
                 </div>
-                {billingCycle === "yearly" ? (
-                  <div className="flex items-center gap-2 pt-1">
-                    <span className="text-[11px] font-mono font-bold text-[#046A38] dark:text-[#9EF6B6] bg-[#046A38]/10 px-2 py-0.5 rounded">
-                      ₹415/mo equivalent
-                    </span>
-                    <span className="text-[11px] text-[#707974] dark:text-[#A7B9AA]">
-                      Total payable: ₹4,990/year (Save ₹1,000)
-                    </span>
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-[#707974] dark:text-[#A7B9AA]">
-                    Total payable: ₹499/month billed monthly
-                  </p>
-                )}
+                <p className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
+                  {billingCycle === "yearly"
+                    ? "₹415/mo equivalent · Save ₹1,000 annually"
+                    : "For solo operators and small teams"}
+                </p>
               </div>
 
-              <div className="bg-[#F7F6F0] dark:bg-[#10251D]/60 p-3 rounded text-xs flex justify-between font-semibold text-[#10251D] dark:text-[#FFFFFF] border border-[#D8DED8] dark:border-[#D8DED8]/20">
-                <span>Capacity: Up to 3 Staff</span>
-                <span className="font-mono">Limit: 300 Bookings / mo</span>
-              </div>
-
-              <ul className="space-y-3 text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8]">
+              <ul className="space-y-3 text-sm text-[#4B5751] dark:text-[#A6B5AD] pt-2">
                 <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6] shrink-0" />
-                  <span><strong>Maximum 3 staff members</strong> with individual rosters</span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0" />
+                  <span>Up to 3 staff members</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6] shrink-0" />
-                  <span><strong>Maximum 300 successful appointments</strong> / month</span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0" />
+                  <span>Up to 300 appointments per month</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6] shrink-0" />
-                  <span>Dedicated public booking page &amp; QR code</span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0" />
+                  <span>Dedicated booking link and QR code</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6] shrink-0" />
-                  <span>Calendar conflict prevention engine</span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0" />
+                  <span>Calendar conflict protection</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6] shrink-0" />
-                  <span>Customer directory &amp; appointment history</span>
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6] shrink-0" />
-                  <span>VISROSLOT AI allowance for Starter tier</span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0" />
+                  <span>Customer directory and booking history</span>
                 </li>
               </ul>
-
-              <div className="pt-2 text-[11px] text-[#707974] dark:text-[#A7B9AA] border-t border-[#D8DED8]/40 dark:border-[#D8DED8]/15">
-                <span>Renewal Terms: Auto-renews at ₹{billingCycle === "monthly" ? "499/mo" : "4,990/yr"}.</span>
-              </div>
             </div>
 
-            <div className="pt-6">
+            <div className="pt-8 space-y-2.5">
               <button
                 type="button"
                 onClick={() => handleGetStarted("starter")}
-                className="w-full bg-[#046A38] hover:bg-[#03522b] text-white py-3.5 rounded-md text-xs sm:text-sm font-bold text-center transition-all shadow-md active:scale-95 cursor-pointer flex flex-col items-center justify-center gap-0.5"
+                className="w-full py-3 px-5 rounded-[10px] bg-[#FAF9F6] dark:bg-[#0E1513] hover:bg-[#123C30] hover:text-[#FFFFFF] dark:hover:bg-[#123C30] border border-[#E6EBE5] dark:border-[#22322D] text-[#161B18] dark:text-[#F2F4F2] text-sm font-medium transition-colors duration-150 cursor-pointer"
               >
-                <span>
-                  {isOldUser
-                    ? `Pay ₹${billingCycle === "monthly" ? "499" : "4,990"} & Activate Starter`
-                    : "Start 7-Day Free Trial"}
-                </span>
-                <span className="text-[10px] font-normal text-[#9EF6B6]">
-                  {isOldUser
-                    ? "Direct Instant Activation • Unpauses Booking Link"
-                    : "Razorpay AutoPay Setup • Cancel Anytime"}
-                </span>
+                {isOldUser
+                  ? `Pay ₹${billingCycle === "monthly" ? "499" : "4,990"} & Activate Starter`
+                  : "Start 7-Day Free Trial"}
               </button>
+              <p className="text-xs text-center text-[#4B5751] dark:text-[#A6B5AD] tabular-nums">
+                {isOldUser
+                  ? "Unpauses public booking link immediately"
+                  : `Auto-renews at ₹${billingCycle === "monthly" ? "499/mo" : "4,990/yr"} after Day 7`}
+              </p>
             </div>
           </div>
 
-          {/* PLAN 2: PREMIUM (FEATURED) */}
-          <div className="bg-[#10251D] text-[#FFFFFF] border-2 border-[#046A38] rounded-lg p-6 sm:p-8 flex flex-col justify-between shadow-2xl relative">
-            <div className="absolute -top-3.5 right-6 bg-[#046A38] text-[#FFFFFF] text-[10px] font-mono font-bold uppercase tracking-wider px-3 py-1 rounded-full shadow-sm">
-              Most Popular • Unlimited
-            </div>
-
+          {/* PREMIUM (RECOMMENDED) */}
+          <div className="bg-[#FFFFFF] dark:bg-[#141F1C] border-2 border-[#123C30] dark:border-[#C6A15B] rounded-[12px] p-6 sm:p-8 flex flex-col justify-between relative shadow-[0_12px_32px_-16px_rgba(18,60,48,0.14)]">
             <div className="space-y-6">
-              <div className="flex items-center justify-between pb-3 border-b border-[#D8DED8]/15">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#A7B9AA]">
-                  Enterprise Suite
-                </span>
-                <span className="text-[11px] bg-[#FFFFFF]/10 text-[#9EF6B6] px-2.5 py-0.5 rounded font-semibold border border-[#FFFFFF]/10">
-                  {isOldUser ? "Direct Plan Activation" : "7-Day Free Trial"}
-                </span>
-              </div>
-
-              <div>
-                <h3 className="font-display text-2xl sm:text-3xl font-black text-[#FFFFFF]">
+              <div className="flex items-center justify-between pb-4 border-b border-[#E6EBE5] dark:border-[#22322D]">
+                <h3 className="font-display text-2xl font-semibold text-[#161B18] dark:text-[#F2F4F2]">
                   Premium
                 </h3>
-                <p className="text-xs text-[#D8DED8] mt-1">
-                  Suitable for established businesses and growing teams.
-                </p>
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#C6A15B]/50 text-[#123C30] dark:text-[#C6A15B]">
+                  Recommended
+                </span>
               </div>
 
               <div className="space-y-1">
-                <div className="flex items-baseline gap-2">
-                  <span className="font-display text-4xl sm:text-5xl font-black text-[#FFFFFF] tabular-nums">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-display text-4xl font-semibold text-[#161B18] dark:text-[#F2F4F2] tabular-nums">
                     ₹{billingCycle === "monthly" ? "999" : "9,990"}
                   </span>
-                  <span className="text-xs text-[#A7B9AA] font-mono">
+                  <span className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
                     /{billingCycle === "monthly" ? "month" : "year"}
                   </span>
                 </div>
-                {billingCycle === "yearly" ? (
-                  <div className="flex items-center gap-2 pt-1">
-                    <span className="text-[11px] font-mono font-bold text-[#9EF6B6] bg-[#046A38] px-2 py-0.5 rounded">
-                      ₹832/mo equivalent
-                    </span>
-                    <span className="text-[11px] text-[#A7B9AA]">
-                      Total payable: ₹9,990/year (Save ₹2,000)
-                    </span>
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-[#A7B9AA]">
-                    Total payable: ₹999/month billed monthly
-                  </p>
-                )}
+                <p className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
+                  {billingCycle === "yearly"
+                    ? "₹832/mo equivalent · Save ₹2,000 annually"
+                    : "For established salons, clinics, and multi-staff studios"}
+                </p>
               </div>
 
-              <div className="bg-[#FFFFFF]/10 p-3 rounded text-xs flex justify-between font-semibold text-[#FFFFFF] border border-[#FFFFFF]/10">
-                <span>Capacity: Up to 10 Staff</span>
-                <span className="text-[#9EF6B6] font-mono font-bold">UNLIMITED Bookings</span>
-              </div>
-
-              <ul className="space-y-3 text-xs sm:text-sm text-[#D8DED8]">
+              <ul className="space-y-3 text-sm text-[#4B5751] dark:text-[#A6B5AD] pt-2">
                 <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#9EF6B6] shrink-0" />
-                  <span><strong>Maximum 10 staff members</strong> with independent rosters</span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0" />
+                  <span>Up to 10 staff members with independent hours</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#9EF6B6] shrink-0" />
-                  <span><strong>Unlimited appointment bookings</strong> (Zero monthly caps)</span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0" />
+                  <span className="font-medium text-[#161B18] dark:text-[#F2F4F2]">
+                    Unlimited monthly bookings
+                  </span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#9EF6B6] shrink-0" />
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0" />
                   <span>Everything in Starter included</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#9EF6B6] shrink-0" />
-                  <span>Advanced CRM with customer retention private notes</span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0" />
+                  <span>Advanced customer directory with private staff notes</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#9EF6B6] shrink-0" />
-                  <span>Multi-staff roster &amp; conflict governance</span>
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#9EF6B6] shrink-0" />
-                  <span>Dedicated priority phone &amp; email support</span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0" />
+                  <span>Priority phone and email support</span>
                 </li>
               </ul>
-
-              <div className="pt-2 text-[11px] text-[#A7B9AA] border-t border-[#FFFFFF]/10">
-                <span>Renewal Terms: Auto-renews at ₹{billingCycle === "monthly" ? "999/mo" : "9,990/yr"}.</span>
-              </div>
             </div>
 
-            <div className="pt-6">
+            <div className="pt-8 space-y-2.5">
               <button
                 type="button"
                 onClick={() => handleGetStarted("premium")}
-                className="w-full bg-[#046A38] hover:bg-[#03522b] text-[#FFFFFF] py-3.5 rounded-md text-xs sm:text-sm font-bold text-center transition-all shadow-md active:scale-95 cursor-pointer ring-2 ring-[#9EF6B6]/50 flex flex-col items-center justify-center gap-0.5"
+                className="w-full py-3 px-5 rounded-[10px] bg-[#123C30] hover:bg-[#0D2E25] dark:bg-[#FFFFFF] dark:hover:bg-[#FAF9F6] text-[#FFFFFF] dark:text-[#161B18] text-sm font-medium transition-colors duration-150 cursor-pointer"
               >
-                <span>
-                  {isOldUser
-                    ? `Pay ₹${billingCycle === "monthly" ? "999" : "9,990"} & Activate Premium`
-                    : "Start 7-Day Free Trial"}
-                </span>
-                <span className="text-[10px] font-normal text-[#9EF6B6]">
-                  {isOldUser
-                    ? "Direct Instant Activation • Unpauses Booking Link"
-                    : "Razorpay AutoPay Setup • Cancel Anytime"}
-                </span>
+                {isOldUser
+                  ? `Pay ₹${billingCycle === "monthly" ? "999" : "9,990"} & Activate Premium`
+                  : "Start 7-Day Free Trial"}
               </button>
+              <p className="text-xs text-center text-[#4B5751] dark:text-[#A6B5AD] tabular-nums">
+                {isOldUser
+                  ? "Unpauses public booking link immediately"
+                  : `Auto-renews at ₹${billingCycle === "monthly" ? "999/mo" : "9,990/yr"} after Day 7`}
+              </p>
             </div>
           </div>
         </div>
 
-        {/* Trust Reassurance Footnote */}
-        <div className="text-center text-xs text-[#707974] dark:text-[#A7B9AA] flex flex-wrap items-center justify-center gap-6 sm:gap-8 pt-2">
-          <span className="flex items-center gap-1.5 font-medium">
-            <Lock className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6]" />
-            <span>Bank-grade encryption</span>
-          </span>
-          <span className="flex items-center gap-1.5 font-medium">
-            <Percent className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6]" />
-            <span>0% Booking Commissions</span>
-          </span>
-          <span className="flex items-center gap-1.5 font-medium">
-            <ShieldCheck className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6]" />
-            <span>Transparent Pricing • Zero Hidden Fees</span>
-          </span>
-        </div>
+        {/* Comparison Table */}
+        <div className="max-w-4xl mx-auto pt-4 space-y-6">
+          <h3 className="font-display text-xl sm:text-2xl font-semibold text-center text-[#161B18] dark:text-[#F2F4F2]">
+            Compare plan features
+          </h3>
 
-        {/* Feature Comparison Table */}
-        <div className="max-w-4xl mx-auto pt-8">
-          <div className="text-center mb-8">
-            <h3 className="font-display text-2xl font-bold text-[#10251D] dark:text-[#FFFFFF]">
-              Detailed Feature Comparison
-            </h3>
-          </div>
-
-          <div className="overflow-x-auto rounded-lg border border-[#D8DED8] dark:border-[#D8DED8]/20 bg-[#FFFFFF] dark:bg-[#10251D] shadow-xs">
-            <table className="w-full text-left border-collapse text-xs sm:text-sm">
+          <div className="overflow-x-auto rounded-[12px] border border-[#E6EBE5] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C]">
+            <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-[#F7F6F0] dark:bg-[#043D2E] border-b border-[#D8DED8] dark:border-[#D8DED8]/20">
-                  <th className="py-3 px-4 font-bold text-[#10251D] dark:text-[#FFFFFF]">Features</th>
-                  <th className="py-3 px-4 font-bold text-[#10251D] dark:text-[#FFFFFF] text-center">Starter</th>
-                  <th className="py-3 px-4 font-bold text-[#046A38] dark:text-[#9EF6B6] text-center">Premium</th>
+                <tr className="bg-[#FAF9F6] dark:bg-[#0E1513] border-b border-[#E6EBE5] dark:border-[#22322D]">
+                  <th className="py-3.5 px-5 font-semibold text-[#161B18] dark:text-[#F2F4F2]">
+                    Capability
+                  </th>
+                  <th className="py-3.5 px-5 font-semibold text-[#161B18] dark:text-[#F2F4F2] text-center">
+                    Starter
+                  </th>
+                  <th className="py-3.5 px-5 font-semibold text-[#123C30] dark:text-[#C6A15B] text-center">
+                    Premium
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#D8DED8] dark:divide-[#D8DED8]/15">
-                {comparisonFeatures.map((row: any) => (
-                  <tr key={row.name} className="hover:bg-[#F7F6F0]/50 dark:hover:bg-[#043D2E]/30 transition-colors">
-                    <td className="py-3 px-4 font-medium text-[#10251D] dark:text-[#FFFFFF]">{row.name}</td>
-                    <td className="py-3 px-4 text-center text-[#404944] dark:text-[#D8DED8] font-mono">{row.starter || row.pro}</td>
-                    <td className="py-3 px-4 text-center font-semibold text-[#046A38] dark:text-[#9EF6B6] font-mono">{row.premium || row.biz}</td>
+              <tbody className="divide-y divide-[#E6EBE5] dark:divide-[#22322D]">
+                {comparisonFeatures.map((row) => (
+                  <tr key={row.name}>
+                    <td className="py-3.5 px-5 text-[#161B18] dark:text-[#F2F4F2] font-medium">
+                      {row.name}
+                    </td>
+                    <td className="py-3.5 px-5 text-center text-[#4B5751] dark:text-[#A6B5AD]">
+                      {row.starter}
+                    </td>
+                    <td className="py-3.5 px-5 text-center text-[#123C30] dark:text-[#C6A15B] font-medium">
+                      {row.premium}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -435,34 +378,28 @@ export default function Pricing() {
           </div>
         </div>
 
-        {/* Pricing FAQs */}
-        <div className="max-w-3xl mx-auto pt-6 space-y-4">
-          <div className="text-center mb-6">
-            <h3 className="font-display text-2xl font-bold text-[#10251D] dark:text-[#FFFFFF]">
-              Pricing &amp; Trial Questions
-            </h3>
-          </div>
-
-          {pricingFaqs.map((faq, idx) => (
+        {/* Trial & Billing Questions */}
+        <div className="max-w-3xl mx-auto pt-4 space-y-3">
+          {pricingFaqs.map((item, idx) => (
             <div
-              key={faq.q}
-              className="bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 rounded-lg overflow-hidden"
+              key={item.q}
+              className="rounded-[10px] border border-[#E6EBE5] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] overflow-hidden"
             >
               <button
                 type="button"
                 onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
-                className="w-full flex items-center justify-between p-4 sm:p-5 text-left font-bold text-xs sm:text-sm text-[#10251D] dark:text-[#FFFFFF]"
+                className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 text-sm font-semibold text-[#161B18] dark:text-[#F2F4F2] cursor-pointer"
               >
-                <span>{faq.q}</span>
+                <span>{item.q}</span>
                 <ChevronDown
-                  className={`w-4 h-4 text-[#046A38] dark:text-[#9EF6B6] transition-transform duration-200 ${
+                  className={`w-4 h-4 text-[#4B5751] dark:text-[#A6B5AD] shrink-0 transition-transform duration-150 ${
                     openFaq === idx ? "rotate-180" : ""
                   }`}
                 />
               </button>
               {openFaq === idx && (
-                <div className="px-4 sm:px-5 pb-4 sm:pb-5 text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed border-t border-[#D8DED8]/40 dark:border-[#D8DED8]/15 pt-3">
-                  {faq.a}
+                <div className="px-5 pb-4 text-sm text-[#4B5751] dark:text-[#A6B5AD] leading-relaxed border-t border-[#E6EBE5] dark:border-[#22322D] pt-3">
+                  {item.a}
                 </div>
               )}
             </div>

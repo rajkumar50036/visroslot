@@ -10,7 +10,11 @@ interface ThemeToggleProps {
   size?: "sm" | "md";
 }
 
-export function ThemeToggle({ className = "", variant = "compact", size = "md" }: ThemeToggleProps) {
+export function ThemeToggle({
+  className = "",
+  variant = "compact",
+  size = "md",
+}: ThemeToggleProps) {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -24,8 +28,8 @@ export function ThemeToggle({ className = "", variant = "compact", size = "md" }
     return (
       <div
         className={`${
-          isSmall ? "w-6 h-6" : "w-8 h-8"
-        } rounded-full bg-slate-100 dark:bg-navy-900 border border-slate-200 dark:border-navy-800 animate-pulse ${className}`}
+          isSmall ? "w-8 h-8" : "w-9 h-9"
+        } rounded-lg bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] ${className}`}
       />
     );
   }
@@ -39,9 +43,9 @@ export function ThemeToggle({ className = "", variant = "compact", size = "md" }
 
     return (
       <div
-        className={`inline-flex items-center p-0.5 rounded-full bg-slate-100/90 dark:bg-navy-900/90 backdrop-blur-sm border border-slate-200/90 dark:border-gold-500/30 ${
-          isSmall ? "text-[10px]" : "text-xs"
-        } font-mono shadow-sm ${className}`}
+        className={`inline-flex items-center p-0.5 rounded-lg bg-[#FAF9F6] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] ${
+          isSmall ? "text-xs" : "text-xs"
+        } font-sans font-medium ${className}`}
         role="group"
         aria-label="Theme selector"
       >
@@ -51,19 +55,22 @@ export function ThemeToggle({ className = "", variant = "compact", size = "md" }
           return (
             <button
               key={opt.value}
+              type="button"
               onClick={() => setTheme(opt.value)}
               className={`flex items-center justify-center ${
-                isSmall ? "gap-1 p-1 sm:px-2 sm:py-0.5" : "gap-1.5 px-2.5 py-1"
-              } rounded-full transition-all duration-200 ${
+                isSmall ? "gap-1 px-2 py-1" : "gap-1.5 px-2.5 py-1.5"
+              } rounded-md transition-colors duration-150 cursor-pointer ${
                 isActive
-                  ? "bg-white dark:bg-gold-400 text-slate-900 dark:text-navy-950 font-bold shadow-sm"
-                  : "text-slate-500 dark:text-navy-300 hover:text-slate-900 dark:hover:text-white"
+                  ? "bg-[#FFFFFF] dark:bg-[#123C30] text-[#161B18] dark:text-[#FFFFFF] font-semibold border border-[#E6EBE5] dark:border-[#22322D]"
+                  : "text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] dark:hover:text-[#FFFFFF]"
               }`}
               title={`Switch to ${opt.label} theme`}
               aria-label={`${opt.label} theme`}
             >
-              <Icon className={isSmall ? "w-3 h-3 sm:w-3.5 sm:h-3.5" : "w-3.5 h-3.5"} />
-              <span className={isSmall ? "hidden sm:inline" : ""}>{opt.label}</span>
+              <Icon className="w-3.5 h-3.5" />
+              <span className={isSmall ? "hidden sm:inline" : ""}>
+                {opt.label}
+              </span>
             </button>
           );
         })}
@@ -71,7 +78,6 @@ export function ThemeToggle({ className = "", variant = "compact", size = "md" }
     );
   }
 
-  // Compact variant: Cycles through Light -> Dark -> System
   const cycleTheme = () => {
     if (theme === "light") setTheme("dark");
     else if (theme === "dark") setTheme("system");
@@ -79,14 +85,13 @@ export function ThemeToggle({ className = "", variant = "compact", size = "md" }
   };
 
   const getIcon = () => {
-    const iconClass = isSmall ? "w-3.5 h-3.5" : "w-4 h-4";
     if (theme === "system") {
-      return <Laptop className={`${iconClass} text-slate-600 dark:text-gold-300`} />;
+      return <Laptop className="w-3.5 h-3.5 text-[#4B5751] dark:text-[#A6B5AD]" />;
     }
     if (resolvedTheme === "dark") {
-      return <Moon className={`${iconClass} text-gold-400`} />;
+      return <Moon className="w-3.5 h-3.5 text-[#C6A15B]" />;
     }
-    return <Sun className={`${iconClass} text-amber-500`} />;
+    return <Sun className="w-3.5 h-3.5 text-[#C6A15B]" />;
   };
 
   const getLabel = () => {
@@ -97,17 +102,14 @@ export function ThemeToggle({ className = "", variant = "compact", size = "md" }
 
   return (
     <button
+      type="button"
       onClick={cycleTheme}
-      className={`inline-flex items-center justify-center ${
-        isSmall ? "p-1.5 sm:px-2 sm:py-0.5 text-[10px]" : "gap-1.5 px-2.5 py-1 text-xs"
-      } rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-navy-900 dark:hover:bg-navy-800 border border-slate-200 dark:border-gold-500/30 font-mono text-slate-700 dark:text-navy-200 transition-colors shadow-sm ${className}`}
-      title={`Theme: ${getLabel()} (click to cycle Light / Dark / Auto)`}
-      aria-label={`Toggle theme. Current: ${getLabel()}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] text-xs font-sans font-medium text-[#161B18] dark:text-[#F2F4F2] hover:border-[#123C30]/40 dark:hover:border-[#C6A15B]/50 transition-colors duration-150 cursor-pointer ${className}`}
+      title={`Theme: ${getLabel()} (Click to cycle)`}
+      aria-label={`Current theme ${getLabel()}. Switch theme.`}
     >
       {getIcon()}
-      <span className={isSmall ? "hidden sm:inline font-semibold capitalize" : "font-semibold capitalize"}>{getLabel()}</span>
+      <span className="hidden sm:inline">{getLabel()}</span>
     </button>
   );
 }
-
-export default ThemeToggle;

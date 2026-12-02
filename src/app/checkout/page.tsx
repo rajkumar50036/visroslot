@@ -13,10 +13,19 @@ import {
   AlertCircle,
   RefreshCw,
 } from "lucide-react";
-import { doc, getDoc, setDoc, collection, query, where, getDocs } from "firebase/firestore";
+import {
+  doc,
+  getDoc,
+  setDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+} from "firebase/firestore";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { VisroSlotLogo } from "@/components/brand/VisroSlotLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import JourneyStepIndicator from "@/components/onboarding/JourneyStepIndicator";
 import { getPlatformDisplayHost } from "@/lib/config/domain";
 
 function CheckoutContent() {
@@ -46,7 +55,6 @@ function CheckoutContent() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const autoOpenedRef = useRef(false);
 
-  // Sync URL params if present
   useEffect(() => {
     if (rawPlan === "business" || rawPlan === "premium") setSelectedPlan("business");
     if (rawPlan === "professional" || rawPlan === "starter") setSelectedPlan("professional");
@@ -54,7 +62,6 @@ function CheckoutContent() {
     if (rawCycle === "monthly") setBillingCycle("monthly");
   }, [rawPlan, rawCycle]);
 
-  // 1. Authenticate & Check User Status
   useEffect(() => {
     let isMounted = true;
     const { auth, db } = getFirebaseClient();
@@ -96,7 +103,8 @@ function CheckoutContent() {
         setCurrentUser({
           uid,
           email: userEmail,
-          fullName: uData?.fullName || firebaseUser?.displayName || "Business Owner",
+          fullName:
+            uData?.fullName || firebaseUser?.displayName || "Business Owner",
           phone: uData?.phone || "",
         });
         setBusinessId(foundBusId);
@@ -111,7 +119,6 @@ function CheckoutContent() {
             ["active", "trialing", "authenticated"].includes(rawSubStatus)
         );
 
-        // If already paid & has business -> dashboard; if paid & no business -> create business link
         if (alreadyVerified && !searchParams.get("repay")) {
           if (foundBusId && uData?.onboarding_complete === true) {
             router.replace("/app/overview");
@@ -126,11 +133,12 @@ function CheckoutContent() {
 
         const priorUsage = Boolean(
           uData?.trial_used === true ||
-            (uData?.trial_expires_at && new Date(uData.trial_expires_at) < new Date())
+            (uData?.trial_expires_at &&
+              new Date(uData.trial_expires_at) < new Date())
         );
         setIsOldUser(priorUsage);
         setPhase("gateway_ready");
-      } catch (e) {
+      } catch {
         if (isMounted) setPhase("gateway_ready");
       }
     });
@@ -141,7 +149,6 @@ function CheckoutContent() {
     };
   }, [router, selectedPlan, billingCycle, searchParams]);
 
-  // 2. Automatically open Razorpay Payment Gateway once ready
   useEffect(() => {
     if (phase === "gateway_ready" && currentUser && !autoOpenedRef.current) {
       autoOpenedRef.current = true;
@@ -149,7 +156,6 @@ function CheckoutContent() {
     }
   }, [phase, currentUser]);
 
-  // 3. Background AutoPay mandate status poller
   useEffect(() => {
     if (phase !== "gateway_ready" && phase !== "opening_gateway") return;
     if (!currentUser?.uid) return;
@@ -259,12 +265,12 @@ function CheckoutContent() {
           email: currentUser.email,
           contact: currentUser.phone,
         },
-        theme: { color: "#046A38" },
+        theme: { color: "#123C30" },
         modal: {
           ondismiss: () => {
             setPhase("gateway_ready");
             setErrorMsg(
-              "Payment window was closed. Click the button below when you are ready to complete verification."
+              "Payment window was closed. Click below when you are ready to complete confirmation."
             );
           },
         },
@@ -279,7 +285,9 @@ function CheckoutContent() {
                 plan: selectedPlan,
                 cycle: billingCycle,
                 subscriptionId:
-                  response.razorpay_subscription_id || orderData.subscriptionId || null,
+                  response.razorpay_subscription_id ||
+                  orderData.subscriptionId ||
+                  null,
                 orderId: response.razorpay_order_id || orderData.orderId || null,
                 paymentId: response.razorpay_payment_id,
                 signature: response.razorpay_signature,
@@ -289,13 +297,17 @@ function CheckoutContent() {
 
             const verifyData = await verifyRes.json();
             if (!verifyRes.ok) {
-              throw new Error(verifyData.error || "Payment verification failed.");
+              throw new Error(
+                verifyData.error || "Payment verification failed."
+              );
             }
 
             const { db } = getFirebaseClient();
             if (db) {
               const nowIso = new Date().toISOString();
-              const expiresAt = new Date(Date.now() + 365 * 86400000).toISOString();
+              const expiresAt = new Date(
+                Date.now() + 365 * 86400000
+              ).toISOString();
               await setDoc(
                 doc(db, "users", currentUser.uid),
                 {
@@ -339,7 +351,8 @@ function CheckoutContent() {
           );
         } else {
           setErrorMsg(
-            desc || "Payment was interrupted. Please retry using UPI or Debit/Credit Card."
+            desc ||
+              "Payment was interrupted. Please retry using UPI or Debit/Credit Card."
           );
         }
         setPhase("gateway_ready");
@@ -362,78 +375,79 @@ function CheckoutContent() {
       : "₹499/mo";
 
   return (
-    <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] text-[#10251D] dark:text-[#FFFFFF] flex flex-col justify-between transition-colors duration-200">
-      <header className="w-full border-b border-[#D8DED8] dark:border-[#D8DED8]/15 bg-[#F7F6F0]/90 dark:bg-[#10251D]/90 px-4 sm:px-8 py-3.5">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
+    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] text-[#161B18] dark:text-[#F2F4F2] flex flex-col transition-colors duration-200">
+      <header className="w-full border-b border-[#E6EBE5] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#0E1513] px-4 sm:px-8 py-3.5">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
           <VisroSlotLogo size="sm" href="/" />
           <ThemeToggle variant="compact" size="sm" />
         </div>
       </header>
 
+      <JourneyStepIndicator activeStep={3} />
+
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
         {phase === "verification_completed" ? (
-          <div className="w-full max-w-lg bg-[#FFFFFF] dark:bg-[#043D2E] border-2 border-[#046A38] rounded-2xl p-8 text-center space-y-5 shadow-xl animate-visro-pop">
-            <div className="w-16 h-16 rounded-full bg-[#046A38]/15 dark:bg-[#9EF6B6]/20 text-[#046A38] dark:text-[#9EF6B6] flex items-center justify-center mx-auto">
-              <CheckCircle2 className="w-9 h-9" />
+          <div className="w-full max-w-lg bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#123C30] dark:border-[#C6A15B] rounded-[12px] p-8 text-center space-y-5 shadow-sm animate-visro-pop">
+            <div className="w-14 h-14 rounded-lg bg-[#123C30]/10 dark:bg-[#C6A15B]/15 text-[#123C30] dark:text-[#C6A15B] flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-8 h-8" />
             </div>
 
             <div className="space-y-2">
-              <span className="inline-block px-3 py-1 rounded-full bg-[#046A38] text-white text-[11px] font-mono font-bold uppercase">
-                Verification Completed
-              </span>
-              <h1 className="font-display text-2xl sm:text-3xl font-black">
-                Verification Completed
+              <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#161B18] dark:text-[#F2F4F2]">
+                Verification completed
               </h1>
-              <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8]">
-                Your <strong>{planLabel}</strong> is verified. Next step: create your business account and booking link.
+              <p className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
+                Your <strong>{planLabel}</strong> is active. Proceeding to create your business profile and booking page.
               </p>
             </div>
 
             <Link
               href="/create-business-profile"
-              className="w-full py-3.5 px-6 rounded-xl bg-[#046A38] hover:bg-[#03522b] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-md transition-all"
+              className="w-full py-3 px-5 rounded-[10px] bg-[#123C30] hover:bg-[#0D2E25] text-[#FFFFFF] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors duration-150"
             >
-              <span>Create Business Account &amp; Booking Link</span>
+              <span>Continue to Booking Page Setup</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
         ) : (
-          <div className="w-full max-w-lg bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/25 rounded-2xl p-6 sm:p-8 space-y-6 shadow-lg animate-visro-fade-up">
-            <div className="flex items-center justify-between border-b border-[#D8DED8] dark:border-[#D8DED8]/15 pb-4">
+          <div className="w-full max-w-lg bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] rounded-[12px] p-6 sm:p-8 space-y-6 animate-visro-fade-up">
+            <div className="flex items-center justify-between border-b border-[#E6EBE5] dark:border-[#22322D] pb-4">
               <div>
-                <span className="text-[11px] font-mono font-bold uppercase text-[#046A38] dark:text-[#9EF6B6]">
-                  Payment Gateway
-                </span>
-                <h1 className="font-display text-xl sm:text-2xl font-black mt-0.5">
+                <p className="text-xs font-medium text-[#123C30] dark:text-[#C6A15B]">
+                  Confirm payment
+                </p>
+                <h1 className="font-display text-2xl font-semibold mt-0.5 tabular-nums">
                   {planLabel} ({planPrice})
                 </h1>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-[#046A38]/10 text-[#046A38] dark:text-[#9EF6B6] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-lg bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] text-[#123C30] dark:text-[#C6A15B] flex items-center justify-center">
                 <CreditCard className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#FAF9F3] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/20 text-xs space-y-2">
-              <div className="flex justify-between">
-                <span className="text-[#707974] dark:text-[#A7B9AA]">Account:</span>
-                <span className="font-semibold">{currentUser?.email || "Loading..."}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#707974] dark:text-[#A7B9AA]">Selected Plan:</span>
-                <span className="font-bold text-[#046A38] dark:text-[#9EF6B6]">
-                  {planLabel} • {billingCycle === "yearly" ? "Annual" : "Monthly"}
+            <div className="p-4 rounded-[10px] bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] text-sm space-y-2.5">
+              <div className="flex justify-between gap-2">
+                <span className="text-[#4B5751] dark:text-[#A6B5AD]">Account</span>
+                <span className="font-medium truncate">
+                  {currentUser?.email || "Loading..."}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#707974] dark:text-[#A7B9AA]">Activation Mode:</span>
-                <span className="font-semibold">
-                  {isOldUser ? "Direct Plan Activation" : "7-Day Free Trial + AutoPay"}
+              <div className="flex justify-between gap-2">
+                <span className="text-[#4B5751] dark:text-[#A6B5AD]">Plan</span>
+                <span className="font-semibold text-[#123C30] dark:text-[#C6A15B]">
+                  {planLabel} · {billingCycle === "yearly" ? "Annual" : "Monthly"}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#4B5751] dark:text-[#A6B5AD]">Billing</span>
+                <span className="font-medium">
+                  {isOldUser ? "Direct plan activation" : "7-day trial with AutoPay"}
                 </span>
               </div>
             </div>
 
             {errorMsg && (
-              <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
+              <div className="p-3.5 rounded-[10px] bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 text-xs flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{errorMsg}</span>
               </div>
@@ -443,31 +457,31 @@ function CheckoutContent() {
               type="button"
               onClick={launchPaymentGateway}
               disabled={phase === "initializing" || phase === "opening_gateway"}
-              className="w-full py-3.5 px-6 rounded-xl bg-[#046A38] hover:bg-[#03522b] text-white text-xs sm:text-sm font-bold shadow-md flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer transition-all"
+              className="w-full py-3.5 px-5 rounded-[10px] bg-[#123C30] hover:bg-[#0D2E25] dark:bg-[#FFFFFF] dark:hover:bg-[#FAF9F6] text-[#FFFFFF] dark:text-[#161B18] text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer transition-colors duration-150"
             >
               {phase === "initializing" || phase === "opening_gateway" ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Redirecting to Payment Gateway...</span>
+                  <span>Opening Razorpay Checkout...</span>
                 </>
               ) : (
                 <>
                   <RefreshCw className="w-4 h-4" />
-                  <span>Open Payment Gateway Now</span>
+                  <span>Open Payment Gateway</span>
                 </>
               )}
             </button>
 
-            <div className="flex items-center justify-between pt-2 border-t border-[#D8DED8] dark:border-[#D8DED8]/15 text-xs">
+            <div className="flex items-center justify-between pt-3 border-t border-[#E6EBE5] dark:border-[#22322D] text-xs">
               <Link
                 href="/#pricing"
-                className="text-[#707974] dark:text-[#A7B9AA] hover:text-[#10251D] dark:hover:text-white inline-flex items-center gap-1 font-mono"
+                className="text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] dark:hover:text-[#F2F4F2] inline-flex items-center gap-1"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Change Plan</span>
+                <span>Change plan</span>
               </Link>
-              <span className="inline-flex items-center gap-1 text-[11px] text-[#046A38] dark:text-[#9EF6B6] font-mono">
-                <ShieldCheck className="w-3.5 h-3.5" />
+              <span className="inline-flex items-center gap-1.5 text-[#123C30] dark:text-[#C6A15B] font-medium">
+                <ShieldCheck className="w-4 h-4" />
                 <span>Secured by Razorpay</span>
               </span>
             </div>
@@ -482,8 +496,8 @@ export default function CheckoutPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-[#046A38]" />
+        <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center">
+          <Loader2 className="w-7 h-7 animate-spin text-[#123C30]" />
         </div>
       }
     >

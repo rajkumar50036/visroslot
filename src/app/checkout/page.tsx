@@ -583,7 +583,10 @@ function CheckoutContent() {
                 <div className="space-y-4">
                   <div className="p-4 rounded-[10px] bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] text-sm space-y-3">
                     <p className="font-medium text-[#161B18] dark:text-[#F2F4F2]">
-                      Enter your 10-digit mobile number to open the direct UPI QR &amp; payment options:
+                      Enter your 10-digit mobile number to open the direct UPI QR scanner:
+                    </p>
+                    <p className="text-xs text-[#4B5751] dark:text-[#A6B5AD]">
+                      Saved automatically to your account so future renewals go straight to UPI QR without asking again.
                     </p>
                     <div className="relative">
                       <Phone className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#4B5751]" />

@@ -160,10 +160,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (subSnap.empty) {
-      return NextResponse.json(
-        { error: "No subscription record found for this business" },
-        { status: 404 }
-      );
+      return NextResponse.json({
+        success: true,
+        verified: false,
+        mandateStatus: "PENDING",
+        subscriptionStatus: "pending",
+        message: "Waiting for payment authorization.",
+      });
     }
 
     const subDoc = subSnap.docs[0];

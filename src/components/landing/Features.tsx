@@ -18,7 +18,7 @@ export default function Features() {
   const handleCopyDemo = () => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard
-        .writeText("https://visroslot.pages.dev/book/demo-salon")
+        .writeText("https://visroslot.pages.dev/book/your-business")
         .catch(() => {});
     }
     setCopiedDemo(true);
@@ -55,10 +55,10 @@ export default function Features() {
             </p>
             <div className="pt-1">
               <Link
-                href="/book/demo-salon"
+                href="/login"
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-[#123C30] dark:text-[#C6A15B] hover:underline"
               >
-                <span>Open live client booking example</span>
+                <span>Create your personal booking link</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
             </div>

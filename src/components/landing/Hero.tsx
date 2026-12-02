@@ -23,6 +23,7 @@ export default function Hero({ isSignedIn: isSignedInProp }: HeroProps) {
   const [isSignedIn, setIsSignedIn] = useState(Boolean(isSignedInProp));
   const [activeTab, setActiveTab] = useState<"calendar" | "queue">("calendar");
   const [selectedSlot, setSelectedSlot] = useState("10:30 AM");
+  const [slotPreviewConfirmed, setSlotPreviewConfirmed] = useState(false);
 
   useEffect(() => {
     if (typeof isSignedInProp === "boolean") {
@@ -333,7 +334,10 @@ export default function Hero({ isSignedIn: isSignedInProp }: HeroProps) {
                       <button
                         key={slot}
                         type="button"
-                        onClick={() => setSelectedSlot(slot)}
+                        onClick={() => {
+                          setSelectedSlot(slot);
+                          setSlotPreviewConfirmed(false);
+                        }}
                         className={`py-2 px-2.5 rounded-lg text-xs font-medium tabular-nums transition-colors duration-150 cursor-pointer border ${
                           isSelected
                             ? "bg-[#123C30] text-[#FFFFFF] border-[#123C30]"
@@ -347,13 +351,23 @@ export default function Hero({ isSignedIn: isSignedInProp }: HeroProps) {
                 </div>
               </div>
 
-              <Link
-                href="/book/demo-salon"
-                className="w-full py-2.5 px-3 rounded-lg bg-[#123C30] hover:bg-[#0D2E25] text-[#FFFFFF] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors duration-150"
+              <button
+                type="button"
+                onClick={() => setSlotPreviewConfirmed(!slotPreviewConfirmed)}
+                className="w-full py-2.5 px-3 rounded-lg bg-[#123C30] hover:bg-[#0D2E25] text-[#FFFFFF] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
               >
-                <span>Try Booking Flow</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+                {slotPreviewConfirmed ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{selectedSlot} Selected</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Confirm {selectedSlot}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>

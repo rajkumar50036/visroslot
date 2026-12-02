@@ -337,12 +337,54 @@ export async function POST(req: NextRequest) {
         : `order_visro_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     }
 
+    // 7. Generate Direct UPI QR Code via Razorpay QR Codes API (/v1/payments/qr_codes)
+    let qrCodeId: string | null = null;
+    let qrImageUrl: string | null = null;
+    const qrPaymentAmount = effectiveTrial ? 200 : amountInPaise;
+
+    if (qrPaymentAmount > 0 && config.keySecret && !config.keySecret.includes("placeholder")) {
+      try {
+        const closeBy = Math.floor(Date.now() / 1000) + 1800; // 30 minutes validity
+        const qrResult = await callRazorpayApi("/payments/qr_codes", {
+          method: "POST",
+          body: {
+            type: "upi_qr",
+            name: "VISROSLOT",
+            usage: "single_use",
+            fixed_amount: true,
+            payment_amount: qrPaymentAmount,
+            description: effectiveTrial
+              ? `VISROSLOT ${targetPlan} 7-Day Trial Verification`
+              : `VISROSLOT ${targetPlan} (${billingCycle})`,
+            close_by: closeBy,
+            notes: {
+              businessId: effectiveBusinessId,
+              userId: authenticatedUserId || "",
+              plan: targetPlan,
+              cycle: billingCycle,
+              isTrial: effectiveTrial ? "true" : "false",
+              subscriptionId: razorpaySubscriptionId || "",
+            },
+          },
+        });
+        if (qrResult?.id && qrResult?.image_url) {
+          qrCodeId = qrResult.id;
+          qrImageUrl = qrResult.image_url;
+        }
+      } catch (qrErr: any) {
+        console.warn("Razorpay Direct QR generation notice:", qrErr.message);
+      }
+    }
+
     return NextResponse.json({
       success: true,
       keyId,
       subscriptionId: razorpaySubscriptionId,
       shortUrl: razorpayShortUrl,
       orderId: razorpayOrderId,
+      qrCodeId,
+      qrImageUrl,
+      qrPaymentAmount,
       planId: trustedPlanId || null,
       amount: amountInPaise,
       amountInRupees,

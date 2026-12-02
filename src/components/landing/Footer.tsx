@@ -79,10 +79,10 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/book/demo-salon"
+                  href="/login"
                   className="text-[#123C30] dark:text-[#C6A15B] font-medium hover:underline"
                 >
-                  Live Booking Demo
+                  Sign in / Get Started
                 </Link>
               </li>
             </ul>

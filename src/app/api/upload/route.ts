@@ -1,35 +1,44 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { getStorage } from "firebase-admin/storage";
-import { OWNER_EMAIL } from "@/lib/auth/userBusiness";
+import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
 
 export const dynamic = "force-dynamic";
 
-// Allowed MIME types
+// Allowed safe raster image MIME types (SVG excluded to prevent stored XSS)
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
   "image/webp",
-  "image/svg+xml",
 ]);
+
+function matchesImageMagicBytes(buf: Buffer, mime: string): boolean {
+  if (buf.length < 12) return false;
+  if (mime === "image/jpeg") {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mime === "image/png") {
+    return (
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47
+    );
+  }
+  if (mime === "image/webp") {
+    return (
+      buf.slice(0, 4).toString("ascii") === "RIFF" &&
+      buf.slice(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  return false;
+}
 
 // 5MB maximum file size
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
   try {
-    const authCookie =
-      req.cookies.get("visroslot_session")?.value ||
-      req.cookies.get("slotora_session")?.value;
-
-    if (!authCookie) {
-      return NextResponse.json(
-        { error: "UNAUTHORIZED", message: "Please sign in to upload images." },
-        { status: 401 }
-      );
-    }
-
-    const userId = authCookie;
     const { app, db } = getFirebaseAdmin();
     if (!db) {
       return NextResponse.json(
@@ -37,6 +46,18 @@ export async function POST(req: NextRequest) {
         { status: 503 }
       );
     }
+
+    const authUser = await resolveAuthenticatedUser(req, db);
+    if (!authUser) {
+      return NextResponse.json(
+        { error: "UNAUTHORIZED", message: "Please sign in to upload images." },
+        { status: 401 }
+      );
+    }
+
+    const userId = authUser.uid;
+    const userEmail = authUser.email;
+    const isPlatformOwner = authUser.isPlatformOwner;
 
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
@@ -63,18 +84,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error: "INVALID_MIME_TYPE",
-          message: "Unsupported file format. Please upload JPEG, PNG, WebP or SVG.",
+          message: "Unsupported file format. Please upload JPEG, PNG, or WebP.",
         },
         { status: 400 }
       );
     }
 
     // 3. Ownership Authorization
-    const userDoc = await db.collection("users").doc(userId).get();
-    const userData = userDoc.exists ? userDoc.data() : null;
-    const userEmail = (userData?.email || "").toLowerCase().trim();
-    const isPlatformOwner = userEmail === OWNER_EMAIL;
-
     let targetBusinessId: string | null = null;
 
     if (uploadType === "business_logo") {
@@ -106,9 +122,18 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 4. File Buffer & Safe Storage Path
+    // 4. File Buffer, Magic-Byte Verification & Safe Storage Path
     const buffer = Buffer.from(await file.arrayBuffer());
-    const sanitizedExt = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+    if (!matchesImageMagicBytes(buffer, file.type)) {
+      return NextResponse.json(
+        {
+          error: "INVALID_FILE_SIGNATURE",
+          message: "File content does not match declared image format.",
+        },
+        { status: 400 }
+      );
+    }
+    const sanitizedExt = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
     const timestamp = Date.now();
 
     let storagePath = "";

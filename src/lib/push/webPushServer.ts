@@ -57,8 +57,8 @@ export async function sendBookingPushNotification(
     const notificationPayload = JSON.stringify({
       title: payload.title || "🔔 New Booking Confirmed!",
       body: payload.body || "A new customer has booked an appointment.",
-      icon: "/assets/visroslot-logo.png",
-      badge: "/assets/visroslot-logo.png",
+      icon: "/assets/visroslot-circle-logo.png",
+      badge: "/assets/visroslot-circle-logo.png",
       sound: "/sounds/booking-chime.wav",
       vibrate: [500, 200, 500, 200, 500, 200, 1000],
       url: payload.url || "/app/overview",
@@ -71,7 +71,7 @@ export async function sendBookingPushNotification(
     let hasDeletes = false;
 
     await Promise.all(
-      subsSnap.docs.map(async (docSnap) => {
+      subsSnap.docs.map(async (docSnap: any) => {
         const subData = docSnap.data();
         const pushSubscription = subData.subscription;
 

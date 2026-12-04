@@ -33,7 +33,7 @@ export default function SuperAdminBusinessesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "TOGGLE_BUSINESS_STATUS",
-          businessId,
+          targetId: businessId,
           newStatus,
         }),
       });

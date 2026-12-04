@@ -2,7 +2,6 @@ import React from "react";
 import Link from "next/link";
 import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
-import { VisroContactPhone } from "@/components/brand/VisroSlotLogo";
 import { ShieldCheck, Lock, UserCheck, FileText, AlertCircle, ArrowRight, CheckCircle2 } from "lucide-react";
 
 export const metadata = {
@@ -268,22 +267,22 @@ export default function PrivacyPage() {
               </p>
               <div className="p-4 sm:p-5 rounded-xl bg-[#FFFFFF] dark:bg-[#10251D] border-2 border-[#046A38] space-y-2 text-xs sm:text-sm">
                 <div>
-                  <span className="font-semibold text-[#10251D] dark:text-white">Officer Name:</span> Raj Kumar Sharma
+                  <span className="font-semibold text-[#10251D] dark:text-white">Grievance Desk:</span> VISROSLOT Privacy &amp; Grievance Redressal Desk
                 </div>
                 <div>
-                  <span className="font-semibold text-[#10251D] dark:text-white">Designation:</span> Grievance Redressal Officer &amp; Data Protection Lead
+                  <span className="font-semibold text-[#10251D] dark:text-white">Designation:</span> Data Protection &amp; Grievance Officer
                 </div>
                 <div>
                   <span className="font-semibold text-[#10251D] dark:text-white">Official Email:</span>{" "}
-                  <a href="mailto:privacy@visroslot.com" className="text-[#046A38] dark:text-[#9EF6B6] font-mono underline font-bold">
+                  <a href="mailto:privacy@visroslot.com" className="text-[#046A38] dark:text-[#9EF6B6] underline font-semibold">
                     privacy@visroslot.com
                   </a>
                 </div>
                 <div>
-                  <span className="font-semibold text-[#10251D] dark:text-white">Direct Telephone:</span>{" "}
-                  <a href="tel:+919391354003" className="text-[#046A38] dark:text-[#9EF6B6] font-mono underline font-bold">
-                    +91 93913 54003
-                  </a>
+                  <span className="font-semibold text-[#10251D] dark:text-white">Online Rights Portal:</span>{" "}
+                  <Link href="/privacy/requests" className="text-[#046A38] dark:text-[#9EF6B6] underline font-semibold">
+                    visroslot.pages.dev/privacy/requests
+                  </Link>
                 </div>
                 <div>
                   <span className="font-semibold text-[#10251D] dark:text-white">Mailing Address:</span> VISROSLOT Data Protection Operations, India
@@ -300,11 +299,6 @@ export default function PrivacyPage() {
                 If your grievance remains unaddressed within the statutory timeline, you retain the legal right to escalate the matter to the <strong>Data Protection Board of India</strong>.
               </p>
             </section>
-          </div>
-
-          {/* Contact Bar */}
-          <div className="pt-8 border-t border-[#D8DED8] dark:border-[#D8DED8]/20">
-            <VisroContactPhone showIcon={true} />
           </div>
         </div>
       </main>

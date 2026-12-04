@@ -14,6 +14,34 @@ export interface UserBusinessContext {
 
 export const OWNER_EMAIL = "rajkumar50036@gmail.com";
 
+function pickPrimarySubscriptionData(docs: any[]): any | null {
+  if (!docs || docs.length === 0) return null;
+  const score = (x: any) => {
+    const st = String(x?.subscriptionStatus || x?.status || "").toUpperCase();
+    if (st === "ACTIVE") return 5;
+    if (st === "TRIALING" || st === "TRIAL") return 4;
+    if (
+      (st === "CANCELLED" || st === "HALTED" || st === "EXPIRED") &&
+      (x?.trialEndAt || x?.trial_end_at || x?.paid_through_date || x?.razorpay_subscription_id)
+    ) {
+      return 3;
+    }
+    if (st === "CANCELLED" || st === "HALTED" || st === "EXPIRED") return 2;
+    return 1;
+  };
+  const sorted = [...docs].sort((a, b) => {
+    const da = a.data() || {};
+    const dbData = b.data() || {};
+    return (
+      score(dbData) - score(da) ||
+      String(dbData.updated_at || dbData.created_at || "").localeCompare(
+        String(da.updated_at || da.created_at || "")
+      )
+    );
+  });
+  return { id: sorted[0].id, ...sorted[0].data() };
+}
+
 /**
  * Loads the authenticated user's strictly private business profile.
  * NEVER leaks or falls back to another user's business profile.
@@ -87,7 +115,7 @@ export async function getUserPersonalBusiness(
         );
       }
       if (!subSnap.empty) {
-        result.subscription = subSnap.docs[0].data();
+        result.subscription = pickPrimarySubscriptionData(subSnap.docs);
       }
 
       const sData = result.subscription;
@@ -124,7 +152,7 @@ export async function getUserPersonalBusiness(
       );
 
       if (!userSubSnap.empty) {
-        result.subscription = userSubSnap.docs[0].data();
+        result.subscription = pickPrimarySubscriptionData(userSubSnap.docs);
         const sData = result.subscription;
         const subPlan = (sData?.plan || sData?.plan_id || "").toLowerCase();
         if (

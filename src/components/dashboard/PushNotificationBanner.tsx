@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Bell, Volume2, CheckCircle2, ShieldCheck, X, Sparkles } from "lucide-react";
 import { playBookingChime } from "@/lib/sound/soundEffects";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 
 interface PushNotificationBannerProps {
   businessId: string;
@@ -70,7 +71,7 @@ export function PushNotificationBanner({ businessId, userId }: PushNotificationB
         });
       }
 
-      await fetch("/api/notifications/subscribe", {
+      await authFetch("/api/notifications/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -106,8 +107,8 @@ export function PushNotificationBanner({ businessId, userId }: PushNotificationB
         if ("showNotification" in reg) {
           reg.showNotification("🔔 VISROSLOT Alerts Active!", {
             body: "You will receive sound and lock-screen alerts whenever an appointment is booked—even when the website is closed.",
-            icon: "/assets/visroslot-logo.png",
-            badge: "/assets/visroslot-logo.png",
+            icon: "/assets/visroslot-circle-logo.png",
+            badge: "/assets/visroslot-circle-logo.png",
           });
         }
       } else {
@@ -127,7 +128,7 @@ export function PushNotificationBanner({ businessId, userId }: PushNotificationB
       const reg = await navigator.serviceWorker.ready;
       reg.showNotification("🔊 Sound Test Successful!", {
         body: "New appointment notification chime played.",
-        icon: "/assets/visroslot-logo.png",
+        icon: "/assets/visroslot-circle-logo.png",
       });
     }
   };
@@ -135,7 +136,7 @@ export function PushNotificationBanner({ businessId, userId }: PushNotificationB
   if (!supported || dismissed) return null;
 
   return (
-    <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-600/5 to-transparent border border-amber-500/30 text-slate-900 dark:text-white shadow-xs">
+    <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-[#FAF9F6] dark:bg-navy-900 border border-[#C49A46]/40 text-slate-900 dark:text-white shadow-xs">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
           <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-[#C49A46] border border-amber-500/30 flex items-center justify-center shrink-0">
@@ -172,7 +173,7 @@ export function PushNotificationBanner({ businessId, userId }: PushNotificationB
             <button
               onClick={handleEnableNotifications}
               disabled={loading}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-navy-950 bg-gradient-to-r from-[#D9B66E] to-[#C49A46] hover:brightness-105 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-4 py-2 rounded-xl text-xs font-bold text-navy-950 bg-[#C49A46] hover:bg-[#D9B66E] shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Bell className="w-3.5 h-3.5" />
               <span>{loading ? "Activating..." : "Enable Sound & Push Alerts"}</span>

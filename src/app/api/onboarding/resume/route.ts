@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { OWNER_EMAIL } from "@/lib/auth/userBusiness";
 import { getDocumentRest, fetchCollectionRest } from "@/lib/firebase/firestoreRest";
 
@@ -7,33 +8,35 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const authCookie =
-      req.cookies.get("visroslot_session")?.value ||
-      req.cookies.get("slotora_session")?.value;
-
     const { db } = getFirebaseAdmin();
+    const authUser = await resolveAuthenticatedUser(req, db);
 
-    if (!authCookie) {
-      return NextResponse.json({
-        authenticated: false,
-        nextRoute: "/login",
-      });
+    if (!authUser) {
+      return NextResponse.json(
+        {
+          authenticated: false,
+          nextRoute: "/login",
+        },
+        { status: 401 }
+      );
     }
 
-    const uid = authCookie;
-    let userData: any = null;
+    const uid = authUser.uid;
+    let userData: any = authUser.userData;
 
-    if (db) {
-      try {
-        const userDoc = await db.collection("users").doc(uid).get();
-        userData = userDoc.exists ? userDoc.data() : null;
-      } catch (uErr) {
+    if (!userData) {
+      if (db) {
+        try {
+          const userDoc = await db.collection("users").doc(uid).get();
+          userData = userDoc.exists ? userDoc.data() : null;
+        } catch {
+          userData = await getDocumentRest("users", uid);
+        }
+      } else {
         userData = await getDocumentRest("users", uid);
       }
-    } else {
-      userData = await getDocumentRest("users", uid);
     }
-    const userEmail = (userData?.email || "").toLowerCase().trim();
+    const userEmail = (userData?.email || authUser.email || "").toLowerCase().trim();
 
     const isPlatformOwner =
       userEmail === OWNER_EMAIL ||
@@ -77,45 +80,71 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Check plan selection & subscription
-    const hasPlanSelected = Boolean(
-      userData?.plan ||
-      userData?.selected_plan ||
-      userData?.subscription_status === "TRIALING" ||
-      userData?.subscription_status === "active"
+    // Check plan selection & subscription across all candidate subscription rows
+    const rawUserSubStatus = String(
+      userData?.subscription_status || userData?.subscriptionStatus || ""
+    ).toLowerCase();
+    const hasVerifiedUserSub = Boolean(
+      userData?.lifetime_free === true ||
+      userData?.payment_verified === true ||
+      userData?.paymentVerified === true ||
+      ["active", "trialing", "authenticated"].includes(rawUserSubStatus)
     );
 
-    let subData: any = null;
+    const candidateSubs: any[] = [];
     if (db) {
       try {
         if (business) {
-          const subSnap = await db.collection("subscriptions").where("business_id", "==", business.id).limit(1).get();
-          if (!subSnap.empty) {
-            subData = subSnap.docs[0].data();
-          }
+          const subSnap = await db.collection("subscriptions").where("business_id", "==", business.id).get();
+          subSnap.docs.forEach((d: any) => candidateSubs.push(d.data()));
         }
-
-        if (!subData) {
-          const userSubSnap = await db.collection("subscriptions").where("user_id", "==", uid).limit(1).get();
-          if (!userSubSnap.empty) {
-            subData = userSubSnap.docs[0].data();
-          }
-        }
+        const userSubSnap = await db.collection("subscriptions").where("user_id", "==", uid).get();
+        userSubSnap.docs.forEach((d: any) => candidateSubs.push(d.data()));
+        const uidSubSnap = await db.collection("subscriptions").where("uid", "==", uid).get();
+        uidSubSnap.docs.forEach((d: any) => candidateSubs.push(d.data()));
       } catch (sErr) {
         console.warn("Admin sub fetch warning:", sErr);
       }
     }
 
-    const isSubActive = hasPlanSelected || Boolean(subData);
+    const isSubRecordActive = (sd: any) => {
+      if (!sd) return false;
+      const st = String(sd.status || sd.subscriptionStatus || "").toLowerCase();
+      if (!["active", "trialing", "authenticated"].includes(st)) return false;
+      const exp = sd.expires_at || sd.paidThrough || sd.accessEndsAt;
+      if (exp && new Date(exp) < new Date()) return false;
+      return true;
+    };
+
+    const subData: any = candidateSubs.find(isSubRecordActive) || null;
+    const isSubActive = hasVerifiedUserSub || Boolean(subData);
+
+    // Fallback: lookup business by linked ID on user or active subscription if needed
+    if (!business && db) {
+      const linkedBizId =
+        userData?.businessId ||
+        userData?.business_id ||
+        subData?.business_id ||
+        subData?.businessId;
+      if (linkedBizId && !String(linkedBizId).startsWith("pending_")) {
+        try {
+          const bDoc = await db.collection("businesses").doc(String(linkedBizId)).get();
+          if (bDoc.exists) {
+            business = { id: bDoc.id, ...bDoc.data() };
+          }
+        } catch {}
+      }
+    }
 
     // Step 2: Plan Selection
-    if (!hasPlanSelected && !subData) {
+    if (!isSubActive) {
       return NextResponse.json({
         authenticated: true,
         uid,
         email: userEmail,
         plan: userData?.plan || "professional",
         billingCycle: userData?.billing_cycle || "monthly",
+        hasBusiness: Boolean(business?.id),
         hasSubscription: false,
         isSubscriptionActive: false,
         nextStep: "plan",
@@ -132,10 +161,11 @@ export async function GET(req: NextRequest) {
         email: userEmail,
         plan: userData?.plan || subData?.plan || "professional",
         billingCycle: userData?.billing_cycle || "monthly",
+        hasBusiness: Boolean(business?.id),
         hasSubscription: true,
-        isSubscriptionActive: isSubActive,
+        isSubscriptionActive: true,
         nextStep: "profile",
-        nextRoute: "/onboarding?step=profile",
+        nextRoute: "/app/overview",
         stepNumber: 3,
       });
     }

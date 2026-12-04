@@ -221,7 +221,7 @@ export default function AnalyticsPage() {
       counts[name] = (counts[name] || 0) + 1;
     });
 
-    const colors = ["#0B132B", "#D4AF37", "#FF7A00", "#10B981", "#6366F1", "#EC4899"];
+    const colors = ["#046A38", "#C49A46", "#0D2E25", "#1E293B", "#475569", "#94A3B8"];
     return Object.keys(counts).map((name, i) => ({
       name,
       value: counts[name],

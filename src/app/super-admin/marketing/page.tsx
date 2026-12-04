@@ -44,7 +44,7 @@ export default function SuperAdminMarketingPage() {
         <div className="p-5 rounded-3xl bg-white dark:bg-[#101A2B] border border-slate-200/80 dark:border-navy-800">
           <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
             <span>Instagram Traffic</span>
-            <Instagram className="w-4 h-4 text-pink-500" />
+            <Instagram className="w-4 h-4 text-[#046A38]" />
           </div>
           <div className="font-display text-2xl font-bold text-slate-900 dark:text-white">
             {sources.find((s) => (s.source || "").toLowerCase().includes("instagram"))?.count || 0}

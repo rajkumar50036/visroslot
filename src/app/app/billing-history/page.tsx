@@ -166,7 +166,7 @@ export default function BillingHistoryPage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
             <span className="text-[10px] font-mono text-slate-400 uppercase">Payment Method</span>
             <div className="font-bold text-slate-900 uppercase">
@@ -176,35 +176,11 @@ export default function BillingHistoryPage() {
           </div>
 
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-            <span className="text-[10px] font-mono text-slate-400 uppercase">Verification Deduction</span>
-            <div className="font-bold text-slate-900">
-              {autopayVerification?.verification_deduction_amount
-                ? `₹${autopayVerification.verification_deduction_amount}`
-                : "₹0 (Zero Auth)"}
+            <span className="text-[10px] font-mono text-slate-400 uppercase">Plan Billing</span>
+            <div className="font-bold text-slate-900 uppercase">
+              {subscription?.plan || "Professional"}
             </div>
-            <div className="text-[11px] text-slate-500">Temporary bank deduction</div>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-            <span className="text-[10px] font-mono text-slate-400 uppercase">Verification Refund Status</span>
-            <div className="font-bold text-slate-900">
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                  autopayVerification?.refund_status === "REFUND_PROCESSED"
-                    ? "bg-emerald-100 text-emerald-800"
-                    : autopayVerification?.refund_status === "REFUND_PENDING"
-                    ? "bg-blue-100 text-blue-800"
-                    : "bg-slate-200 text-slate-700"
-                }`}
-              >
-                {autopayVerification?.refund_status || "NOT_REQUIRED"}
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-500">
-              {autopayVerification?.automatic_refund_ref
-                ? `Ref: ${autopayVerification.automatic_refund_ref}`
-                : "Handled by bank / Razorpay"}
-            </div>
+            <div className="text-[11px] text-slate-500">Auto-debit managed via Razorpay</div>
           </div>
 
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">

@@ -86,7 +86,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
           Restricted Founder Platform
         </h1>
         <p className="mt-2 text-xs sm:text-sm text-navy-300 max-w-md">
-          Access to /platform/* is reserved strictly for the Platform Owner (rajkumar50036@gmail.com).
+          Access to /platform/* is reserved strictly for the verified Platform Owner.
         </p>
         <div className="mt-6 flex items-center gap-4">
           <Link

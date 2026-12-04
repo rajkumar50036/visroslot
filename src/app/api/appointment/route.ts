@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { OWNER_EMAIL } from "@/lib/auth/userBusiness";
+import { resolveAuthorizedBusiness } from "@/lib/auth/serverAuth";
 import { sendAppointmentNotification } from "@/lib/notifications/appointmentNotifications";
 
 export const dynamic = "force-dynamic";
@@ -32,37 +32,16 @@ function generateBookingReference(): string {
 }
 
 async function verifyOwnerAccess(req: NextRequest, businessId: string, db: any) {
-  const authCookie =
-    req.cookies.get("visroslot_session")?.value ||
-    req.cookies.get("slotora_session")?.value ||
-    req.headers.get("authorization")?.replace("Bearer ", "").trim();
-
-  if (!authCookie) {
-    return { authorized: false, error: "UNAUTHORIZED", status: 401 };
+  const authCheck = await resolveAuthorizedBusiness(req, db, { businessId });
+  if (!authCheck.authorized) {
+    return authCheck;
   }
-
-  const userId = authCookie;
-  const userDoc = await db.collection("users").doc(userId).get();
-  const userData = userDoc.exists ? userDoc.data() : null;
-  const userEmail = (userData?.email || "").toLowerCase().trim();
-  const isPlatformOwner = userEmail === OWNER_EMAIL;
-
-  const busDoc = await db.collection("businesses").doc(businessId).get();
-  if (!busDoc.exists) {
-    return { authorized: false, error: "BUSINESS_NOT_FOUND", status: 404 };
-  }
-
-  const bData = busDoc.data();
-  const isOwner =
-    isPlatformOwner ||
-    bData.owner_id === userId ||
-    (bData.owner_email && bData.owner_email.toLowerCase() === userEmail);
-
-  if (!isOwner) {
-    return { authorized: false, error: "FORBIDDEN", status: 403 };
-  }
-
-  return { authorized: true, busDoc, bData, userId, userEmail };
+  return {
+    authorized: true as const,
+    bData: authCheck.business,
+    userId: authCheck.user.uid,
+    userEmail: authCheck.user.email,
+  };
 }
 
 // GET: Fetch appointments with search and filters
@@ -141,18 +120,27 @@ export async function GET(req: NextRequest) {
 // POST: Create manual appointment (walk-in or phone call)
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const validated = ManualBookingSchema.parse(body);
-
     const { db } = getFirebaseAdmin();
     if (!db) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
     }
 
-    const authCheck = await verifyOwnerAccess(req, validated.businessId, db);
+    const preAuthBody = await req.json().catch(() => null);
+    if (!preAuthBody || typeof preAuthBody.businessId !== "string" || !preAuthBody.businessId) {
+      // Check authentication before returning validation details
+      const authPre = await verifyOwnerAccess(req, "__missing__", db);
+      if (!authPre.authorized && authPre.status === 401) {
+        return NextResponse.json({ error: authPre.error }, { status: 401 });
+      }
+      return NextResponse.json({ error: "Business ID is required" }, { status: 400 });
+    }
+
+    const authCheck = await verifyOwnerAccess(req, preAuthBody.businessId, db);
     if (!authCheck.authorized) {
       return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
     }
+
+    const validated = ManualBookingSchema.parse(preAuthBody);
 
     const { bData } = authCheck;
     const startTimeClean = validated.startTime.length === 5 ? `${validated.startTime}:00` : validated.startTime;
@@ -206,13 +194,20 @@ export async function POST(req: NextRequest) {
     let customerId = "";
 
     await db.runTransaction(async (transaction: any) => {
+      const nowIso = new Date().toISOString();
+      const lockRef = db
+        .collection("slot_locks")
+        .doc(`${validated.businessId}_${validated.appointmentDate}`);
+      const lockSnap = await transaction.get(lockRef);
+
       // Check for overlapping appointments on this date and staff member
-      const conflictQuery = await db
-        .collection("appointments")
-        .where("business_id", "==", validated.businessId)
-        .where("appointment_date", "==", validated.appointmentDate)
-        .where("status", "in", ["CONFIRMED", "PENDING"])
-        .get();
+      const conflictQuery = await transaction.get(
+        db
+          .collection("appointments")
+          .where("business_id", "==", validated.businessId)
+          .where("appointment_date", "==", validated.appointmentDate)
+          .where("status", "in", ["CONFIRMED", "PENDING"])
+      );
 
       const conflicts = conflictQuery.docs.filter((doc: any) => {
         const d = doc.data();
@@ -237,7 +232,6 @@ export async function POST(req: NextRequest) {
         .limit(1)
         .get();
 
-      const nowIso = new Date().toISOString();
       const visitTimestamp = `${validated.appointmentDate}T${startTimeClean}Z`;
 
       if (!custQuery.empty) {
@@ -268,11 +262,19 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      const prevSeq = lockSnap.exists ? Number(lockSnap.data()?.seq || 0) : 0;
+      transaction.set(lockRef, {
+        business_id: validated.businessId,
+        appointment_date: validated.appointmentDate,
+        seq: prevSeq + 1,
+        updated_at: nowIso,
+      });
+
       // Create appointment document
       const apptRef = db.collection("appointments").doc();
       newApptId = apptRef.id;
 
-      transaction.set(apptRef, {
+      const apptData = {
         id: apptRef.id,
         business_id: validated.businessId,
         service_id: validated.serviceId,
@@ -295,7 +297,12 @@ export async function POST(req: NextRequest) {
         created_by: "OWNER_MANUAL",
         created_at: nowIso,
         updated_at: nowIso,
-      });
+      };
+      if (typeof transaction.create === "function") {
+        transaction.create(apptRef, apptData);
+      } else {
+        transaction.set(apptRef, apptData);
+      }
     });
 
     // 4. Dispatch Email Confirmation if email provided

@@ -1,4 +1,5 @@
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 
 export interface UploadOptions {
@@ -28,9 +29,9 @@ export async function uploadImageWithProgress({
     throw new Error("File exceeds maximum allowed size of 5MB.");
   }
 
-  const validTypes = ["image/jpeg", "image/png", "image/webp", "image/svg+xml"];
+  const validTypes = ["image/jpeg", "image/png", "image/webp"];
   if (!validTypes.includes(file.type)) {
-    throw new Error("Invalid file format. Please upload JPEG, PNG, WebP or SVG.");
+    throw new Error("Invalid file format. Please upload JPEG, PNG, or WebP.");
   }
 
   onProgress?.(10);
@@ -89,7 +90,7 @@ export async function uploadImageWithProgress({
   formData.append("type", type);
   if (businessId) formData.append("businessId", businessId);
 
-  const res = await fetch("/api/upload", {
+  const res = await authFetch("/api/upload", {
     method: "POST",
     body: formData,
   });

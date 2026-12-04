@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRazorpayServerConfig, callRazorpayApi } from "@/lib/subscription/razorpayServer";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { verifySuperAdminSession } from "@/lib/auth/superAdmin";
 
 /**
  * VISROSLOT — Plan Synchronization Engine
@@ -10,6 +11,11 @@ import { getFirebaseAdmin } from "@/lib/firebase/admin";
  */
 export async function POST(req: NextRequest) {
   try {
+    const adminCheck = await verifySuperAdminSession(req);
+    if (!adminCheck.isAuthorized) {
+      return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+    }
+
     const config = getRazorpayServerConfig();
     const { db } = getFirebaseAdmin();
 

@@ -30,14 +30,13 @@ import {
   Unlock,
 } from "lucide-react";
 import QRCode from "qrcode";
-import { Business, Service, CustomerAIOption, CustomerAppointmentSummary } from "@/types/database";
+import { Business, Service, CustomerAppointmentSummary } from "@/types/database";
 import { VisroSlotLogo, VisroContactPhone } from "@/components/brand/VisroSlotLogo";
-import { CustomerAiEntryScreen } from "@/components/booking/CustomerAiEntryScreen";
+import { normalizeGoogleMapsUrl, resolveBusinessDirectionsUrl } from "@/lib/location/googleMaps";
 import { CustomerAiExploreServices } from "@/components/booking/CustomerAiExploreServices";
 import { CustomerAiMyAppointments } from "@/components/booking/CustomerAiMyAppointments";
 import { CustomerAiReschedule } from "@/components/booking/CustomerAiReschedule";
 import { CustomerAiCancel } from "@/components/booking/CustomerAiCancel";
-import { CustomerAiChat } from "@/components/booking/CustomerAiChat";
 
 interface SlotItem {
   startTime: string;
@@ -50,7 +49,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
   const { slug } = params;
 
   // Customer Booking Mode: default to direct step-by-step booking
-  const [aiMode, setAiMode] = useState<CustomerAIOption>("book");
+  const [aiMode, setAiMode] = useState<"book" | "explore" | "my-appointments" | "reschedule" | "cancel">("book");
   const [selectedApptForAction, setSelectedApptForAction] = useState<CustomerAppointmentSummary | null>(null);
 
   // Wizard Steps: 1: Service, 2: Date & Time, 3: Your Details, 4: Review, 5: Confirmation
@@ -356,22 +355,25 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
   const handleShareWhatsApp = () => {
     if (typeof window !== "undefined") {
       const text = encodeURIComponent(`Book an appointment with ${business?.name || "us"} online: ${window.location.href}`);
-      window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank");
+      window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank", "noopener,noreferrer");
     }
   };
 
   const handleNativeShare = async () => {
-    if (typeof navigator !== "undefined" && navigator.share) {
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
         await navigator.share({
           title: `Book with ${business?.name || "VisroSlot"}`,
           text: `Schedule your appointment online with ${business?.name}`,
           url: window.location.href,
         });
-      } catch (e) {}
-    } else {
-      copyBookingUrl();
+        return;
+      } catch (e: any) {
+        if (e?.name === "AbortError") return;
+      }
     }
+    copyBookingUrl();
+    handleShareWhatsApp();
   };
 
   // State 1: Fast Shimmer Skeleton Loading State (Instant Perceived Load)
@@ -501,12 +503,13 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
     business.postal_code,
   ].filter(Boolean);
   const formattedAddress = addressParts.join(", ");
-
-  const directionsQuery =
-    business.latitude && business.longitude
-      ? `${business.latitude},${business.longitude}`
-      : formattedAddress || business.name;
-  const directionsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(directionsQuery)}`;
+  const hasGoogleMapsLink = Boolean(
+    normalizeGoogleMapsUrl(business.google_maps_url || business.googleMapsUrl)
+  );
+  const hasLocationInfo = Boolean(
+    formattedAddress || hasGoogleMapsLink || (business.latitude && business.longitude)
+  );
+  const directionsUrl = resolveBusinessDirectionsUrl(business, formattedAddress);
 
   return (
     <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] text-[#10251D] dark:text-[#FFFFFF] font-sans transition-colors">
@@ -517,10 +520,6 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
             <Phone className="w-3.5 h-3.5" />
             <span>Helpline: +91 93913 54003</span>
           </a>
-          <span className="hidden sm:flex items-center gap-1 text-white/70">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>256-Bit Encrypted</span>
-          </span>
         </div>
       </aside>
 
@@ -543,12 +542,6 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
             >
               <Share2 className="w-4 h-4" />
             </button>
-            <Link
-              href="/login"
-              className="px-4 py-2 bg-[#046A38] text-white text-xs font-semibold rounded-lg hover:bg-[#043D2E] transition-colors"
-            >
-              Sign In
-            </Link>
           </div>
         </div>
       </header>
@@ -557,9 +550,8 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
       <div className="max-w-5xl mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Storefront Hero Banner (Image 3) */}
         <section className="bg-[#FFFFFF] dark:bg-[#043D2E] rounded-xl border border-[#D8DED8] dark:border-[#D8DED8]/20 p-6 sm:p-8 shadow-sm">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            {/* Left Storefront Information */}
-            <div className="lg:col-span-8 space-y-4">
+          <div className="space-y-4">
+            {/* Storefront Information */}
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="px-2.5 py-1 bg-[#FAF9F3] dark:bg-[#10251D] text-[#043D2E] dark:text-[#9EF6B6] border border-[#046A38]/20 rounded-full text-[10px] font-mono font-bold tracking-wider uppercase">
                   {business.category || "HAIR ARTISTRY, ORGANIC SPA & GROOMING"}
@@ -582,17 +574,24 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                 )}
               </div>
 
-              {/* Rating & Badges */}
+              {/* Rating & Badges (Verified real reviews only — no fake defaults) */}
               <div className="flex flex-wrap items-center gap-4 pt-1">
-                <div className="flex items-center gap-1.5 px-3 py-1 bg-[#FAF9F3] dark:bg-[#10251D] rounded-lg border border-[#D8DED8] dark:border-[#D8DED8]/20 text-xs font-mono">
-                  <Star className="w-3.5 h-3.5 fill-[#046A38] text-[#046A38]" />
-                  <span className="font-bold text-[#10251D] dark:text-white">
-                    {reviewsData.totalReviews > 0 ? reviewsData.averageRating.toFixed(1) : "4.9"}
-                  </span>
-                  <span className="text-[#707974] dark:text-[#A7B9AA]">
-                    ({reviewsData.totalReviews > 0 ? reviewsData.totalReviews : "184"} verified reviews)
-                  </span>
-                </div>
+                {reviewsData.totalReviews > 0 ? (
+                  <div className="flex items-center gap-1.5 px-3 py-1 bg-[#FAF9F3] dark:bg-[#10251D] rounded-lg border border-[#D8DED8] dark:border-[#D8DED8]/20 text-xs font-mono">
+                    <Star className="w-3.5 h-3.5 fill-[#046A38] text-[#046A38]" />
+                    <span className="font-bold text-[#10251D] dark:text-white">
+                      {reviewsData.averageRating.toFixed(1)}
+                    </span>
+                    <span className="text-[#707974] dark:text-[#A7B9AA]">
+                      ({reviewsData.totalReviews} verified {reviewsData.totalReviews === 1 ? "review" : "reviews"})
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 px-3 py-1 bg-[#FAF9F3] dark:bg-[#10251D] rounded-lg border border-[#D8DED8] dark:border-[#D8DED8]/20 text-xs font-mono text-[#707974] dark:text-[#A7B9AA]">
+                    <Star className="w-3.5 h-3.5 text-[#046A38]" />
+                    <span>New Listing • Verified Business</span>
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-[#404944] dark:text-[#D8DED8]">
                   <span className="flex items-center gap-1 text-[#046A38] dark:text-[#9EF6B6]">
@@ -607,43 +606,6 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                 </div>
               </div>
             </div>
-
-            {/* Right Quick Action Card (Image 3) */}
-            <div className="lg:col-span-4 bg-[#FAF9F3] dark:bg-[#10251D] rounded-xl p-5 border border-[#D8DED8] dark:border-[#D8DED8]/30 space-y-4 shadow-2xs">
-              <div className="flex items-center justify-between border-b border-[#D8DED8] dark:border-[#D8DED8]/20 pb-2.5">
-                <span className="text-[11px] font-mono text-[#707974] dark:text-[#A7B9AA] uppercase tracking-wider">Appointment Mode</span>
-                <span className="px-2 py-0.5 bg-[#046A38] text-white rounded text-[10px] font-mono font-bold">Pay at Salon</span>
-              </div>
-
-              <div className="space-y-1.5 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-[#707974] dark:text-[#A7B9AA]">Live Availability:</span>
-                  <span className="font-bold text-[#046A38] dark:text-[#9EF6B6]">Today • Slots Open</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#707974] dark:text-[#A7B9AA]">Cancellation Window:</span>
-                  <span className="font-semibold text-[#10251D] dark:text-white">Free up to 2 hrs prior</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#707974] dark:text-[#A7B9AA]">Buffer Protocol:</span>
-                  <span className="font-semibold text-[#046A38] dark:text-[#9EF6B6]">15-min Hygiene Gap</span>
-                </div>
-              </div>
-
-              <button
-                onClick={() => {
-                  setAiMode("book");
-                  setStep(1);
-                  const el = document.getElementById("booking-wizard-section");
-                  if (el) el.scrollIntoView({ behavior: "smooth" });
-                }}
-                className="w-full py-2.5 px-4 bg-[#046A38] hover:bg-[#043D2E] text-white text-xs font-bold uppercase tracking-wider rounded-lg transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <span>Proceed to Booking</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
 
           {business.description && (
             <p className="text-xs text-[#404944] dark:text-[#D8DED8] leading-relaxed border-t border-[#D8DED8] dark:border-[#D8DED8]/20 pt-4 mt-4">
@@ -662,7 +624,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                 <Mail className="w-3.5 h-3.5" /> {business.email}
               </a>
             )}
-            {formattedAddress && (
+            {hasLocationInfo && (
               <a
                 href={directionsUrl}
                 target="_blank"
@@ -785,7 +747,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                       <Lock className="w-3 h-3 text-slate-400 dark:text-slate-500" />
                     </div>
                     <span className="text-xs font-semibold truncate text-slate-400 dark:text-slate-500">{tab.title}</span>
-                    <span className="text-[10px] text-slate-400/80 truncate font-mono">🔒 Locked</span>
+                    <span className="text-[10px] text-slate-400/80 truncate font-mono">Locked</span>
                   </button>
                 );
               }
@@ -913,28 +875,6 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
             onBack={() => setAiMode("book")}
             onSuccess={() => setAiMode("book")}
           />
-        ) : aiMode === "chat" ? (
-          /* Ask AI Assistant Screen (Conversational Concierge) */
-          <CustomerAiChat
-            business={business}
-            services={services}
-            onBack={() => setAiMode("book")}
-            onBookService={(srv) => {
-              setSelectedService(srv);
-              setAiMode("book");
-              setStep(2);
-            }}
-            onExploreServices={() => setAiMode("explore")}
-            onMyAppointments={() => setAiMode("my-appointments")}
-            onReschedule={() => {
-              setSelectedApptForAction(null);
-              setAiMode("reschedule");
-            }}
-            onCancel={() => {
-              setSelectedApptForAction(null);
-              setAiMode("cancel");
-            }}
-          />
         ) : (
           /* Dedicated Booking Wizard (Step-by-Step Experience) */
           <>
@@ -984,7 +924,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                             )}
                             <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 pt-0.5">
                               <Clock className="w-3.5 h-3.5 text-[#046A38]" />
-                              <span>{s.duration_minutes || 30} mins</span>
+                              <span>{s.duration_minutes || (s as any).duration || 30} mins</span>
                             </div>
                           </div>
 
@@ -1020,7 +960,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     Choose Specialist, Date & Time
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Service: <strong>{selectedService?.name}</strong> • ₹{selectedService?.price} ({selectedService?.duration_minutes || 30} mins)
+                    Service: <strong>{selectedService?.name}</strong> • ₹{selectedService?.price} ({selectedService?.duration_minutes || (selectedService as any)?.duration || 30} mins)
                   </p>
                 </div>
 
@@ -1067,7 +1007,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Appointment Date *
+                    Appointment Date
                   </label>
                   <input
                     type="date"
@@ -1159,7 +1099,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                 <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      Full Name *
+                      Full Name
                     </label>
                     <input
                       type="text"
@@ -1174,7 +1114,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Phone Number *
+                        Phone Number
                       </label>
                       <input
                         type="tel"
@@ -1227,7 +1167,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                         <Link href="/privacy" target="_blank" className="text-[#046A38] dark:text-[#9EF6B6] underline font-semibold">
                           Privacy Notice (DPDP Act 2023)
                         </Link>
-                        . <span className="text-rose-500 font-bold">*</span>
+                        .
                       </span>
                     </label>
 
@@ -1254,8 +1194,27 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     <ArrowLeft className="w-3.5 h-3.5" /> Back
                   </button>
                   <button
-                    disabled={!customer.fullName.trim() || !customer.phone.trim() || !dpdpConsent}
-                    onClick={() => setStep(4)}
+                    type="button"
+                    disabled={!customer.fullName.trim() || !customer.phone.trim() || !customer.email.trim() || !dpdpConsent}
+                    onClick={() => {
+                      const digits = customer.phone.replace(/\D/g, "");
+                      const normalized10 = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+                      const validPhone =
+                        normalized10.length === 10
+                          ? /^[6-9]\d{9}$/.test(normalized10)
+                          : digits.length >= 10 && digits.length <= 15;
+                      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email.trim());
+                      if (!validPhone) {
+                        setSubmitError("Please enter a valid 10-digit Indian mobile number (starting with 6-9).");
+                        return;
+                      }
+                      if (!validEmail) {
+                        setSubmitError("Please enter a valid email address for booking confirmation.");
+                        return;
+                      }
+                      setSubmitError(null);
+                      setStep(4);
+                    }}
                     className="px-6 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#043D2E] text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50 transition-colors"
                   >
                     <span>Review Booking</span>
@@ -1297,7 +1256,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-slate-800">
                     <span className="text-slate-500 dark:text-slate-400">Duration</span>
                     <span className="font-semibold text-slate-900 dark:text-white">
-                      {selectedService?.duration_minutes || 30} Minutes
+                      {selectedService?.duration_minutes || (selectedService as any)?.duration || 30} Minutes
                     </span>
                   </div>
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-slate-800">
@@ -1329,11 +1288,17 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                   </div>
                   <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                     <div className="text-[10px] text-slate-500 uppercase">Cancellation Window</div>
-                    <div className="font-bold text-slate-900 dark:text-white">Free up to 2 hrs prior</div>
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      Up to {Number((business as any)?.cancellation_notice_hours || (business as any)?.min_advance_hours || 2)} hrs prior
+                    </div>
                   </div>
                   <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                     <div className="text-[10px] text-slate-500 uppercase">Buffer Protocol</div>
-                    <div className="font-bold text-[#046A38] dark:text-[#9EF6B6]">15-min Hygiene Gap</div>
+                    <div className="font-bold text-[#046A38] dark:text-[#9EF6B6]">
+                      {Number((business as any)?.buffer_minutes ?? 5) > 0
+                        ? `${Number((business as any)?.buffer_minutes ?? 5)}-min Hygiene Gap`
+                        : "Back-to-back Slots"}
+                    </div>
                   </div>
                 </div>
 
@@ -1436,13 +1401,15 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     </div>
                   )}
 
-                  {formattedAddress && (
+                  {hasLocationInfo && (
                     <div className="flex items-start justify-between pb-2 border-b border-slate-200/60 dark:border-slate-800 gap-3">
                       <span className="text-slate-500 shrink-0">Location</span>
                       <div className="text-right space-y-1">
-                        <span className="font-medium text-slate-700 dark:text-slate-300 block">
-                          {formattedAddress}
-                        </span>
+                        {formattedAddress && (
+                          <span className="font-medium text-slate-700 dark:text-slate-300 block">
+                            {formattedAddress}
+                          </span>
+                        )}
                         <a
                           href={directionsUrl}
                           target="_blank"
@@ -1523,11 +1490,11 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                       setSelectedSlot(null);
                       setCustomer({ fullName: "", email: "", phone: "", notes: "" });
                       setConfirmationData(null);
-                      setAiMode("home");
+                      setAiMode("my-appointments");
                     }}
                     className="px-4 py-2 rounded-xl bg-[#046A38] text-white text-xs font-semibold hover:bg-[#043D2E] shadow-xs"
                   >
-                    Customer AI Home
+                    My Bookings
                   </button>
                   <button
                     type="button"
@@ -1594,61 +1561,95 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
               </p>
             </div>
           ) : (
-            <div className="space-y-4">
-              {reviewsData.reviews.map((rev: any) => (
-                <div
-                  key={rev.id}
-                  className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 space-y-2.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-sm text-slate-900 dark:text-white">
-                          {rev.customerName}
-                        </span>
-                        {rev.verifiedBooking && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
-                            Verified Booking
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                        {rev.serviceName}
-                        {rev.staffName ? ` • Specialist: ${rev.staffName}` : ""}
-                        {rev.createdAt && (
-                          <span> • {new Date(rev.createdAt).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}</span>
-                        )}
-                      </div>
+            <div className="space-y-5">
+              {/* 5-Star to 1-Star Distribution Summary */}
+              {reviewsData.ratingBreakdown && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-[#F8FAF8] dark:bg-slate-950/60 border border-[#E8EDE9] dark:border-slate-800 items-center">
+                  <div>
+                    <div className="font-display text-3xl font-bold text-[#202923] dark:text-white tabular-nums">
+                      {reviewsData.averageRating.toFixed(1)}{" "}
+                      <span className="text-sm font-normal text-[#66736A]">/ 5.0</span>
                     </div>
-
-                    <div className="flex items-center gap-0.5 text-[#046A38]">
-                      {[1, 2, 3, 4, 5].map((s) => (
-                        <Star
-                          key={s}
-                          className={`w-3.5 h-3.5 ${s <= rev.rating ? "fill-[#046A38]" : "text-slate-200 dark:text-slate-800"}`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  {rev.feedback && (
-                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
-                      {rev.feedback}
+                    <p className="text-xs text-[#66736A] dark:text-slate-400 mt-1">
+                      Based on {reviewsData.totalReviews} verified appointment{reviewsData.totalReviews === 1 ? "" : "s"}
                     </p>
-                  )}
-
-                  {rev.ownerResponse && (
-                    <div className="p-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
-                      <div className="font-bold text-[#046A38] font-mono text-[11px] flex items-center gap-1">
-                        <span>Response from {business.name}</span>
-                      </div>
-                      <p className="text-slate-600 dark:text-slate-300">
-                        {rev.ownerResponse.responseText}
-                      </p>
-                    </div>
-                  )}
+                  </div>
+                  <div className="space-y-1.5">
+                    {[5, 4, 3, 2, 1].map((star) => {
+                      const count = Number(reviewsData.ratingBreakdown[String(star)] || 0);
+                      const pct = reviewsData.totalReviews > 0 ? Math.round((count / reviewsData.totalReviews) * 100) : 0;
+                      return (
+                        <div key={star} className="flex items-center gap-2 text-[11px] font-mono">
+                          <span className="w-7 text-[#202923] dark:text-slate-300 font-semibold">{star}★</span>
+                          <div className="flex-1 h-2 rounded-full bg-[#E8EDE9] dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full bg-[#046A38] rounded-full transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="w-7 text-right text-[#66736A] dark:text-slate-400">{count}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              ))}
+              )}
+
+              <div className="space-y-3.5">
+                {reviewsData.reviews.map((rev: any) => (
+                  <div
+                    key={rev.id}
+                    className="p-4 rounded-xl bg-[#F8FAF8] dark:bg-slate-950/60 border border-[#E8EDE9] dark:border-slate-800 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-sm text-[#202923] dark:text-white">
+                            {rev.customerName}
+                          </span>
+                          {rev.verifiedBooking && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-[#046A38] dark:text-emerald-400 bg-[#DDF3E5] dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
+                              <CheckCircle2 className="w-3 h-3" />
+                              Verified Appointment
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#66736A] dark:text-slate-400 font-mono mt-0.5">
+                          {rev.serviceName}
+                          {rev.staffName ? ` • Specialist: ${rev.staffName}` : ""}
+                          {rev.createdAt && (
+                            <span> • {new Date(rev.createdAt).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-0.5 text-[#046A38]">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star
+                            key={s}
+                            className={`w-3.5 h-3.5 ${s <= rev.rating ? "fill-[#046A38]" : "text-slate-200 dark:text-slate-800"}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    {rev.feedback && (
+                      <p className="text-xs text-[#202923] dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                        {rev.feedback}
+                      </p>
+                    )}
+
+                    {rev.ownerResponse?.responseText && (
+                      <div className="pl-3 border-l-2 border-[#046A38] text-xs text-[#66736A] dark:text-slate-300 space-y-0.5">
+                        <div className="font-mono text-[10px] font-bold uppercase text-[#046A38] dark:text-[#9EF6B6]">
+                          Response from {business.name}
+                        </div>
+                        <p>{rev.ownerResponse.responseText}</p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

@@ -66,9 +66,10 @@ self.addEventListener("notificationclick", (event) => {
     clients
       .matchAll({ type: "window", includeUncontrolled: true })
       .then((clientList) => {
-        // If an existing VISROSLOT tab is open, focus it
+        // If an existing matching VISROSLOT tab is open, focus it
+        const matchPrefix = targetUrl.startsWith("/super-admin") ? "/super-admin" : "/app";
         for (const client of clientList) {
-          if (client.url.includes("/app") && "focus" in client) {
+          if (client.url.includes(matchPrefix) && "focus" in client) {
             return client.focus();
           }
         }

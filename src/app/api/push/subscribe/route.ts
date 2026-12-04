@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
+import { verifySuperAdminSession } from "@/lib/auth/superAdmin";
 import { VAPID_PUBLIC_KEY } from "@/lib/push/webPushServer";
 
 export const dynamic = "force-dynamic";
@@ -13,8 +15,16 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const { db } = getFirebaseAdmin();
+    if (!db) {
+      return NextResponse.json(
+        { error: "Database service unavailable" },
+        { status: 503 }
+      );
+    }
+
     const body = await req.json();
-    const { subscription, businessId, userId } = body;
+    const { subscription, businessId } = body;
 
     if (!subscription || !subscription.endpoint) {
       return NextResponse.json(
@@ -23,12 +33,41 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { db } = getFirebaseAdmin();
-    if (!db) {
-      return NextResponse.json(
-        { error: "Database service unavailable" },
-        { status: 503 }
-      );
+    const authUser = await resolveAuthenticatedUser(req, db);
+    const adminSession =
+      businessId === "visroslot_admin_inbox"
+        ? await verifySuperAdminSession(req)
+        : null;
+    const effectiveUid =
+      authUser?.uid || (adminSession?.isAuthorized ? adminSession.uid : null);
+
+    if (!effectiveUid) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (businessId) {
+      if (businessId === "visroslot_admin_inbox") {
+        if (!authUser?.isPlatformOwner && !adminSession?.isAuthorized) {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+      } else {
+        if (!authUser) {
+          return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+        const busDoc = await db.collection("businesses").doc(businessId).get();
+        if (!busDoc.exists) {
+          return NextResponse.json({ error: "Business not found" }, { status: 404 });
+        }
+        const bData = busDoc.data();
+        const ownsBusiness =
+          authUser.isPlatformOwner ||
+          bData?.owner_id === authUser.uid ||
+          bData?.ownerUid === authUser.uid ||
+          (authUser.email && bData?.owner_email && String(bData.owner_email).toLowerCase().trim() === authUser.email);
+        if (!ownsBusiness) {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+      }
     }
 
     const endpoint = subscription.endpoint;
@@ -47,7 +86,7 @@ export async function POST(req: NextRequest) {
       const docRef = existingSnap.docs[0].ref;
       await docRef.update({
         business_id: businessId || existingSnap.docs[0].data().business_id || null,
-        user_id: userId || existingSnap.docs[0].data().user_id || null,
+        user_id: effectiveUid,
         subscription,
         user_agent: userAgent,
         updated_at: nowIso,
@@ -65,7 +104,7 @@ export async function POST(req: NextRequest) {
       endpoint,
       subscription,
       business_id: businessId || null,
-      user_id: userId || null,
+      user_id: effectiveUid,
       user_agent: userAgent,
       created_at: nowIso,
       updated_at: nowIso,

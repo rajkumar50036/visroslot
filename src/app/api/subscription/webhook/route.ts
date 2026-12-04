@@ -7,7 +7,15 @@ import {
   refundRazorpayPayment,
   sweepPendingTrialTokenRefunds,
 } from "@/lib/subscription/razorpayServer";
-import { sendPaymentConfirmationEmail } from "@/lib/email/sender";
+import {
+  VERIFICATION_TOKEN_PAISE,
+  normalizeRefundStatus,
+  recordVerificationRefundOutcome,
+} from "@/lib/subscription/autopayLifecycle";
+import {
+  sendPaymentConfirmationEmail,
+  sendLifecycleNotificationEmail,
+} from "@/lib/email/sender";
 
 export async function POST(req: NextRequest) {
   try {
@@ -17,8 +25,16 @@ export async function POST(req: NextRequest) {
     const config = getRazorpayServerConfig();
     const webhookSecret = config.webhookSecret;
 
-    // 1. Webhook Signature Verification
-    if (webhookSecret && !webhookSecret.includes("placeholder")) {
+    // 1. Strict Webhook Signature Verification (Fail Closed in Production)
+    const hasWebhookSecret = Boolean(webhookSecret && !webhookSecret.includes("placeholder"));
+    if (process.env.NODE_ENV === "production" && !hasWebhookSecret) {
+      return NextResponse.json(
+        { error: "RAZORPAY_WEBHOOK_SECRET is not configured." },
+        { status: 503 }
+      );
+    }
+
+    if (hasWebhookSecret) {
       if (!signature) {
         return NextResponse.json(
           { error: "Missing x-razorpay-signature header" },
@@ -27,11 +43,13 @@ export async function POST(req: NextRequest) {
       }
 
       const expectedSignature = crypto
-        .createHmac("sha256", webhookSecret)
+        .createHmac("sha256", webhookSecret!)
         .update(rawBody)
         .digest("hex");
 
-      if (expectedSignature !== signature) {
+      const sigBuf = Buffer.from(signature, "utf8");
+      const expBuf = Buffer.from(expectedSignature, "utf8");
+      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
         return NextResponse.json(
           { error: "Invalid webhook cryptographic signature" },
           { status: 400 }
@@ -161,6 +179,10 @@ export async function POST(req: NextRequest) {
           is_unlimited: isTrial ? false : isBusinessPlan,
           updated_at: nowIso,
         });
+      }
+
+      if (notes.isTrial === "true" || !sub?.paid_count) {
+        sweepPendingTrialTokenRefunds().catch(() => {});
       }
     }
 
@@ -402,22 +424,43 @@ export async function POST(req: NextRequest) {
 
       if (subId) {
         let subDocRef: any = null;
+        let haltedSubData: any = null;
         if (businessId) {
-          const subSnap = await db.collection("subscriptions").where("business_id", "==", businessId).limit(1).get();
-          if (!subSnap.empty) subDocRef = subSnap.docs[0].ref;
+          const subSnap = await db.collection("subscriptions").where("business_id", "==", businessId).get();
+          const best = [...(subSnap.docs || [])].sort((a: any, b: any) =>
+            String(b.data()?.updated_at || "").localeCompare(String(a.data()?.updated_at || ""))
+          )[0];
+          if (best) {
+            subDocRef = best.ref;
+            haltedSubData = best.data();
+          }
         }
         if (!subDocRef) {
           const subSnapAlt = await db.collection("subscriptions").where("razorpay_subscription_id", "==", subId).limit(1).get();
           if (!subSnapAlt.empty) {
             subDocRef = subSnapAlt.docs[0].ref;
-            businessId = businessId || subSnapAlt.docs[0].data().business_id || subSnapAlt.docs[0].data().businessId;
+            haltedSubData = subSnapAlt.docs[0].data();
+            businessId = businessId || haltedSubData.business_id || haltedSubData.businessId;
           }
         }
 
+        const trialEndStr =
+          haltedSubData?.trialEnd ||
+          haltedSubData?.trialEndAt ||
+          haltedSubData?.trial_end_at ||
+          haltedSubData?.trial_ends_at;
+        const isStillInTrial = Boolean(
+          (haltedSubData?.subscriptionStatus === "TRIALING" ||
+            haltedSubData?.status === "TRIALING" ||
+            haltedSubData?.is_trial === true) &&
+            trialEndStr &&
+            new Date(trialEndStr) > now
+        );
+
         if (subDocRef) {
           await subDocRef.update({
-            status: "halted",
-            subscriptionStatus: "HALTED",
+            status: isStillInTrial ? "trialing" : "halted",
+            subscriptionStatus: isStillInTrial ? "TRIALING" : "HALTED",
             mandateStatus: "HALTED",
             auto_debit_enabled: false,
             updated_at: nowIso,
@@ -427,9 +470,9 @@ export async function POST(req: NextRequest) {
 
         if (businessId) {
           await db.collection("businesses").doc(businessId).update({
-            subscription_status: "halted",
-            publicBookingStatus: "PAUSED",
-            publicBookingPauseReason: "RENEWAL_HALTED",
+            subscription_status: isStillInTrial ? "trialing" : "halted",
+            publicBookingStatus: isStillInTrial ? "ACTIVE" : "PAUSED",
+            publicBookingPauseReason: isStillInTrial ? null : "RENEWAL_HALTED",
             auto_debit_enabled: false,
             updated_at: nowIso,
             updatedAt: nowIso,
@@ -474,17 +517,27 @@ export async function POST(req: NextRequest) {
         }
 
         let accessEndsAt = paidThroughIso;
+        let isTrial = false;
         if (sData) {
-          const isTrial = sData.subscriptionStatus === "TRIALING" || sData.status === "TRIALING" || sData.is_trial;
+          isTrial = Boolean(
+            sData.subscriptionStatus === "TRIALING" ||
+              sData.status === "TRIALING" ||
+              sData.status === "trialing" ||
+              sData.is_trial === true
+          );
           accessEndsAt = isTrial
-            ? (sData.trialEnd || sData.trialEndAt || paidThroughIso)
+            ? (sData.trialEnd || sData.trialEndAt || sData.trial_end_at || sData.expires_at || paidThroughIso)
             : (sData.paidThrough || sData.paid_through_date || paidThroughIso);
         }
 
+        const isStillIn7DayTrial = Boolean(
+          isTrial && accessEndsAt && new Date(accessEndsAt) > now
+        );
+
         if (subDocRef) {
           await subDocRef.update({
-            status: "cancelled",
-            subscriptionStatus: "CANCELLED",
+            status: isStillIn7DayTrial ? "trialing" : "cancelled",
+            subscriptionStatus: isStillIn7DayTrial ? "TRIALING" : "CANCELLED",
             mandateStatus: "REVOKED_VIA_UPI_APP",
             cancellationStatus: "CANCELLED",
             cancellation_channel: "UPI_APP",
@@ -500,15 +553,15 @@ export async function POST(req: NextRequest) {
         }
 
         if (businessId) {
-          // USER DIRECTIVE: When autopay is cancelled in UPI app, pause the public booking link immediately!
+          // NEVER pause booking link during 7-day trial; only record AutoPay OFF and pause AFTER 7 days if unpaid.
           // User data (appointments, staff, services, reviews, tables) is 100% preserved and never deleted.
           await db.collection("businesses").doc(businessId).update({
             cancellationStatus: "CANCELLED",
             mandateStatus: "REVOKED_VIA_UPI_APP",
             auto_debit_enabled: false,
-            publicBookingStatus: "PAUSED",
-            publicBookingPauseReason: "AUTOPAY_CANCELLED_UPI",
-            subscription_status: "cancelled",
+            publicBookingStatus: isStillIn7DayTrial ? "ACTIVE" : "PAUSED",
+            publicBookingPauseReason: isStillIn7DayTrial ? null : "AUTOPAY_CANCELLED_UPI",
+            subscription_status: isStillIn7DayTrial ? "trialing" : "cancelled",
             updated_at: nowIso,
             updatedAt: nowIso,
           });
@@ -520,6 +573,16 @@ export async function POST(req: NextRequest) {
             revocation_date: nowIso,
             updated_at: nowIso,
           }, { merge: true });
+
+          const cancelEmail = sub?.notes?.email || sData?.owner_email || null;
+          if (cancelEmail) {
+            sendLifecycleNotificationEmail({
+              eventType: "SUBSCRIPTION_CANCELLED",
+              customerEmail: cancelEmail,
+              subscriptionId: subId,
+              customerUid: sub?.notes?.userId || sData?.user_id || undefined,
+            }).catch(() => {});
+          }
         }
       }
     }
@@ -600,51 +663,83 @@ export async function POST(req: NextRequest) {
       const amountInPaise = payment?.amount || 0;
       const amountInRupees = amountInPaise / 100;
 
-      // Strict Exclusion: Commercial subscription payments (>= ₹499) must NEVER be refunded via verification workflow
+      // Strict Exclusion: Commercial subscription payments (>= ₹499 or non-AutoPay orders) must NEVER be refunded
       const isActualSubscriptionPayment =
         amountInRupees >= 499 ||
         notes.record_type === "SUBSCRIPTION_PAYMENT" ||
+        notes.isTrial === "false" ||
         (notes.plan && !notes.isTrial && (notes.plan === "professional" || notes.plan === "business"));
 
-      // Identify temporary AutoPay verification deduction (₹2 token) exclusively
+      // Identify temporary AutoPay verification deduction (₹2 token with AutoPay subscription) exclusively
+      const hasAutoPayMandate = Boolean(
+        payment?.subscription_id ||
+        payment?.invoice_id ||
+        notes.subscriptionId ||
+        notes.isTrial === "true" ||
+        notes.autoRefundToken === "true"
+      );
       const isTrialTokenPayment =
         !isActualSubscriptionPayment &&
-        (amountInPaise === 200 || notes.isTrial === "true" || notes.mandateTokenAmount === "2");
+        amountInPaise === VERIFICATION_TOKEN_PAISE &&
+        hasAutoPayMandate;
 
       let tokenRefundData: any = null;
+      let tokenRefundErr: string | null = null;
       if (isTrialTokenPayment && paymentId) {
         try {
           tokenRefundData = await refundRazorpayPayment({
             paymentId,
-            amountInPaise: 200,
+            amountInPaise: VERIFICATION_TOKEN_PAISE,
+            autopayVerificationOnly: true,
+            verifiedSubscriptionId: payment?.subscription_id || notes.subscriptionId || undefined,
             notes: {
               reason: "VISROSLOT 7-Day Free Trial AutoPay Token Instant Refund (Webhook)",
               businessId: businessId || "",
               userId: notes.userId || "",
             },
           });
-          console.log(`[Webhook Auto-Refund] Successfully initiated ₹2 refund for ${paymentId}:`, tokenRefundData?.id);
+          if (!tokenRefundData) {
+            tokenRefundErr = "Webhook could not obtain Razorpay refund response.";
+          }
         } catch (rfErr: any) {
+          tokenRefundErr = rfErr.message;
           console.warn(`[Webhook Auto-Refund Warning] Could not refund token for ${paymentId}:`, rfErr.message);
+        }
+
+        const outcome = await recordVerificationRefundOutcome({
+          db,
+          paymentId,
+          businessId: businessId || null,
+          userId: notes.userId || null,
+          subscriptionId: payment?.subscription_id || notes.subscriptionId || null,
+          refundResult: tokenRefundData,
+          errorMessage: tokenRefundErr,
+        });
+
+        const notifyEmail = payment?.email || notes.email || null;
+        if (notifyEmail) {
+          sendLifecycleNotificationEmail({
+            eventType: outcome.code === "REFUND_FAILED" ? "REFUND_FAILED" : "REFUND_INITIATED",
+            customerEmail: notifyEmail,
+            paymentId,
+            refundId: outcome.refundId || undefined,
+            reason: tokenRefundErr || undefined,
+          }).catch(() => {});
         }
       }
 
       if (businessId && paymentId) {
         if (isTrialTokenPayment) {
-          // Record AutoPay verification deduction in separate autopay_verifications collection
           await db.collection("autopay_verifications").doc(`autopay_${businessId}`).set({
             id: `autopay_${businessId}`,
             business_id: businessId,
             user_id: notes.userId || null,
             authorization_ref: payment?.subscription_id || notes.subscriptionId || paymentId,
-            payment_method: payment?.method || "card",
+            payment_method: payment?.method || "upi",
             verification_deduction_amount: 2,
             verification_payment_ref: paymentId,
-            automatic_refund_ref: tokenRefundData?.id || null,
-            refund_status: tokenRefundData?.id ? "REFUND_PROCESSED" : "REFUND_PENDING",
             mandate_status: "AUTHORIZED",
             authorization_date: nowIso,
-            refund_date: tokenRefundData?.id ? nowIso : null,
             created_at: nowIso,
             updated_at: nowIso,
           }, { merge: true });
@@ -688,12 +783,22 @@ export async function POST(req: NextRequest) {
     }
 
     // -------------------------------------------------------------
-    // EVENT: refund.processed (AutoPay Verification Refund Confirmed)
+    // EVENT: refund.created / refund.processed / refund.failed
     // -------------------------------------------------------------
-    else if (event === "refund.processed") {
+    else if (
+      event === "refund.created" ||
+      event === "refund.processed" ||
+      event === "refund.failed"
+    ) {
       const refund = payload.payload?.refund?.entity;
-      const refundId = refund?.id;
-      const paymentId = refund?.payment_id;
+      const refundId = refund?.id || null;
+      const paymentId = refund?.payment_id || null;
+      const rawRzpStatus =
+        event === "refund.processed"
+          ? "processed"
+          : event === "refund.failed"
+          ? "failed"
+          : refund?.status || "created";
 
       if (paymentId) {
         const autoSnap = await db
@@ -701,15 +806,86 @@ export async function POST(req: NextRequest) {
           .where("verification_payment_ref", "==", paymentId)
           .limit(1)
           .get();
+        const existingAuto = !autoSnap.empty ? autoSnap.docs[0].data() : null;
 
-        if (!autoSnap.empty) {
-          await autoSnap.docs[0].ref.update({
-            automatic_refund_ref: refundId,
-            refund_status: "REFUND_PROCESSED",
-            refund_date: nowIso,
-            updated_at: nowIso,
-          });
+        const outcome = await recordVerificationRefundOutcome({
+          db,
+          paymentId,
+          businessId: existingAuto?.business_id || refund?.notes?.businessId || null,
+          userId: existingAuto?.user_id || refund?.notes?.userId || null,
+          subscriptionId: existingAuto?.authorization_ref || null,
+          refundResult:
+            event === "refund.failed"
+              ? null
+              : { id: refundId, status: rawRzpStatus, speed_processed: refund?.speed_processed },
+          errorMessage:
+            event === "refund.failed"
+              ? refund?.error_description || "Razorpay reported refund.failed"
+              : null,
+        });
+
+        let customerEmail = refund?.notes?.email || null;
+        if (!customerEmail && existingAuto?.user_id) {
+          const uDoc = await db.collection("users").doc(existingAuto.user_id).get();
+          customerEmail = uDoc.data()?.email || null;
         }
+        if (customerEmail) {
+          if (outcome.code === "REFUND_COMPLETED") {
+            sendLifecycleNotificationEmail({
+              eventType: "REFUND_COMPLETED",
+              customerEmail,
+              paymentId,
+              refundId: refundId || undefined,
+            }).catch(() => {});
+          } else if (outcome.code === "REFUND_FAILED") {
+            sendLifecycleNotificationEmail({
+              eventType: "REFUND_FAILED",
+              customerEmail,
+              paymentId,
+              refundId: refundId || undefined,
+              reason: refund?.error_description || undefined,
+            }).catch(() => {});
+          }
+        }
+      }
+    }
+
+    // -------------------------------------------------------------
+    // EVENT: subscription.resumed
+    // -------------------------------------------------------------
+    else if (event === "subscription.resumed") {
+      const sub = payload.payload?.subscription?.entity;
+      const businessId = sub?.notes?.businessId;
+      if (businessId) {
+        await db.collection("businesses").doc(businessId).set(
+          {
+            subscription_status: "active",
+            subscriptionStatus: "ACTIVE",
+            publicBookingStatus: "ACTIVE",
+            publicBookingPauseReason: null,
+            auto_debit_enabled: true,
+            updated_at: nowIso,
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        );
+      }
+    }
+
+    // -------------------------------------------------------------
+    // EVENT: qr_code.credited
+    // -------------------------------------------------------------
+    else if (event === "qr_code.credited") {
+      const qr = payload.payload?.qr_code?.entity;
+      const payment = payload.payload?.payment?.entity;
+      if (qr?.id && payment?.id) {
+        await db.collection("webhook_events").doc(`qr_${qr.id}_${payment.id}`).set({
+          event_type: "qr_code.credited",
+          qr_id: qr.id,
+          payment_id: payment.id,
+          amount: payment.amount ? payment.amount / 100 : 0,
+          received_at: nowIso,
+        });
       }
     }
 
@@ -735,15 +911,56 @@ export async function POST(req: NextRequest) {
           created_at: nowIso,
         });
 
-        // If recurring renewal debit failed, immediately pause public booking link
+        // If a new user's ₹2 AutoPay verification transaction failed after capture/authorization, trigger ₹2-only instant refund
+        if (
+          Number(payment?.amount || 0) === VERIFICATION_TOKEN_PAISE &&
+          notes.isTrial === "true" &&
+          notes.isOldUser !== "true" &&
+          notes.record_type !== "SUBSCRIPTION_PAYMENT"
+        ) {
+          refundRazorpayPayment({
+            paymentId,
+            amountInPaise: VERIFICATION_TOKEN_PAISE,
+            autopayVerificationOnly: true,
+            verifiedSubscriptionId: payment?.subscription_id || notes.subscriptionId || undefined,
+            notes: {
+              reason: "Failed AutoPay setup ₹2 verification automatic refund (new user only)",
+              businessId: businessId || "",
+              userId: notes.userId || "",
+            },
+          }).catch(() => {});
+        }
+
+        // If recurring renewal debit failed outside the 7-day trial, pause public booking link
         if (payment?.subscription_id || notes.subscriptionId || notes.record_type === "SUBSCRIPTION_PAYMENT") {
-          await db.collection("businesses").doc(businessId).update({
-            publicBookingStatus: "PAUSED",
-            publicBookingPauseReason: "RENEWAL_PAYMENT_FAILED",
-            subscription_status: "payment_failed",
-            updated_at: nowIso,
-            updatedAt: nowIso,
-          });
+          const bDocSnap = await db.collection("businesses").doc(businessId).get().catch(() => null);
+          const bData = bDocSnap?.exists ? bDocSnap.data() || {} : {};
+          const trialEnd = bData.trial_ends_at || notes.trialEndAt;
+          const inActiveTrial = Boolean(
+            (bData.is_trial === true || notes.isTrial === "true") &&
+              trialEnd &&
+              new Date(trialEnd) > now
+          );
+          if (!inActiveTrial) {
+            await db.collection("businesses").doc(businessId).update({
+              publicBookingStatus: "PAUSED",
+              publicBookingPauseReason: "RENEWAL_PAYMENT_FAILED",
+              subscription_status: "payment_failed",
+              updated_at: nowIso,
+              updatedAt: nowIso,
+            });
+          }
+        }
+
+        const failEmail = payment?.email || notes.email;
+        if (failEmail) {
+          sendLifecycleNotificationEmail({
+            eventType: "RECURRING_PAYMENT_FAILED",
+            customerEmail: failEmail,
+            amountRupees: payment?.amount ? payment.amount / 100 : undefined,
+            paymentId,
+            reason: payment?.error_description || undefined,
+          }).catch(() => {});
         }
       }
     }

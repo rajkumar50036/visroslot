@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { GlobalDeploySignoutGuard } from "@/components/auth/GlobalDeploySignoutGuard";
 import { VisroSlotTracker } from "@/components/analytics/VisroSlotTracker";
 import { InAppBrowserBreakout } from "@/components/browser/InAppBrowserBreakout";
+import { BrandLaunchSplash } from "@/components/brand/BrandLaunchSplash";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -33,13 +34,13 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   icons: {
     icon: [
-      { url: "/favicon.ico" },
-      { url: "/favicon.png", sizes: "32x32", type: "image/png" },
-      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/assets/visroslot-logo.png", sizes: "1024x1024", type: "image/png" },
+      { url: "/favicon.ico?v=3" },
+      { url: "/favicon.png?v=3", sizes: "32x32", type: "image/png" },
+      { url: "/icon-192.png?v=3", sizes: "192x192", type: "image/png" },
+      { url: "/assets/visroslot-circle-logo.png", sizes: "1024x1024", type: "image/png" },
     ],
     apple: [
-      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+      { url: "/apple-touch-icon.png?v=3", sizes: "180x180", type: "image/png" },
     ],
   },
 };
@@ -68,6 +69,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased min-h-screen bg-[#FAF9F6] text-[#161B18] dark:bg-[#0E1513] dark:text-[#F2F4F2] font-sans transition-colors duration-200 selection:bg-[#123C30] selection:text-white">
         <ThemeProvider>
+          <BrandLaunchSplash />
           <InAppBrowserBreakout />
           <GlobalDeploySignoutGuard />
           <VisroSlotTracker />

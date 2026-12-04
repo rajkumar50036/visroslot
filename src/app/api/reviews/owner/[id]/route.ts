@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { OWNER_EMAIL } from "@/lib/auth/userBusiness";
+import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -12,20 +12,10 @@ const ActionSchema = z.object({
 });
 
 async function verifyReviewOwnership(req: NextRequest, reviewId: string, db: any) {
-  const authCookie =
-    req.cookies.get("visroslot_session")?.value ||
-    req.cookies.get("slotora_session")?.value ||
-    req.headers.get("authorization")?.replace("Bearer ", "").trim();
-
-  if (!authCookie) {
+  const user = await resolveAuthenticatedUser(req, db);
+  if (!user) {
     return { authorized: false, error: "UNAUTHORIZED", status: 401 };
   }
-
-  const userId = authCookie;
-  const userDoc = await db.collection("users").doc(userId).get();
-  const userData = userDoc.exists ? userDoc.data() : null;
-  const userEmail = (userData?.email || "").toLowerCase().trim();
-  const isPlatformOwner = userEmail === OWNER_EMAIL;
 
   const reviewDoc = await db.collection("reviews").doc(reviewId).get();
   if (!reviewDoc.exists) {
@@ -48,20 +38,31 @@ async function verifyReviewOwnership(req: NextRequest, reviewId: string, db: any
     return { authorized: false, error: "BUSINESS_NOT_FOUND", status: 404 };
   }
   const isOwner =
-    isPlatformOwner ||
-    bData.owner_id === userId ||
-    (bData.owner_email && bData.owner_email.toLowerCase() === userEmail);
+    user.isPlatformOwner ||
+    bData.owner_id === user.uid ||
+    bData.ownerUid === user.uid ||
+    (user.email && bData.owner_email && String(bData.owner_email).toLowerCase().trim() === user.email);
 
   if (!isOwner) {
     return { authorized: false, error: "FORBIDDEN", status: 403 };
   }
 
-  return { authorized: true, reviewDoc, reviewData, businessId, bData };
+  return { authorized: true, reviewDoc, reviewData, businessId, bData, userId: user.uid };
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const { id } = params;
+    const { db } = getFirebaseAdmin();
+    if (!db) {
+      return NextResponse.json({ error: "DB_UNAVAILABLE" }, { status: 500 });
+    }
+
+    const authCheck = await verifyReviewOwnership(req, id, db);
+    if (!authCheck.authorized) {
+      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+    }
+
     const body = await req.json().catch(() => null);
 
     const parseResult = ActionSchema.safeParse(body);
@@ -74,25 +75,26 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
     const { action, responseText, reportReason } = parseResult.data;
 
-    // Strict Security Rule: Reject any attempt to modify customer rating or customer feedback
-    if ("rating" in (body || {}) || "feedback" in (body || {}) || "customer_name" in (body || {})) {
+    // Strict Security Rule: Reject any attempt to modify customer rating, feedback, or identity/tenant fields
+    const immutableFields = [
+      "rating",
+      "feedback",
+      "customer_name",
+      "customer_email",
+      "customer_phone",
+      "customer_id",
+      "business_id",
+      "appointment_id",
+      "verified_booking",
+    ];
+    if (immutableFields.some((field) => field in (body || {}))) {
       return NextResponse.json(
         {
           error: "FORBIDDEN_MODIFICATION",
-          message: "Business owners cannot modify customer ratings, names, or feedback.",
+          message: "Business owners cannot modify original customer reviews, ratings, or appointment links.",
         },
         { status: 403 }
       );
-    }
-
-    const { db } = getFirebaseAdmin();
-    if (!db) {
-      return NextResponse.json({ error: "DB_UNAVAILABLE" }, { status: 500 });
-    }
-
-    const authCheck = await verifyReviewOwnership(req, id, db);
-    if (!authCheck.authorized) {
-      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
     }
 
     const { reviewDoc, reviewData } = authCheck;

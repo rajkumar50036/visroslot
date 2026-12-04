@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 import {
   Building2,
   Save,
@@ -22,13 +23,19 @@ import {
   Compass,
   User,
   Sliders,
-  Navigation,
+  LogOut,
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { collection, query, where, getDocs, doc, updateDoc, getDoc } from "firebase/firestore";
 import { Business } from "@/types/database";
 import { getUserPersonalBusiness, OWNER_EMAIL } from "@/lib/auth/userBusiness";
 import { uploadImageWithProgress } from "@/lib/storage/uploadHelper";
+import {
+  extractPlaceHintFromGoogleMapsUrl,
+  isValidGoogleMapsUrl,
+  normalizeGoogleMapsUrl,
+  parseGoogleMapsCoords,
+} from "@/lib/location/googleMaps";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -62,18 +69,19 @@ export default function SettingsPage() {
   });
   const [previewLogo, setPreviewLogo] = useState<string | null>(null);
 
-  // Tab 2: Location & Map
+  // Tab 2: Business Location
+  const [locationMode, setLocationMode] = useState<"manual" | "map_link">("manual");
   const [locForm, setLocForm] = useState({
+    google_maps_url: "",
     address: "",
     landmark: "",
     city: "",
     state: "",
     postal_code: "",
     country: "India",
-    latitude: "19.0760",
-    longitude: "72.8777",
+    latitude: "",
+    longitude: "",
   });
-  const [locatingUser, setLocatingUser] = useState(false);
 
   // Tab 3: Owner Profile
   const [ownerForm, setOwnerForm] = useState({
@@ -168,15 +176,20 @@ export default function SettingsPage() {
               logo_url: bus.logo_url || (bus as any).logoUrl || "",
             });
 
+            const savedMapsUrl = (bus as any).google_maps_url || (bus as any).googleMapsUrl || "";
+            if (savedMapsUrl) {
+              setLocationMode("map_link");
+            }
             setLocForm({
+              google_maps_url: savedMapsUrl,
               address: bus.address || "",
               landmark: (bus as any).landmark || "",
               city: bus.city || "",
               state: (bus as any).state || "",
               postal_code: (bus as any).postal_code || (bus as any).pincode || "",
               country: bus.country || "India",
-              latitude: String((bus as any).latitude || "19.0760"),
-              longitude: String((bus as any).longitude || "72.8777"),
+              latitude: (bus as any).latitude ? String((bus as any).latitude) : "",
+              longitude: (bus as any).longitude ? String((bus as any).longitude) : "",
             });
 
             setRulesForm({
@@ -318,35 +331,6 @@ export default function SettingsPage() {
     }
   };
 
-  // Detect GPS Location
-  const handleDetectGPS = () => {
-    if (typeof window === "undefined" || !navigator.geolocation) {
-      setFeedback({ type: "error", message: "Geolocation is not supported by your browser." });
-      return;
-    }
-
-    setLocatingUser(true);
-    setFeedback(null);
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const lat = position.coords.latitude.toFixed(6);
-        const lng = position.coords.longitude.toFixed(6);
-        setLocForm((prev) => ({ ...prev, latitude: lat, longitude: lng }));
-        setLocatingUser(false);
-        setFeedback({ type: "success", message: `GPS coordinates captured: ${lat}, ${lng}` });
-      },
-      (err) => {
-        setLocatingUser(false);
-        setFeedback({
-          type: "error",
-          message: err.message || "Could not retrieve GPS coordinates. Please enter them manually.",
-        });
-      },
-      { timeout: 10000, enableHighAccuracy: true }
-    );
-  };
-
   // Master Save Handler
   const handleSaveAllSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -379,20 +363,36 @@ export default function SettingsPage() {
         }
       }
 
-      // Validate coordinates
-      const latNum = parseFloat(locForm.latitude);
-      const lngNum = parseFloat(locForm.longitude);
-      if (isNaN(latNum) || latNum < -90 || latNum > 90) {
-        setFeedback({ type: "error", message: "Latitude must be between -90 and 90." });
-        setSaving(false);
-        return;
+      // Validate Google Maps link if provided
+      const rawMapUrl = locForm.google_maps_url.trim();
+      let normalizedMapUrl: string | null = null;
+      if (rawMapUrl) {
+        normalizedMapUrl = normalizeGoogleMapsUrl(rawMapUrl);
+        if (!normalizedMapUrl) {
+          setFeedback({
+            type: "error",
+            message: "Please enter a valid Google Maps link (e.g. https://maps.app.goo.gl/... or https://www.google.com/maps/...).",
+          });
+          setSaving(false);
+          return;
+        }
       }
-      if (isNaN(lngNum) || lngNum < -180 || lngNum > 180) {
-        setFeedback({ type: "error", message: "Longitude must be between -180 and 180." });
+
+      if (!normalizedMapUrl && !locForm.address.trim() && !locForm.city.trim()) {
+        setFeedback({
+          type: "error",
+          message: "Please add a Google Maps link or enter your business address/city manually.",
+        });
         setSaving(false);
         return;
       }
 
+      const parsedLat = locForm.latitude ? parseFloat(locForm.latitude) : NaN;
+      const parsedLng = locForm.longitude ? parseFloat(locForm.longitude) : NaN;
+      const latNum = Number.isFinite(parsedLat) ? parsedLat : null;
+      const lngNum = Number.isFinite(parsedLng) ? parsedLng : null;
+
+      const extractedHint = normalizedMapUrl ? extractPlaceHintFromGoogleMapsUrl(normalizedMapUrl) : null;
       const nowIso = new Date().toISOString();
 
       // 1. Update Business Record
@@ -408,7 +408,9 @@ export default function SettingsPage() {
         logo_url: bizForm.logo_url,
         logoUrl: bizForm.logo_url,
 
-        address: locForm.address.trim(),
+        google_maps_url: normalizedMapUrl,
+        googleMapsUrl: normalizedMapUrl,
+        address: locForm.address.trim() || extractedHint || "",
         landmark: locForm.landmark.trim(),
         city: locForm.city.trim(),
         state: locForm.state.trim(),
@@ -471,11 +473,52 @@ export default function SettingsPage() {
   const currentDisplayLogo = previewLogo || bizForm.logo_url;
   const currentDisplayOwnerPhoto = previewOwnerPhoto || ownerForm.photoURL;
 
-  // Map Embed URL using OpenStreetMap
-  const latVal = parseFloat(locForm.latitude) || 19.076;
-  const lngVal = parseFloat(locForm.longitude) || 72.8777;
-  const mapEmbedUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${lngVal - 0.015}%2C${latVal - 0.01}%2C${lngVal + 0.015}%2C${latVal + 0.01}&layer=mapnik&marker=${latVal}%2C${lngVal}`;
-  const directionsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(latVal + "," + lngVal)}`;
+  const handleGoogleMapsUrlChange = (rawVal: string) => {
+    const parsedCoords = parseGoogleMapsCoords(rawVal);
+    const placeHint = extractPlaceHintFromGoogleMapsUrl(rawVal);
+    setLocForm((prev) => ({
+      ...prev,
+      google_maps_url: rawVal,
+      ...(parsedCoords
+        ? {
+            latitude: String(parsedCoords.latitude),
+            longitude: String(parsedCoords.longitude),
+          }
+        : {}),
+      ...(placeHint && !prev.address.trim() ? { address: placeHint } : {}),
+    }));
+  };
+
+  const handleSignOut = async () => {
+    try {
+      const { auth } = getFirebaseClient();
+      if (auth) {
+        const { signOut } = await import("firebase/auth");
+        await signOut(auth);
+      }
+    } catch (e) {}
+
+    if (typeof document !== "undefined") {
+      document.cookie = "visroslot_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+      document.cookie = "slotora_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    }
+
+    try {
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem("visroslot_session");
+        window.localStorage.removeItem("slotora_session");
+        window.sessionStorage.removeItem("visroslot_logo_3tap_v1");
+      }
+    } catch (e) {}
+
+    try {
+      await fetch("/auth/logout", { method: "POST", headers: { Accept: "application/json" } });
+    } catch (e) {}
+
+    if (typeof window !== "undefined") {
+      window.location.replace("/login?logout=true");
+    }
+  };
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto pb-12">
@@ -493,20 +536,31 @@ export default function SettingsPage() {
             )}
           </div>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-navy-400 mt-1">
-            Manage your commercial identity, custom logo, GPS coordinates, and owner credentials
+            Manage your commercial identity, custom logo, business location, and owner credentials
           </p>
         </div>
 
-        {business && (
+        <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+          {business && (
+            <button
+              onClick={handleSaveAllSettings}
+              disabled={saving}
+              className="px-6 py-2.5 rounded-xl bg-gold-400 hover:brightness-105 active:scale-95 text-navy-950 text-xs font-mono font-bold shadow-sm flex items-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
+            >
+              {saving ? <Loader2 className="w-4 h-4 animate-spin text-navy-950" /> : <Save className="w-4 h-4" />}
+              <span>{saving ? "Saving Changes..." : "Save Settings"}</span>
+            </button>
+          )}
+
           <button
-            onClick={handleSaveAllSettings}
-            disabled={saving}
-            className="px-6 py-2.5 rounded-xl bg-gold-400 hover:brightness-105 active:scale-95 text-navy-950 text-xs font-mono font-bold shadow-sm flex items-center gap-2 self-start md:self-auto transition-all disabled:opacity-50 cursor-pointer"
+            type="button"
+            onClick={handleSignOut}
+            className="px-4 py-2.5 rounded-xl bg-white dark:bg-navy-900 border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-mono font-bold shadow-xs flex items-center gap-2 transition-all cursor-pointer"
           >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin text-navy-950" /> : <Save className="w-4 h-4" />}
-            <span>{saving ? "Saving Changes..." : "Save Settings"}</span>
+            <LogOut className="w-4 h-4" />
+            <span>Log Out</span>
           </button>
-        )}
+        </div>
       </div>
 
       {/* Global Feedback Banner */}
@@ -552,7 +606,7 @@ export default function SettingsPage() {
           }`}
         >
           <MapPin className="w-3.5 h-3.5" />
-          <span>Location & Interactive Map</span>
+          <span>Business Location</span>
         </button>
 
         <button
@@ -693,7 +747,7 @@ export default function SettingsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  Business Name *
+                  Business Name
                 </label>
                 <input
                   type="text"
@@ -706,7 +760,7 @@ export default function SettingsPage() {
 
               <div>
                 <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  Business Category *
+                  Business Category
                 </label>
                 <select
                   value={bizForm.category}
@@ -809,36 +863,99 @@ export default function SettingsPage() {
               <div>
                 <h2 className="font-display text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <MapPin className="w-4 h-4 text-[#C49A46]" />
-                  <span>Physical Address & GPS Coordinates</span>
+                  <span>Business Location (Google Maps Link or Manual Entry)</span>
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Accurate coordinates ensure customers get precise directions via Google Maps.
+                  Paste your Google Maps link or enter your physical address manually so customers can get directions.
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={handleDetectGPS}
-                disabled={locatingUser}
-                className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-[#101A2B] text-white dark:bg-gold-400 dark:text-navy-950 flex items-center gap-2 hover:brightness-105 transition-all shadow-xs cursor-pointer self-start sm:self-auto"
-              >
-                {locatingUser ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Navigation className="w-3.5 h-3.5" />
-                )}
-                <span>{locatingUser ? "Detecting GPS..." : "Detect Current GPS"}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <div className="inline-flex rounded-xl bg-slate-100 dark:bg-navy-950 p-1 border border-slate-200 dark:border-navy-700">
+                  <button
+                    type="button"
+                    onClick={() => setLocationMode("manual")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                      locationMode === "manual"
+                        ? "bg-white dark:bg-navy-800 text-slate-900 dark:text-white shadow-xs"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    Enter Manually
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLocationMode("map_link")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                      locationMode === "map_link"
+                        ? "bg-white dark:bg-navy-800 text-slate-900 dark:text-white shadow-xs"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    Google Maps Link
+                  </button>
+                </div>
+              </div>
             </div>
 
+            {locationMode === "map_link" && (
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 space-y-2">
+                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold">
+                  Google Maps Share / Place Link
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://maps.app.goo.gl/... or https://www.google.com/maps/place/..."
+                  value={locForm.google_maps_url}
+                  onChange={(e) => handleGoogleMapsUrlChange(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-xs bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-xl"
+                />
+                {locForm.google_maps_url.trim() ? (
+                  isValidGoogleMapsUrl(locForm.google_maps_url) ? (
+                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {parseGoogleMapsCoords(locForm.google_maps_url)
+                          ? "Google Maps link verified and GPS coordinates extracted automatically."
+                          : "Google Maps link attached — customer 'Directions' buttons will open this exact Google Maps pin."}
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
+                      Please paste a valid Google Maps link (maps.app.goo.gl or google.com/maps/...).
+                    </p>
+                  )
+                ) : (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Open Google Maps → tap Share → Copy Link and paste here. You can also optionally fill your street address/city below.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {locationMode === "manual" && (
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
+                    Google Maps Link (Optional — or enter address manually below)
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="https://maps.app.goo.gl/... or https://www.google.com/maps/place/..."
+                    value={locForm.google_maps_url}
+                    onChange={(e) => handleGoogleMapsUrlChange(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
+                  />
+                </div>
+              )}
+
               <div className="md:col-span-2">
                 <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  Full Street Address *
+                  Full Street Address {locForm.google_maps_url.trim() ? "(Optional)" : "" }
                 </label>
                 <input
                   type="text"
-                  required
+                  required={!locForm.google_maps_url.trim()}
                   placeholder="Shop/Suite No, Street, Road"
                   value={locForm.address}
                   onChange={(e) => setLocForm({ ...locForm, address: e.target.value })}
@@ -861,11 +978,11 @@ export default function SettingsPage() {
 
               <div>
                 <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  City *
+                  City {locForm.google_maps_url.trim() ? "(Optional)" : "" }
                 </label>
                 <input
                   type="text"
-                  required
+                  required={!locForm.google_maps_url.trim()}
                   value={locForm.city}
                   onChange={(e) => setLocForm({ ...locForm, city: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
@@ -895,64 +1012,6 @@ export default function SettingsPage() {
                   className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl font-mono"
                 />
               </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  Latitude (GPS)
-                </label>
-                <input
-                  type="text"
-                  value={locForm.latitude}
-                  onChange={(e) => setLocForm({ ...locForm, latitude: e.target.value })}
-                  placeholder="e.g. 19.0760"
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  Longitude (GPS)
-                </label>
-                <input
-                  type="text"
-                  value={locForm.longitude}
-                  onChange={(e) => setLocForm({ ...locForm, longitude: e.target.value })}
-                  placeholder="e.g. 72.8777"
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl font-mono"
-                />
-              </div>
-            </div>
-
-            {/* Live Interactive Map Preview */}
-            <div className="space-y-3 pt-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono uppercase text-slate-400 font-bold">
-                  Interactive Location Preview
-                </span>
-                <a
-                  href={directionsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs font-mono text-[#C49A46] hover:underline flex items-center gap-1"
-                >
-                  <span>Open in Google Maps</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-
-              <div className="w-full h-64 rounded-2xl overflow-hidden border border-slate-200 dark:border-navy-700 shadow-inner bg-slate-100 dark:bg-navy-950 relative">
-                <iframe
-                  title="Business Location Preview"
-                  width="100%"
-                  height="100%"
-                  src={mapEmbedUrl}
-                  className="border-0"
-                  loading="lazy"
-                />
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Customers on your booking page can tap &quot;Get Directions&quot; to open GPS navigation directly to this location.
-              </p>
             </div>
           </div>
         </div>
@@ -1041,7 +1100,7 @@ export default function SettingsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-100 dark:border-navy-800">
               <div>
                 <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  Owner Full Name *
+                  Owner Full Name
                 </label>
                 <input
                   type="text"
@@ -1301,7 +1360,7 @@ export default function SettingsPage() {
 
                   try {
                     setSaving(true);
-                    const res = await fetch("/api/privacy/delete-account", {
+                    const res = await authFetch("/api/privacy/delete-account", {
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
                     });
@@ -1345,6 +1404,26 @@ export default function SettingsPage() {
           </button>
         </div>
       )}
+
+      {/* Account Session & Logout Card */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+            Account Session
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Signed in as {currentUser?.email || ownerForm.email || "Business Owner"}. Sign out securely on this device.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-mono font-bold shadow-xs inline-flex items-center justify-center gap-2 transition-colors shrink-0 cursor-pointer"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>Log Out of Account</span>
+        </button>
+      </div>
     </div>
   );
 }

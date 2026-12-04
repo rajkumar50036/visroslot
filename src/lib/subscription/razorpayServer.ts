@@ -241,6 +241,26 @@ export async function fetchRazorpaySubscription(subscriptionId: string) {
 }
 
 /**
+ * Create a standard one-time order on Razorpay.
+ */
+export async function createRazorpayOrder(params: {
+  amountInPaise: number;
+  currency?: string;
+  receipt?: string;
+  notes?: Record<string, string>;
+}) {
+  return await callRazorpayApi("/orders", {
+    method: "POST",
+    body: {
+      amount: params.amountInPaise,
+      currency: params.currency || "INR",
+      receipt: params.receipt || `rcpt_${Date.now()}`,
+      notes: params.notes || {},
+    },
+  });
+}
+
+/**
  * Refund a payment on Razorpay.
  * Used for instant automatic refund of mandate verification tokens (e.g. ₹2 token refund).
  * Automatically resolves payment ID if order ID or subscription ID is passed.
@@ -248,6 +268,8 @@ export async function fetchRazorpaySubscription(subscriptionId: string) {
 export async function refundRazorpayPayment(params: {
   paymentId: string;
   amountInPaise?: number;
+  autopayVerificationOnly?: boolean;
+  verifiedSubscriptionId?: string;
   notes?: Record<string, string>;
 }) {
   let targetPaymentId = params.paymentId;
@@ -301,6 +323,35 @@ export async function refundRazorpayPayment(params: {
       console.warn(`[Razorpay Refund] Could not fetch payment ${targetPaymentId}:`, e.message);
     }
 
+    // Strict AutoPay-only guard for ₹2 verification token refunds:
+    // Never refund paid plans or non-200-paise payments.
+    if (params.autopayVerificationOnly || params.amountInPaise === 200) {
+      if (!paymentDetails || Number(paymentDetails.amount) !== 200) {
+        console.warn(
+          `[Razorpay Refund Blocked] Payment ${targetPaymentId} amount (${paymentDetails?.amount}) is not an exact ₹2 verification charge.`
+        );
+        return null;
+      }
+      const isCommercialPlan =
+        paymentDetails.notes?.record_type === "SUBSCRIPTION_PAYMENT" ||
+        paymentDetails.notes?.isTrial === "false" ||
+        paymentDetails.notes?.isOldUser === "true";
+      const isAutoPayMandate = Boolean(
+        params.verifiedSubscriptionId ||
+        paymentDetails.subscription_id ||
+        paymentDetails.invoice_id ||
+        paymentDetails.notes?.subscriptionId ||
+        paymentDetails.notes?.isTrial === "true" ||
+        paymentDetails.notes?.autoRefundToken === "true"
+      );
+      if (isCommercialPlan || !isAutoPayMandate) {
+        console.warn(
+          `[Razorpay Refund Blocked] Payment ${targetPaymentId} is not an AutoPay mandate verification payment.`
+        );
+        return null;
+      }
+    }
+
     if (paymentDetails) {
       // Already fully refunded
       if (paymentDetails.amount_refunded >= paymentDetails.amount && paymentDetails.amount > 0) {
@@ -314,10 +365,9 @@ export async function refundRazorpayPayment(params: {
         };
       }
 
-      // If authorized but not captured, capture it first so Razorpay allows refunding to bank
+      // If authorized but not captured, capture it first so Razorpay allows instant refunding
       if (paymentDetails.status === "authorized") {
         try {
-          console.log(`[Razorpay Refund] Payment ${targetPaymentId} is in authorized state. Capturing ₹2 before refund...`);
           await callRazorpayApi(`/payments/${targetPaymentId}/capture`, {
             method: "POST",
             body: {
@@ -325,6 +375,7 @@ export async function refundRazorpayPayment(params: {
               currency: "INR",
             },
           });
+          await new Promise((resolve) => setTimeout(resolve, 600));
         } catch (capErr: any) {
           console.warn(`[Razorpay Refund Capture Notice]:`, capErr.message);
         }
@@ -382,7 +433,15 @@ export async function sweepPendingTrialTokenRefunds() {
       (p: any) =>
         (p.status === "captured" || p.status === "authorized") &&
         p.amount === 200 &&
-        (!p.amount_refunded || p.amount_refunded === 0)
+        (!p.amount_refunded || p.amount_refunded === 0) &&
+        p.notes?.record_type !== "SUBSCRIPTION_PAYMENT" &&
+        p.notes?.isTrial !== "false" &&
+        p.notes?.isOldUser !== "true" &&
+        (Boolean(p.subscription_id) ||
+          Boolean(p.invoice_id) ||
+          Boolean(p.notes?.subscriptionId) ||
+          p.notes?.isTrial === "true" ||
+          p.notes?.autoRefundToken === "true")
     );
 
     const results = [];
@@ -391,8 +450,9 @@ export async function sweepPendingTrialTokenRefunds() {
         const ref = await refundRazorpayPayment({
           paymentId: p.id,
           amountInPaise: 200,
+          autopayVerificationOnly: true,
           notes: {
-            reason: "VISROSLOT automatic sweep refund for 7-day trial verification token",
+            reason: "VISROSLOT automatic instant refund for AutoPay verification token",
           },
         });
         results.push({ paymentId: p.id, refundId: ref?.id, status: ref?.status });

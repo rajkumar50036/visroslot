@@ -352,7 +352,7 @@ export default function ServicesPage() {
             <form onSubmit={handleSave} className="p-6 space-y-4">
               <div>
                 <label className="block text-xs font-mono font-bold uppercase tracking-wider text-[#77736D] mb-1">
-                  Service Name *
+                  Service Name
                 </label>
                 <input
                   type="text"
@@ -380,7 +380,7 @@ export default function ServicesPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-mono font-bold uppercase tracking-wider text-[#77736D] mb-1">
-                    Duration (Minutes) *
+                    Duration (Minutes)
                   </label>
                   <select
                     value={form.duration_minutes}
@@ -398,7 +398,7 @@ export default function ServicesPage() {
 
                 <div>
                   <label className="block text-xs font-mono font-bold uppercase tracking-wider text-[#77736D] mb-1">
-                    Price (₹ INR) *
+                    Price (₹ INR)
                   </label>
                   <input
                     type="number"

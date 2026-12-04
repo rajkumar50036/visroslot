@@ -24,11 +24,17 @@ import {
   where,
 } from "firebase/firestore";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { authFetch, syncServerSessionCookie } from "@/lib/auth/clientAuthFetch";
 import { VisroSlotLogo } from "@/components/brand/VisroSlotLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import JourneyStepIndicator from "@/components/onboarding/JourneyStepIndicator";
 import { getBookingUrlForSlug, getPlatformDisplayHost } from "@/lib/config/domain";
 import { OWNER_EMAIL } from "@/lib/auth/userBusiness";
+import {
+  extractPlaceHintFromGoogleMapsUrl,
+  isValidGoogleMapsUrl,
+  normalizeGoogleMapsUrl,
+  parseGoogleMapsCoords,
+} from "@/lib/location/googleMaps";
 
 const CATEGORIES = [
   "Salon",
@@ -65,6 +71,8 @@ function CreateBusinessContent() {
   const [slug, setSlug] = useState("");
   const [category, setCategory] = useState("Salon");
   const [phone, setPhone] = useState("");
+  const [locationMode, setLocationMode] = useState<"manual" | "map_link">("manual");
+  const [googleMapsUrl, setGoogleMapsUrl] = useState("");
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
   const [slugChecking, setSlugChecking] = useState(false);
@@ -143,6 +151,10 @@ function CreateBusinessContent() {
           if (bData.phone) setPhone(bData.phone);
           if (bData.city) setCity(bData.city);
           if (bData.address) setAddress(bData.address);
+          if (bData.google_maps_url || bData.googleMapsUrl) {
+            setGoogleMapsUrl(bData.google_maps_url || bData.googleMapsUrl);
+            setLocationMode("map_link");
+          }
         }
       } catch (e) {
         console.warn("Create business load notice:", e);
@@ -222,13 +234,28 @@ function CreateBusinessContent() {
       return;
     }
 
+    const normalizedMapLink = googleMapsUrl.trim() ? normalizeGoogleMapsUrl(googleMapsUrl) : null;
+    if (locationMode === "map_link" && !normalizedMapLink) {
+      setErrorMsg("Please paste a valid Google Maps link (e.g. https://maps.app.goo.gl/... or https://www.google.com/maps/...).");
+      return;
+    }
+    if (locationMode === "manual" && !city.trim() && !normalizedMapLink) {
+      setErrorMsg("Please enter your business city or add a Google Maps link.");
+      return;
+    }
+
+    const extractedCoords = normalizedMapLink ? parseGoogleMapsCoords(normalizedMapLink) : null;
+    const extractedPlace = normalizedMapLink ? extractPlaceHintFromGoogleMapsUrl(normalizedMapLink) : null;
+    const resolvedAddress = address.trim() || extractedPlace || city.trim() || (normalizedMapLink ? "View on Google Maps" : "India");
+
     setSaving(true);
     try {
       let resolvedUrl = getBookingUrlForSlug(cleanSlug);
       let resolvedBizId: string | null = null;
 
       try {
-        const res = await fetch("/api/business/create-profile", {
+        await syncServerSessionCookie();
+        const res = await authFetch("/api/business/create-profile", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
@@ -238,8 +265,11 @@ function CreateBusinessContent() {
             category,
             phone: cleanDigits,
             email: currentUser?.email,
-            address: address.trim() || city.trim() || "India",
+            address: resolvedAddress,
             city: city.trim(),
+            googleMapsUrl: normalizedMapLink,
+            latitude: extractedCoords?.latitude ?? null,
+            longitude: extractedCoords?.longitude ?? null,
             country: "India",
             description: `${name.trim()} online appointment booking via VISROSLOT.`,
             workingHours: "9:00 AM - 7:00 PM (Monday - Saturday)",
@@ -280,8 +310,11 @@ function CreateBusinessContent() {
             category,
             phone: cleanDigits,
             email: currentUser?.email || "",
-            address: address.trim() || city.trim() || "India",
+            address: resolvedAddress,
             city: city.trim(),
+            google_maps_url: normalizedMapLink,
+            googleMapsUrl: normalizedMapLink,
+            ...(extractedCoords ? { latitude: extractedCoords.latitude, longitude: extractedCoords.longitude } : {}),
             country: "India",
             timezone: "Asia/Kolkata",
             slug: cleanSlug,
@@ -348,8 +381,6 @@ function CreateBusinessContent() {
           <ThemeToggle variant="compact" size="sm" />
         </div>
       </header>
-
-      <JourneyStepIndicator activeStep={4} />
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
         {createdBookingUrl ? (
@@ -444,7 +475,7 @@ function CreateBusinessContent() {
             <div className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                  Business name *
+                  Business name
                 </label>
                 <div className="relative">
                   <Building2 className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#4B5751]" />
@@ -462,7 +493,7 @@ function CreateBusinessContent() {
               <div>
                 <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5 flex items-center gap-1.5">
                   <Link2 className="w-3.5 h-3.5 text-[#123C30] dark:text-[#C6A15B]" />
-                  <span>Booking link *</span>
+                  <span>Booking link</span>
                 </label>
                 <div className="flex items-center">
                   <span className="px-3 py-2.5 text-xs sm:text-sm bg-[#FAF9F6] dark:bg-[#0E1513] text-[#4B5751] dark:text-[#A6B5AD] border border-r-0 border-[#E6EBE5] dark:border-[#22322D] rounded-l-lg">
@@ -503,7 +534,7 @@ function CreateBusinessContent() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                    Category *
+                    Category
                   </label>
                   <select
                     value={category}
@@ -520,7 +551,7 @@ function CreateBusinessContent() {
 
                 <div>
                   <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                    Business mobile *
+                    Business mobile
                   </label>
                   <input
                     type="tel"
@@ -534,32 +565,130 @@ function CreateBusinessContent() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                    City *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Hyderabad"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
-                  />
+              <div className="space-y-3 pt-1">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2]">
+                    Business Location
+                  </span>
+                  <div className="inline-flex rounded-lg bg-[#FAF9F6] dark:bg-[#0E1513] p-1 border border-[#E6EBE5] dark:border-[#22322D]">
+                    <button
+                      type="button"
+                      onClick={() => setLocationMode("manual")}
+                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                        locationMode === "manual"
+                          ? "bg-[#123C30] text-white"
+                          : "text-[#161B18]/70 dark:text-[#F2F4F2]/70 hover:text-[#161B18]"
+                      }`}
+                    >
+                      Enter Manually
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLocationMode("map_link")}
+                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                        locationMode === "map_link"
+                          ? "bg-[#123C30] text-white"
+                          : "text-[#161B18]/70 dark:text-[#F2F4F2]/70 hover:text-[#161B18]"
+                      }`}
+                    >
+                      Google Maps Link
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                    Area / Address
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Shop no., street"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
-                  />
-                </div>
+
+                {locationMode === "map_link" ? (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                        Google Maps Link
+                      </label>
+                      <input
+                        type="url"
+                        required
+                        placeholder="https://maps.app.goo.gl/... or https://www.google.com/maps/..."
+                        value={googleMapsUrl}
+                        onChange={(e) => setGoogleMapsUrl(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                      />
+                      {googleMapsUrl.trim() && (
+                        <p
+                          className={`mt-1.5 text-xs flex items-center gap-1 ${
+                            isValidGoogleMapsUrl(googleMapsUrl)
+                              ? "text-[#123C30] dark:text-[#9EF6B6]"
+                              : "text-rose-600 dark:text-rose-400"
+                          }`}
+                        >
+                          {isValidGoogleMapsUrl(googleMapsUrl) ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {parseGoogleMapsCoords(googleMapsUrl)
+                                  ? "Google Maps link & GPS coordinates detected."
+                                  : "Valid Google Maps link attached for customer directions."}
+                              </span>
+                            </>
+                          ) : (
+                            <span>Paste a valid Google Maps share or place URL.</span>
+                          )}
+                        </p>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                          City (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Hyderabad"
+                          value={city}
+                          onChange={(e) => setCity(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                          Area / Landmark (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Shop no., street"
+                          value={address}
+                          onChange={(e) => setAddress(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                        City
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Hyderabad"
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                        Area / Address
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Shop no., street"
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 
 /**
  * Utility to convert base64 VAPID public key into Uint8Array for PushManager
@@ -158,7 +159,7 @@ export function BookingAlarmManager({
 
       if (sub && businessId) {
         // Post subscription to server
-        await fetch("/api/push/subscribe", {
+        await authFetch("/api/push/subscribe", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

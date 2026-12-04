@@ -6,161 +6,184 @@ import { useSearchParams } from "next/navigation";
 import {
   CreditCard,
   CheckCircle2,
-  Sparkles,
-  ShieldCheck,
-  Loader2,
-  Receipt,
-  Mail,
-  Crown,
-  CalendarCheck2,
-  Users,
-  Zap,
-  Instagram,
   AlertCircle,
-  ArrowRight,
-  ExternalLink,
+  Loader2,
+  Crown,
+  Sparkles,
   Check,
-  XCircle,
-  HelpCircle,
+  Users,
+  CalendarCheck2,
+  Zap,
+  Receipt,
+  ShieldCheck,
   Info,
+  RefreshCw,
+  Download,
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
-import { collection, query, where, getDocs, doc, setDoc } from "firebase/firestore";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
+import { collection, query, where, getDocs } from "firebase/firestore";
 import { Business } from "@/types/database";
 import { getUserPersonalBusiness, OWNER_EMAIL } from "@/lib/auth/userBusiness";
-import { VISRO_PLANS } from "@/lib/subscription/quota";
-
-interface PaymentHistoryItem {
-  id: string;
-  payment_id?: string;
-  order_id?: string;
-  subscription_id?: string;
-  amount: number;
-  currency?: string;
-  plan: string;
-  billing_period?: string;
-  status: string;
-  error_description?: string;
-  created_at: string;
-}
+import { formatFailedTransactionMessage } from "@/lib/subscription/failureNotice";
 
 function SubscriptionContent() {
   const searchParams = useSearchParams();
   const autoPlan = searchParams.get("plan");
+  const urlCycle = searchParams.get("cycle");
 
+  const [loading, setLoading] = useState(true);
   const [business, setBusiness] = useState<Business | null>(null);
   const [subscription, setSubscription] = useState<any>(null);
-  const [paymentHistory, setPaymentHistory] = useState<PaymentHistoryItem[]>([]);
+  const [autopayVerification, setAutopayVerification] = useState<any>(null);
+  const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
   const [isFounder, setIsFounder] = useState(false);
-  const [loading, setLoading] = useState(true);
 
-  // Billing & Checkout State
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">(
+    urlCycle === "yearly" ? "yearly" : "monthly"
+  );
   const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null);
-  const [consentModalOpen, setConsentModalOpen] = useState(false);
-  const [consentChecked, setConsentChecked] = useState(false);
-  const [pendingPlan, setPendingPlan] = useState<"professional" | "business">("professional");
-  const [isTrialAction, setIsTrialAction] = useState(false);
-  const [syncingMandate, setSyncingMandate] = useState(false);
-  const [mandateSyncMsg, setMandateSyncMsg] = useState<string | null>(null);
   const [paymentSuccessMessage, setPaymentSuccessMessage] = useState<string | null>(null);
   const [paymentErrorMessage, setPaymentErrorMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function loadData() {
-      setLoading(true);
-      const timer = setTimeout(() => {
-        setLoading(false);
-      }, 1500);
+  const [syncingMandate, setSyncingMandate] = useState(false);
+  const [mandateSyncMsg, setMandateSyncMsg] = useState<string | null>(null);
 
-      const { auth, db, isConfigured } = getFirebaseClient();
-      if (!isConfigured || !db) {
-        clearTimeout(timer);
-        setLoading(false);
-        return;
-      }
+  const loadBillingWorkspace = async () => {
+    const { db, auth } = getFirebaseClient();
+    let uid: string | null = null;
+    let userEmail: string | null = null;
 
-      try {
-        const uid =
-          auth?.currentUser?.uid ||
-          (typeof document !== "undefined" &&
-            (document.cookie.match(/visroslot_session=([^;]+)/)?.[1] ||
-              document.cookie.match(/slotora_session=([^;]+)/)?.[1]));
-
-        if (uid) {
-          const userCtx = await getUserPersonalBusiness(db, uid, auth?.currentUser?.email);
-
-          if (userCtx.isOwner || userCtx.userEmail === OWNER_EMAIL) {
-            setIsFounder(true);
+    if (auth) {
+      await new Promise<void>((resolve) => {
+        const unsubscribe = auth.onAuthStateChanged((user) => {
+          unsubscribe();
+          if (user) {
+            uid = user.uid;
+            userEmail = user.email;
           }
+          resolve();
+        });
+      });
+    }
 
-          if (userCtx.business) {
-            setBusiness(userCtx.business);
+    if (!uid && typeof document !== "undefined") {
+      const match =
+        document.cookie.match(/visroslot_session=([^;]+)/) ||
+        document.cookie.match(/slotora_session=([^;]+)/);
+      if (match) uid = decodeURIComponent(match[1]);
+    }
 
-            // Fetch Subscription
-            if (userCtx.subscription) {
-              setSubscription(userCtx.subscription);
-            } else {
-              const subSnap = await getDocs(
-                query(collection(db, "subscriptions"), where("business_id", "==", userCtx.business.id))
-              );
-              if (!subSnap.empty) {
-                setSubscription({ id: subSnap.docs[0].id, ...subSnap.docs[0].data() });
-              }
-            }
+    if (userEmail && String(userEmail).toLowerCase() === OWNER_EMAIL.toLowerCase()) {
+      setIsFounder(true);
+    }
 
-            // Fetch real Payment History
-            const paySnap = await getDocs(
-              query(collection(db, "payments"), where("business_id", "==", userCtx.business.id))
-            );
-            const historyList = paySnap.docs.map((d) => ({
-              id: d.id,
-              ...d.data(),
-            })) as PaymentHistoryItem[];
-            historyList.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
-            setPaymentHistory(historyList);
+    if (!uid || !db) {
+      setLoading(false);
+      return;
+    }
+
+    const ctx = await getUserPersonalBusiness(db, uid, userEmail);
+    const activeBusiness = ctx.business;
+    setBusiness(activeBusiness);
+    if (ctx.isFounder) setIsFounder(true);
+    if (ctx.subscription) setSubscription(ctx.subscription);
+
+    if (activeBusiness) {
+      try {
+        if (!ctx.subscription) {
+          const subSnap = await getDocs(
+            query(collection(db, "subscriptions"), where("business_id", "==", activeBusiness.id))
+          );
+          if (!subSnap.empty) {
+            setSubscription({ id: subSnap.docs[0].id, ...subSnap.docs[0].data() });
           }
         }
-      } catch (e) {
-        console.error("Subscription load error:", e);
-      } finally {
-        clearTimeout(timer);
-        setLoading(false);
+
+        const paySnap = await getDocs(
+          query(collection(db, "payments"), where("business_id", "==", activeBusiness.id))
+        );
+        const list = paySnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        list.sort(
+          (a: any, b: any) =>
+            new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+        );
+        setPaymentHistory(list);
+
+        const rfRes = await fetch(
+          `/api/subscription/refund-token?businessId=${encodeURIComponent(activeBusiness.id)}`
+        );
+        if (rfRes.ok) {
+          const rfJson = await rfRes.json();
+          if (rfJson.autopayVerification) {
+            setAutopayVerification(rfJson.autopayVerification);
+          }
+        }
+
+        // Sync live Razorpay UPI AutoPay state (auto-cut ON vs OFF in UPI app)
+        const syncRes = await authFetch("/api/subscription/sync-mandate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ businessId: activeBusiness.id }),
+        }).catch(() => null);
+        if (syncRes?.ok) {
+          const syncJson = await syncRes.json().catch(() => null);
+          if (syncJson?.success && syncJson?.subscriptionStatus) {
+            const mandateIsOff =
+              syncJson.mandateStatus === "REVOKED_VIA_UPI_APP" ||
+              syncJson.mandateStatus === "REVOKED_OR_UNPAID" ||
+              syncJson.mandateStatus === "HALTED" ||
+              syncJson.paused === true;
+            setBusiness((prev: any) =>
+              prev
+                ? {
+                    ...prev,
+                    publicBookingStatus: syncJson.paused ? "PAUSED" : "ACTIVE",
+                    publicBookingPauseReason: syncJson.paused ? (syncJson.pauseReason || null) : null,
+                    auto_debit_enabled: !mandateIsOff,
+                    mandateStatus: syncJson.mandateStatus || prev.mandateStatus,
+                    subscription_status: String(syncJson.subscriptionStatus || prev.subscription_status).toLowerCase(),
+                  }
+                : prev
+            );
+            setSubscription((prev: any) =>
+              prev
+                ? {
+                    ...prev,
+                    status: String(syncJson.subscriptionStatus || prev.status).toLowerCase(),
+                    subscriptionStatus: syncJson.subscriptionStatus || prev.subscriptionStatus,
+                    auto_debit_enabled: !mandateIsOff,
+                    mandateStatus: syncJson.mandateStatus || prev.mandateStatus,
+                  }
+                : prev
+            );
+          }
+        }
+      } catch (err) {
+        console.warn("Billing history fetch notice:", err);
       }
     }
 
-    loadData();
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadBillingWorkspace();
   }, []);
 
-  const subPlanStr = (
-    business?.plan ||
-    (business as any)?.subscription_plan ||
-    subscription?.plan ||
-    subscription?.plan_id ||
-    ""
-  )
-    .toString()
-    .toLowerCase();
+  const currentPlan = subscription?.plan || business?.plan || "professional";
+  const isBusinessPlan = isFounder || currentPlan === "business" || (business as any)?.is_unlimited;
+  const isProfessionalPlan = !isFounder && currentPlan === "professional";
 
-  const isBusinessPlan =
-    isFounder ||
-    subPlanStr.includes("business") ||
-    subPlanStr.includes("999") ||
-    subPlanStr === "enterprise" ||
-    subscription?.amount === 999 ||
-    subscription?.amount === 9990 ||
-    subscription?.amount === 99900 ||
-    (business as any)?.is_unlimited === true ||
-    subscription?.is_unlimited === true;
-
-  const isProfessionalPlan =
-    !isBusinessPlan && (subPlanStr.includes("professional") || subPlanStr.includes("499"));
-
-  const isTrial =
+  const isTrial = Boolean(
     subscription?.status === "TRIALING" ||
-    subscription?.status === "trialing" ||
-    subscription?.subscriptionStatus === "TRIALING" ||
-    (business as any)?.subscription_status === "TRIALING";
+      subscription?.status === "trialing" ||
+      subscription?.subscriptionStatus === "TRIALING" ||
+      subscription?.is_trial === true ||
+      (business as any)?.is_trial === true ||
+      (business as any)?.subscription_status === "TRIALING" ||
+      (business as any)?.subscription_status === "trialing"
+  );
 
   const trialAppointmentsUsed =
     subscription?.trialAppointmentsUsed ??
@@ -171,18 +194,33 @@ function SubscriptionContent() {
   const trialEndIso =
     subscription?.trialEndAt ||
     subscription?.trial_end_at ||
+    subscription?.firstPaymentScheduledAt ||
+    subscription?.expires_at ||
     (business as any)?.trial_ends_at;
 
   const trialEndDate = trialEndIso ? new Date(trialEndIso) : null;
   const trialDaysRemaining = trialEndDate
-    ? Math.max(0, Math.ceil((trialEndDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
+    ? Math.max(0, Math.ceil((trialEndDate.getTime() - Date.now()) / 86400000))
     : 7;
 
   const now = new Date();
+  const isWithinActiveTrial = Boolean(
+    !isFounder &&
+      !(business as any)?.lifetime_free &&
+      !subscription?.lifetime_free &&
+      isTrial &&
+      trialEndDate &&
+      trialEndDate >= now &&
+      subscription?.status !== "active" &&
+      subscription?.subscriptionStatus !== "ACTIVE" &&
+      (business as any)?.subscription_status !== "active"
+  );
+
   const isPlanExpired =
     !isFounder &&
     !(business as any)?.lifetime_free &&
     !subscription?.lifetime_free &&
+    !isWithinActiveTrial &&
     ((subscription?.expires_at && new Date(subscription.expires_at) < now) ||
       ((business as any)?.subscription_expires_at &&
         new Date((business as any).subscription_expires_at) < now) ||
@@ -190,35 +228,73 @@ function SubscriptionContent() {
       ((business as any)?.subscription_status || "").toLowerCase() === "expired");
 
   const isCancelled =
-    subscription?.status === "cancelled" || subscription?.cancel_at_cycle_end === true;
+    !isWithinActiveTrial &&
+    (subscription?.status === "cancelled" ||
+      subscription?.subscriptionStatus === "CANCELLED" ||
+      subscription?.cancellation_status === "CANCELLED" ||
+      subscription?.cancel_at_cycle_end === true ||
+      (business as any)?.subscription_status === "cancelled");
 
-  const isPaid =
-    isFounder ||
-    (business as any)?.lifetime_free === true ||
-    subscription?.lifetime_free === true ||
-    ((subscription?.status === "active" || subscription?.status === "ACTIVE") && subscription?.plan_id !== "free");
+  const isBookingLinkPaused = Boolean(
+    !isFounder &&
+      !(business as any)?.lifetime_free &&
+      !subscription?.lifetime_free &&
+      !isWithinActiveTrial &&
+      (isPlanExpired ||
+        isCancelled ||
+        (business as any)?.publicBookingStatus === "PAUSED" ||
+        (isTrial && trialEndDate && trialEndDate < now))
+  );
+
+  const eligibleForUpgradeCredit = isProfessionalPlan && !isTrial && !isBookingLinkPaused;
+
+  const mandateExplicitlyOff = Boolean(
+    String(subscription?.mandateStatus || (business as any)?.mandateStatus || "").toUpperCase() === "REVOKED_VIA_UPI_APP" ||
+      subscription?.auto_debit_enabled === false ||
+      (business as any)?.auto_debit_enabled === false
+  );
+
+  const isAutoPayActive = Boolean(
+    !isPlanExpired &&
+      !isCancelled &&
+      !isBookingLinkPaused &&
+      !mandateExplicitlyOff &&
+      (isTrial ||
+        subscription?.auto_pay === true ||
+        subscription?.auto_debit_enabled === true ||
+        (business as any)?.auto_debit_enabled === true ||
+        String(subscription?.mandateStatus || (business as any)?.mandateStatus || "").toUpperCase() === "AUTHORIZED" ||
+        String(subscription?.razorpay_subscription_id || "").startsWith("sub_"))
+  );
+
+  const subExpiryDateStr =
+    subscription?.expires_at ||
+    subscription?.paid_through_date ||
+    (business as any)?.subscription_expires_at;
+  const subDaysRemaining = subExpiryDateStr
+    ? Math.ceil((new Date(subExpiryDateStr).getTime() - now.getTime()) / 86400000)
+    : null;
+  const isOldUserExpiringIn2Days = Boolean(
+    !isFounder &&
+      !(business as any)?.lifetime_free &&
+      !subscription?.lifetime_free &&
+      !isBookingLinkPaused &&
+      !isTrial &&
+      !isAutoPayActive &&
+      subDaysRemaining !== null &&
+      subDaysRemaining <= 2 &&
+      subDaysRemaining > 0
+  );
 
   const planName = isFounder
     ? "Founder Lifetime Unlimited"
     : isTrial
-    ? `${isBusinessPlan ? "Business Suite" : "Professional Plan"} (7-Day Free Trial)`
+    ? `${isBusinessPlan ? "Premium Business Suite" : "Starter Plan"} (7-Day Trial)`
     : isBusinessPlan
-    ? "Business Suite (₹999 / Unlimited Bookings)"
-    : "Professional Plan (₹499 / 300 Bookings)";
+    ? "Premium Business Suite (Unlimited)"
+    : "Starter Plan (300 Bookings)";
 
-  const openConsentModal = (targetPlan: "professional" | "business", isTrial: boolean) => {
-    setPendingPlan(targetPlan);
-    setIsTrialAction(isTrial);
-    setConsentChecked(false);
-    setConsentModalOpen(true);
-  };
-
-
-  const executeCheckout = async (
-    targetPlan: "professional" | "business",
-    asTrial: boolean,
-    preferStandardOrder: boolean = false
-  ) => {
+  const executeCheckout = async (targetPlan: "professional" | "business") => {
     setCheckoutLoading(targetPlan);
     setPaymentErrorMessage(null);
     setPaymentSuccessMessage(null);
@@ -232,8 +308,7 @@ function SubscriptionContent() {
           (document.cookie.match(/visroslot_session=([^;]+)/)?.[1] ||
             document.cookie.match(/slotora_session=([^;]+)/)?.[1]));
 
-      // 1. Create Order / Subscription on Server
-      const res = await fetch("/api/subscription/create-order", {
+      const res = await authFetch("/api/subscription/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -241,7 +316,8 @@ function SubscriptionContent() {
           userId: uid,
           plan: targetPlan,
           cycle: billingCycle,
-          trial: asTrial,
+          trial: false,
+          directPayment: true,
         }),
       });
 
@@ -250,14 +326,14 @@ function SubscriptionContent() {
         throw new Error(orderData.error || "Failed to initialize payment gateway.");
       }
 
-      // If already active or bypassed
       if (orderData.alreadySubscribed) {
-        setPaymentSuccessMessage(orderData.message || "Your subscription is already active! Skipping checkout.");
+        setPaymentSuccessMessage(
+          orderData.message || "Your subscription is already active."
+        );
         setCheckoutLoading(null);
         return;
       }
 
-      // 2. Load Razorpay Checkout Script if not yet present
       if (typeof window !== "undefined" && !(window as any).Razorpay) {
         await new Promise((resolve, reject) => {
           const script = document.createElement("script");
@@ -274,30 +350,24 @@ function SubscriptionContent() {
         throw new Error("Razorpay Checkout SDK is not available.");
       }
 
-      // 3. Open Razorpay Checkout Modal
       const options: any = {
         key: orderData.keyId,
         name: "VISROSLOT",
-        description: `${targetPlan === "business" ? "Premium" : "Starter"} Subscription (${billingCycle})`,
-        image: "/icons/icon-192x192.png",
+        description: `${targetPlan === "business" ? "Premium Business Suite" : "Starter Plan"} (${billingCycle})`,
+        image: "/assets/visroslot-circle-logo.png",
         prefill: {
           name: business?.name || "Business Owner",
           email: business?.owner_email || auth?.currentUser?.email || "",
           contact: business?.phone || "",
         },
-        theme: {
-          color: "#046A38", // Strict VISROSLOT Emerald Green
-        },
+        theme: { color: "#123C30" },
         modal: {
-          ondismiss: () => {
-            setCheckoutLoading(null);
-          },
+          ondismiss: () => setCheckoutLoading(null),
         },
         handler: async (response: any) => {
           try {
             setCheckoutLoading(targetPlan);
-            // 4. Server-Side Cryptographic HMAC-SHA256 Signature Verification
-            const verifyRes = await fetch("/api/subscription/verify", {
+            const verifyRes = await authFetch("/api/subscription/verify", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -309,181 +379,120 @@ function SubscriptionContent() {
                 orderId: response.razorpay_order_id || orderData.orderId,
                 paymentId: response.razorpay_payment_id,
                 signature: response.razorpay_signature,
-                isTrial: asTrial,
+                isTrial: false,
               }),
             });
 
             const verifyData = await verifyRes.json();
             if (!verifyRes.ok) {
-              throw new Error(verifyData.error || "Payment signature verification failed.");
+              throw new Error(verifyData.error || "Payment verification failed.");
             }
 
-            setPaymentSuccessMessage(
-              verifyData.message ||
-                `${targetPlan === "business" ? "Premium" : "Starter"} subscription successfully verified and active!`
-            );
-
-            // Update UI from authoritative response
-            setBusiness((prev: any) => ({
-              ...prev,
-              plan: targetPlan,
-              subscription_status: asTrial ? "trialing" : "active",
-              subscriptionStatus: asTrial ? "TRIALING" : "ACTIVE",
-              publicBookingStatus: "ACTIVE",
-              booking_quota_reached: false,
-              is_unlimited: targetPlan === "business",
-            }));
-
-            setSubscription((prev: any) => ({
-              ...prev,
-              plan: targetPlan,
-              status: asTrial ? "trialing" : "active",
-              subscriptionStatus: asTrial ? "TRIALING" : "ACTIVE",
-              expires_at: verifyData.expiresAt || new Date(Date.now() + (billingCycle === "yearly" ? 365 : 30) * 86400000).toISOString(),
-              paid_through_date: verifyData.expiresAt,
-            }));
+            setPaymentSuccessMessage(verifyData.message || "Plan updated successfully.");
+            await loadBillingWorkspace();
           } catch (verErr: any) {
-            console.error("Payment verification error:", verErr);
-            setPaymentErrorMessage(verErr.message || "Failed to verify payment with server.");
+            setPaymentErrorMessage(
+              formatFailedTransactionMessage({
+                baseReason: verErr?.message || "Failed to verify payment.",
+                isNewUserAutoPayTrial: false,
+              })
+            );
           } finally {
             setCheckoutLoading(null);
           }
         },
       };
 
-      if (orderData.subscriptionId) {
-        options.subscription_id = orderData.subscriptionId;
-      } else if (orderData.orderId) {
+      if (orderData.orderId) {
         options.order_id = orderData.orderId;
         options.amount = orderData.amount;
         options.currency = orderData.currency || "INR";
+      } else if (orderData.subscriptionId) {
+        options.subscription_id = orderData.subscriptionId;
       }
 
-      const rzpInstance = new RazorpaySDK(options);
-      rzpInstance.on("payment.failed", (resp: any) => {
-        console.error("Razorpay Payment Failed:", resp.error);
-        setPaymentErrorMessage(resp.error?.description || "Payment failed. Please try again.");
+      const rzp = new RazorpaySDK(options);
+      rzp.on("payment.failed", (resp: any) => {
+        setPaymentErrorMessage(
+          formatFailedTransactionMessage({
+            baseReason: resp.error?.description || "Payment failed.",
+            isNewUserAutoPayTrial: false,
+          })
+        );
         setCheckoutLoading(null);
       });
-      rzpInstance.open();
+      rzp.open();
     } catch (err: any) {
-      console.error("Plan checkout error:", err);
-      setPaymentErrorMessage(err.message || "Failed to initialize payment.");
+      setPaymentErrorMessage(err.message || "Failed to start checkout.");
       setCheckoutLoading(null);
     }
   };
 
-  const handleCheckout = (targetPlan: "professional" | "business", asAutoPay: boolean = false) => {
-    if (asAutoPay) {
-      openConsentModal(targetPlan, true);
-    } else {
-      // AutoPay is reserved exclusively for new user onboarding. Dashboard users pay direct plan price (₹499/₹999) without ₹5 token.
-      executeCheckout(targetPlan, false, true);
-    }
-  };
-
-  const handleTestSimulatedUpgrade = async (targetPlan: "professional" | "business") => {
-    setCheckoutLoading(targetPlan);
-    setPaymentErrorMessage(null);
-    setPaymentSuccessMessage(null);
-    try {
-      const { auth } = getFirebaseClient();
-      const activeBusId = business?.id;
-      const uid =
-        auth?.currentUser?.uid ||
-        (typeof document !== "undefined" &&
-          (document.cookie.match(/visroslot_session=([^;]+)/)?.[1] ||
-            document.cookie.match(/slotora_session=([^;]+)/)?.[1]));
-
-      const fakePaymentId = `pay_test_${Date.now()}`;
-      const fakeOrderId = `order_test_${Date.now()}`;
-      const verifyRes = await fetch("/api/subscription/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          businessId: activeBusId,
-          userId: uid,
-          plan: targetPlan,
-          cycle: billingCycle,
-          subscriptionId: `sub_test_${Date.now()}`,
-          orderId: fakeOrderId,
-          paymentId: fakePaymentId,
-          signature: "simulated_test_mode_signature",
-          isSimulated: true,
-          isTrial: false,
-        }),
-      });
-      const verifyData = await verifyRes.json();
-      if (!verifyRes.ok) throw new Error(verifyData.error || "Simulation failed");
-      setPaymentSuccessMessage(
-        `🧪 Test Mode Payment Verified! Plan updated to ${targetPlan === "business" ? "Business Suite" : "Professional Plan"} without charges.`
-      );
-      setBusiness((prev: any) => ({
-        ...prev,
-        plan: targetPlan,
-        subscription_status: "active",
-        subscriptionStatus: "ACTIVE",
-        publicBookingStatus: "ACTIVE",
-        booking_quota_reached: false,
-        is_unlimited: targetPlan === "business",
-      }));
-      setCheckoutLoading(null);
-    } catch (err: any) {
-      setCheckoutLoading(null);
-      setPaymentErrorMessage(err.message);
-    }
-  };
-
-  // Auto-launch checkout if plan query param is passed
   useEffect(() => {
     if (autoPlan && !loading && !checkoutLoading) {
-      const planToOpen = autoPlan === "business" ? "business" : "professional";
-      handleCheckout(planToOpen);
+      executeCheckout(autoPlan === "business" ? "business" : "professional");
     }
   }, [autoPlan, loading]);
 
-  // Subscriptions can only be cancelled from the UPI App (PhonePe / Google Pay / Paytm / BHIM) as per NPCI e-mandate rules
   const handleSyncMandate = async () => {
     if (!business?.id) return;
     setSyncingMandate(true);
     setMandateSyncMsg(null);
     try {
-      const res = await fetch("/api/subscription/sync-mandate", {
+      const res = await authFetch("/api/subscription/sync-mandate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ businessId: business.id }),
       });
       const data = await res.json();
-      if (res.ok) {
-        setMandateSyncMsg(data.message);
-        if (data.mandateStatus === "REVOKED_VIA_UPI_APP" || data.subscriptionStatus === "CANCELLED") {
-          setSubscription((prev: any) => ({
-            ...prev,
-            mandateStatus: data.mandateStatus,
-            subscriptionStatus: data.subscriptionStatus,
-            status: "cancelled",
-          }));
-        }
-      } else {
-        setMandateSyncMsg(data.error || "Could not check mandate status with UPI gateway.");
-      }
-    } catch (e: any) {
+      setMandateSyncMsg(data.message || data.error || "Synced AutoPay status.");
+      await loadBillingWorkspace();
+    } catch {
       setMandateSyncMsg("Network error checking UPI mandate status.");
     } finally {
       setSyncingMandate(false);
     }
   };
 
+  const handleDownloadReceipt = (p: any) => {
+    const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8" /><title>VISROSLOT Receipt ${p.payment_id || p.id}</title></head>
+<body style="font-family:Inter,Arial,sans-serif;padding:40px;color:#161B18;background:#FAF9F6;">
+  <div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #E6EBE5;border-radius:12px;padding:32px;">
+    <h1 style="margin:0 0 8px 0;color:#123C30;">VISROSLOT Tax &amp; Payment Receipt</h1>
+    <p style="margin:0 0 24px 0;color:#6B7280;font-size:14px;">Business: ${business?.name || "VISROSLOT Account"}</p>
+    <table style="width:100%;border-collapse:collapse;font-size:14px;">
+      <tr><td style="padding:10px 0;border-bottom:1px solid #E6EBE5;">Receipt / Payment ID</td><td style="text-align:right;font-weight:600;border-bottom:1px solid #E6EBE5;">${p.payment_id || p.id}</td></tr>
+      <tr><td style="padding:10px 0;border-bottom:1px solid #E6EBE5;">Date</td><td style="text-align:right;border-bottom:1px solid #E6EBE5;">${p.created_at ? new Date(p.created_at).toLocaleString("en-IN") : "—"}</td></tr>
+      <tr><td style="padding:10px 0;border-bottom:1px solid #E6EBE5;">Plan</td><td style="text-align:right;border-bottom:1px solid #E6EBE5;text-transform:capitalize;">${p.plan || "Starter"} (${p.billing_period || "monthly"})</td></tr>
+      <tr><td style="padding:10px 0;border-bottom:1px solid #E6EBE5;">Amount Paid</td><td style="text-align:right;font-weight:700;border-bottom:1px solid #E6EBE5;">₹${Number(p.amount || 0).toLocaleString("en-IN")} INR</td></tr>
+      <tr><td style="padding:10px 0;">Status</td><td style="text-align:right;font-weight:600;color:#123C30;">${p.status || "CAPTURED"}</td></tr>
+    </table>
+  </div>
+</body></html>`;
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `visroslot-receipt-${p.payment_id || p.id}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[500px] text-slate-500 dark:text-navy-400">
-        <Loader2 className="w-8 h-8 animate-spin text-gold-500 mb-3" />
-        <span className="font-mono text-xs">Loading billing portal...</span>
+      <div className="flex flex-col items-center justify-center min-h-[450px] text-[#161B18]/60 dark:text-[#FAF9F6]/60">
+        <Loader2 className="w-8 h-8 animate-spin text-[#123C30] dark:text-[#C6A15B] mb-3" />
+        <span className="text-sm font-medium">Loading billing &amp; AutoPay settings...</span>
       </div>
     );
   }
 
-  const renewalDateDisplay = subscription?.renewal_date || subscription?.expires_at;
+  const renewalDateDisplay =
+    subscription?.nextRenewalAt ||
+    subscription?.renewal_date ||
+    subscription?.expires_at ||
+    trialEndIso;
   const renewalFormatted = renewalDateDisplay
     ? new Date(renewalDateDisplay).toLocaleDateString("en-IN", {
         year: "numeric",
@@ -492,538 +501,424 @@ function SubscriptionContent() {
       })
     : "Active";
 
+  const nextDeductionAmount =
+    subscription?.auto_debit_amount ||
+    subscription?.amount ||
+    (isBusinessPlan ? (billingCycle === "yearly" ? 9990 : 999) : billingCycle === "yearly" ? 4990 : 499);
+
   return (
     <div className="space-y-8">
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-navy-800">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-[#E6EBE5] dark:border-[#243630]">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-display text-2xl sm:text-3xl font-black uppercase text-slate-900 dark:text-white">
-              Billing & Subscriptions
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#161B18] dark:text-white">
+              Subscription &amp; Billing
             </h1>
             <span
-              className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+              className={`px-3 py-1 rounded-full text-xs font-semibold ${
                 isFounder
-                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700"
+                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
                   : isCancelled
-                  ? "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
+                  ? "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300"
                   : isPlanExpired
-                  ? "bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300 dark:border-rose-700"
-                  : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700"
+                  ? "bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-300"
+                  : "bg-[#123C30]/10 text-[#123C30] dark:bg-[#C6A15B]/20 dark:text-[#C6A15B]"
               }`}
             >
               {isFounder
-                ? "LIFETIME ACTIVE"
+                ? "Lifetime Active"
+                : isWithinActiveTrial
+                ? "7-Day Free Trial"
                 : isCancelled
-                ? "AUTO-RENEW CANCELLED"
+                ? "Plan Renewal Available"
                 : isPlanExpired
-                ? "PLAN EXPIRED • PAUSED"
-                : "RECURRING MANDATE ACTIVE"}
+                ? "Plan Expired"
+                : isTrial
+                ? "Trial Ended"
+                : "Active Subscription"}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-navy-400 mt-1">
-            Manage your Razorpay recurring subscription, view payment history, and control booking quotas.
+          <p className="text-sm text-[#161B18]/70 dark:text-[#FAF9F6]/70 mt-1">
+            Review your current plan, next billing date, and payment receipts.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!isFounder && subscription?.razorpay_subscription_id && (
+            <button
+              type="button"
+              onClick={handleSyncMandate}
+              disabled={syncingMandate}
+              className="px-4 py-2 rounded-lg bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] text-sm font-medium hover:bg-[#FAF9F6] dark:hover:bg-[#192823] inline-flex items-center gap-2 cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${syncingMandate ? "animate-spin" : ""}`} />
+              <span>Sync AutoPay Status</span>
+            </button>
+          )}
           <Link
             href="/app/billing-history"
-            className="px-4 py-2.5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 text-slate-800 dark:text-white text-xs font-mono font-bold hover:bg-slate-50 dark:hover:bg-navy-800 shadow-xs flex items-center gap-2 transition-all"
+            className="px-4 py-2 rounded-lg bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] text-sm font-medium hover:bg-[#FAF9F6] dark:hover:bg-[#192823] inline-flex items-center gap-2"
           >
-            <Receipt className="w-4 h-4 text-slate-400" />
-            <span>Full Invoice Ledger</span>
+            <Receipt className="w-4 h-4 text-[#C6A15B]" />
+            <span>Invoice Ledger</span>
           </Link>
         </div>
       </div>
 
-      {/* Plan Expired Notice */}
-      {isPlanExpired && (
-        <div className="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-400 dark:border-amber-600/50 text-amber-950 dark:text-amber-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
-          <div className="space-y-1">
-            <div className="text-xs font-bold uppercase tracking-wider font-mono text-amber-900 dark:text-amber-300">
-              Public Booking Link Paused
-            </div>
-            <p className="text-xs text-amber-900/80 dark:text-amber-300 leading-relaxed">
-              Your subscription plan has expired. Your public customer booking link is paused and customers cannot schedule new appointments. Select a plan below to reactivate your booking link immediately.
-            </p>
-          </div>
-          <button
-            onClick={() => handleCheckout("business")}
-            className="px-5 py-2.5 rounded-xl bg-navy-950 hover:bg-navy-900 text-gold-400 font-mono text-xs font-bold uppercase shadow-sm shrink-0 cursor-pointer"
-          >
-            Reactivate Business Plan
-          </button>
+      {mandateSyncMsg && (
+        <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] text-sm flex items-center gap-2.5">
+          <Info className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0" />
+          <span>{mandateSyncMsg}</span>
         </div>
       )}
 
-      {/* Recurring Mandate & Cancellation Disclosure Box */}
-      <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 text-xs text-slate-600 dark:text-slate-300 flex items-start gap-3">
-        <Info className="w-4 h-4 text-[#C49A46] shrink-0 mt-0.5" />
-        <div className="space-y-1">
-          <div className="font-bold text-slate-900 dark:text-white">
-            AutoPay Mandate Cancellation & Renewal Policy (NPCI / RBI Compliant)
-          </div>
-          <p className="leading-relaxed">
-            As mandated by NPCI &amp; RBI banking regulations, recurring AutoPay can <strong>ONLY be cancelled or paused directly by the business owner inside your UPI App</strong> (PhonePe, Google Pay, Paytm, BHIM) or bank portal. Mandates cannot be cancelled from this web dashboard to prevent accidental disruption. If recurring renewal is not completed, your public booking link is automatically paused until renewal is completed.
-          </p>
+      {paymentSuccessMessage && (
+        <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-sm flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 shrink-0" />
+          <div className="font-medium">{paymentSuccessMessage}</div>
         </div>
-      </div>
+      )}
 
-      {/* 7-Day Free Trial Active Banner */}
-      {isTrial && (
-        <div className="p-6 rounded-3xl bg-amber-500/10 border-2 border-amber-500/30 text-slate-900 dark:text-white space-y-4 shadow-sm">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-amber-500/20">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
+      {paymentErrorMessage && (
+        <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 text-sm flex items-center gap-3">
+          <AlertCircle className="w-5 h-5 shrink-0" />
+          <div>{paymentErrorMessage}</div>
+        </div>
+      )}
+
+      {/* Last 2-Day Renew Alert — Only for Old / Direct-Pay (Non-AutoPay) Users */}
+      {isOldUserExpiringIn2Days && (
+        <div className="p-6 rounded-xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-400 dark:border-amber-500/60 text-amber-950 dark:text-amber-100 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
+          <div className="space-y-1">
+            <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-amber-500 text-white">
+              Expires in {subDaysRemaining} Day{subDaysRemaining === 1 ? "" : "s"}
+            </span>
+            <h3 className="font-display text-lg font-bold">
+              Your plan expires on {renewalFormatted} — Renew or Upgrade now
+            </h3>
+            <p className="text-sm text-amber-900/85 dark:text-amber-200/85">
+              Renew before expiry so your public booking link stays active without interruption.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <a
+              href="#plans"
+              className="px-4 py-2.5 rounded-lg bg-[#123C30] hover:bg-[#0D2E25] text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
+            >
+              Choose Plan
+            </a>
+          </div>
+        </div>
+      )}
+
+      {/* 7-Day Trial Active Banner */}
+      {isTrial && !isBookingLinkPaused && (
+        <div className="p-6 rounded-xl bg-white dark:bg-[#14201C] border border-[#C6A15B]/50 space-y-4 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-lg bg-[#C6A15B]/15 text-[#C6A15B]">
                 <Sparkles className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                  Your 7-day free trial is active.
+                <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
+                  Your 7-day free trial is active ({trialDaysRemaining} days remaining)
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  {trialDaysRemaining > 0 ? `${trialDaysRemaining} days remaining in trial` : "Trial period ending today"}
+                <p className="text-sm text-[#161B18]/70 dark:text-[#FAF9F6]/70">
+                  Next billing date: {renewalFormatted}
                 </p>
               </div>
             </div>
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 font-mono text-xs font-bold">
-              <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <span>AutoPay Mandate Authorized</span>
-            </div>
           </div>
 
-          <div className="space-y-2">
-            <div className="flex justify-between text-xs font-mono">
-              <span className="font-bold text-slate-700 dark:text-slate-300">
-                Appointments used: {trialAppointmentsUsed} of 10.
-              </span>
-              <span className="text-slate-500 dark:text-navy-400">
-                {Math.max(0, 10 - trialAppointmentsUsed)} remaining in trial
-              </span>
+          <div className="space-y-1.5">
+            <div className="flex justify-between text-xs font-medium text-[#161B18]/75 dark:text-[#FAF9F6]/75">
+              <span>Trial appointments used: {trialAppointmentsUsed} of 10</span>
+              <span>{Math.max(0, 10 - trialAppointmentsUsed)} remaining</span>
             </div>
-            <div className="w-full h-2.5 rounded-full bg-amber-200/50 dark:bg-amber-950/60 overflow-hidden">
+            <div className="w-full h-2 rounded-full bg-[#E6EBE5] dark:bg-[#243630] overflow-hidden">
               <div
-                className="h-full bg-amber-600 dark:bg-amber-400 rounded-full transition-all"
+                className="h-full bg-[#123C30] dark:bg-[#C6A15B] rounded-full transition-all"
                 style={{ width: `${Math.min(100, (trialAppointmentsUsed / 10) * 100)}%` }}
               />
             </div>
           </div>
-
-          <p className="text-xs text-slate-600 dark:text-slate-300">
-            Your first automatic payment of ₹{subscription?.amount ? Number(subscription.amount).toLocaleString("en-IN") : isBusinessPlan ? (billingCycle === "yearly" ? "9,990" : "999") : (billingCycle === "yearly" ? "4,990" : "499")} is scheduled for {trialEndDate ? trialEndDate.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "the end of your 7-day trial"}.
-          </p>
         </div>
       )}
 
-      {/* Active Subscription Status Banner */}
-      {!isTrial && !isFounder && !isPlanExpired && (
-        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-slate-900 dark:text-white flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <div>
-              <span className="font-bold text-xs sm:text-sm">Your subscription is active.</span>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Recurring AutoPay is enabled. Manage or cancel your mandate directly inside your UPI App (PhonePe, Google Pay, Paytm, BHIM).
-              </p>
-            </div>
-          </div>
-          <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-mono text-[11px] font-bold shrink-0">
-            AutoPay Active
-          </span>
-        </div>
-      )}
-
-      {/* Main Entitlement Overview Card */}
-      <div className="p-8 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-sm space-y-6 transition-colors">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100 dark:border-navy-800">
+      {/* Main Current Subscription Card */}
+      <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] shadow-xs space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E6EBE5] dark:border-[#243630]">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2 font-mono text-xs text-gold-600 dark:text-gold-400 font-bold uppercase tracking-wider">
-              {isFounder ? <Crown className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
-              <span>CURRENT SUBSCRIPTION</span>
+            <div className="text-xs font-semibold uppercase tracking-wide text-[#C6A15B]">
+              Current Plan
             </div>
-            <h2 className="font-display text-2xl sm:text-3xl font-black uppercase text-slate-900 dark:text-white">
+            <h2 className="font-display text-2xl font-bold text-[#161B18] dark:text-white">
               {planName}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-navy-300 max-w-2xl leading-relaxed">
+            <p className="text-sm text-[#161B18]/70 dark:text-[#FAF9F6]/70 max-w-2xl">
               {isFounder
-                ? "rajkumar50036@gmail.com is verified as the Platform Owner. All platform services, staff seats, and appointment bookings are 100% complimentary forever with zero quotas or charges."
+                ? "Platform owner lifetime complimentary access with unlimited bookings and staff."
                 : isBusinessPlan
-                ? "Your workspace is provisioned with Business Suite capabilities: UNLIMITED appointment bookings, up to 10 staff seats, and zero quota restrictions."
-                : `Your workspace is provisioned with Professional Plan capabilities (300 bookings / monthly period, up to 3 staff seats).`}
+                ? "Includes unlimited appointments, up to 10 staff members, and QR booking page."
+                : "Includes 300 appointments per month, up to 3 staff members, and QR booking page."}
             </p>
           </div>
-
-          <div className="flex flex-col items-end gap-2 shrink-0">
-            <span className="px-4 py-2 rounded-full font-mono text-xs font-bold bg-gold-400 text-navy-950 shadow-xs flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-navy-950" />
-              <span>
-                {isFounder
-                  ? "OWNER LIFETIME FREE"
-                  : isCancelled
-                  ? "CANCELS AT CYCLE END"
-                  : isPlanExpired
-                  ? "PLAN EXPIRED"
-                  : "MANDATE ACTIVE"}
-              </span>
-            </span>
-
-            {/* AutoPay Controlled Directly in Owner's UPI App */}
-            {!isFounder && !isPlanExpired && !isCancelled && (
-              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-navy-800 text-[11px] font-mono font-medium text-slate-600 dark:text-navy-300">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-                <span>UPI App Mandate Controlled</span>
-              </div>
-            )}
-          </div>
         </div>
 
-        {/* Plan Parameters Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 space-y-1">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-navy-400 flex items-center gap-1.5">
-              <CalendarCheck2 className="w-3.5 h-3.5 text-gold-500" />
-              <span>Monthly Bookings</span>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] space-y-1">
+            <div className="text-xs font-medium text-[#161B18]/65 dark:text-[#FAF9F6]/65 flex items-center gap-1.5">
+              <CalendarCheck2 className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B]" />
+              <span>Bookings Quota</span>
             </div>
-            <div className="font-display text-xl font-black text-slate-900 dark:text-white">
-              {isBusinessPlan ? "UNLIMITED" : "300 / Month"}
-            </div>
-            <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-              {isBusinessPlan ? "Zero quota restrictions" : "300 successful bookings cap"}
+            <div className="font-display text-xl font-bold text-[#161B18] dark:text-white">
+              {isBusinessPlan ? "Unlimited" : "300 / Month"}
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 space-y-1">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-navy-400 flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-gold-500" />
-              <span>Staff Allocation</span>
+          <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] space-y-1">
+            <div className="text-xs font-medium text-[#161B18]/65 dark:text-[#FAF9F6]/65 flex items-center gap-1.5">
+              <Users className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B]" />
+              <span>Staff Capacity</span>
             </div>
-            <div className="font-display text-xl font-black text-slate-900 dark:text-white">
-              {isFounder ? "UNLIMITED" : isBusinessPlan ? "Up to 10 Staff" : "Up to 3 Staff"}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-navy-400">
-              Multi-staff assignment engine
+            <div className="font-display text-xl font-bold text-[#161B18] dark:text-white">
+              {isFounder ? "Unlimited" : isBusinessPlan ? "Up to 10 Staff" : "Up to 3 Staff"}
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 space-y-1">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-navy-400 flex items-center gap-1.5">
-              <CreditCard className="w-3.5 h-3.5 text-gold-500" />
-              <span>Billing Cycle</span>
+          <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] space-y-1">
+            <div className="text-xs font-medium text-[#161B18]/65 dark:text-[#FAF9F6]/65 flex items-center gap-1.5">
+              <Zap className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B]" />
+              <span>Next Billing Date</span>
             </div>
-            <div className="font-display text-xl font-black text-slate-900 dark:text-white">
-              {isFounder
-                ? "Complimentary"
-                : subscription?.billing_period === "yearly" || subscription?.billing_cycle === "yearly"
-                ? "Annual"
-                : "Monthly"}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-navy-400">
-              {isFounder ? "Never expires" : "Recurring Razorpay mandate"}
-            </div>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 space-y-1">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-navy-400 flex items-center gap-1.5">
-              <Zap className="w-3.5 h-3.5 text-gold-500" />
-              <span>Next Renewal / Paid Through</span>
-            </div>
-            <div className="font-display text-lg font-black truncate">
-              {isFounder ? (
-                <span className="text-emerald-600 dark:text-emerald-400">LIFETIME</span>
-              ) : isPlanExpired ? (
-                <span className="text-rose-600 dark:text-rose-400">EXPIRED</span>
-              ) : (
-                <span className="text-slate-900 dark:text-white">{renewalFormatted}</span>
-              )}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-navy-400">
-              {isFounder ? "No renewal required" : "Renews automatically"}
+            <div className="font-display text-xl font-bold text-[#161B18] dark:text-white">
+              {isFounder ? "Lifetime" : isPlanExpired ? "Expired" : renewalFormatted}
             </div>
           </div>
         </div>
-
-
       </div>
 
-      {/* RAZORPAY SUBSCRIPTION PLANS CATALOG */}
-      <div id="plans" className="space-y-6 pt-2">
+      {/* Change Plan / Renewal Catalog */}
+      <div id="plans" className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#C49A46]">
-              RAZORPAY RECURRING SUBSCRIPTIONS
-            </div>
-            <h2 className="font-display text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mt-1">
-              {isFounder ? "Subscription Catalog (Founder Full Access)" : "Choose or Upgrade Your Plan"}
+            <h2 className="font-display text-2xl font-bold text-[#161B18] dark:text-white">
+              Change or Upgrade Plan
             </h2>
-            <p className="text-xs text-slate-500 dark:text-navy-400 mt-1">
-              Select monthly or annual billing. All plans include full appointment scheduling and calendar management.
+            <p className="text-sm text-[#161B18]/70 dark:text-[#FAF9F6]/70">
+              Direct one-time Razorpay payment (no AutoPay). Upgrading from Starter applies automatic credit.
             </p>
           </div>
 
-          {/* Billing Cycle Toggle */}
-          <div className="inline-flex items-center p-1 rounded-full bg-slate-100 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 self-start sm:self-auto">
+          <div className="inline-flex items-center p-1 rounded-lg bg-[#FAF9F6] dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] self-start">
             <button
+              type="button"
               onClick={() => setBillingCycle("monthly")}
-              className={`px-4 py-1.5 rounded-full text-xs font-mono font-bold transition-all ${
+              className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
                 billingCycle === "monthly"
-                  ? "bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950 shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  ? "bg-[#123C30] text-white"
+                  : "text-[#161B18]/70 dark:text-[#FAF9F6]/70"
               }`}
             >
-              Monthly Billing
+              Monthly
             </button>
             <button
+              type="button"
               onClick={() => setBillingCycle("yearly")}
-              className={`px-4 py-1.5 rounded-full text-xs font-mono font-bold transition-all flex items-center gap-1.5 ${
+              className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
                 billingCycle === "yearly"
-                  ? "bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950 shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  ? "bg-[#123C30] text-white"
+                  : "text-[#161B18]/70 dark:text-[#FAF9F6]/70"
               }`}
             >
-              <span>Annual Billing</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[9px] bg-emerald-500 text-white font-bold">
+              <span>Annual</span>
+              <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#C6A15B] text-[#161B18] font-semibold">
                 Save 17%
               </span>
             </button>
           </div>
         </div>
 
-        {/* Dynamic Alerts */}
-        {paymentSuccessMessage && (
-          <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-xs flex items-center gap-3 shadow-xs">
-            <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-            <div className="font-semibold">{paymentSuccessMessage}</div>
-          </div>
-        )}
-
-        {paymentErrorMessage && (
-          <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-xs flex items-center gap-3 shadow-xs">
-            <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
-            <div>{paymentErrorMessage}</div>
-          </div>
-        )}
-
-        {/* 2 Plans Grid: Professional (₹499) and Business Suite (₹999) */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Plan 1: Professional */}
-          <div className="p-7 sm:p-8 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-sm flex flex-col justify-between space-y-6">
+          {/* Starter (Professional) */}
+          <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] flex flex-col justify-between space-y-6">
             <div className="space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-navy-800">
-                <div>
-                  <h3 className="font-display text-xl font-black uppercase text-slate-900 dark:text-white">
-                    Professional
-                  </h3>
-                  <span className="text-[11px] font-mono text-slate-500 dark:text-navy-400">
-                    For individual professionals & solo salons
-                  </span>
-                </div>
-                <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-slate-100 dark:bg-navy-950 text-slate-700 dark:text-slate-300">
-                  STANDARD
-                </span>
+              <div>
+                <h3 className="font-display text-xl font-bold text-[#161B18] dark:text-white">
+                  Starter Plan (Professional)
+                </h3>
+                <p className="text-sm text-[#161B18]/65 dark:text-[#FAF9F6]/65">
+                  For solo professionals and small teams
+                </p>
               </div>
-
-              <div className="flex items-baseline gap-1.5">
-                <span className="font-display text-4xl font-black text-slate-900 dark:text-white">
+              <div className="flex items-baseline gap-1">
+                <span className="font-display text-4xl font-bold text-[#161B18] dark:text-white">
                   ₹{billingCycle === "monthly" ? "499" : "4,990"}
                 </span>
-                <span className="text-xs font-mono text-slate-500 dark:text-navy-400">
+                <span className="text-sm text-[#161B18]/60 dark:text-[#FAF9F6]/60">
                   /{billingCycle === "monthly" ? "month" : "year"}
                 </span>
               </div>
-
-              <ul className="space-y-2.5 pt-2 text-xs text-slate-700 dark:text-navy-200">
+              <ul className="space-y-2.5 text-sm text-[#161B18]/80 dark:text-[#FAF9F6]/80">
                 <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                  <span><strong>Up to 3 staff members</strong></span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
+                  <span>Up to 3 staff members &amp; 300 bookings/month</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                  <span><strong>Up to 300 bookings / usage month</strong></span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
+                  <span>Dedicated booking link &amp; scannable QR code</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                  <span>Dedicated public booking page & dynamic QR code</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                  <span>Atomic conflict prevention & calendar matrix</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                  <span>Standard Instagram & phone support</span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
+                  <span>Atomic conflict prevention &amp; reminders</span>
                 </li>
               </ul>
             </div>
 
-            <div className="pt-4 border-t border-slate-100 dark:border-navy-800 space-y-2">
-              <button
-                type="button"
-                onClick={() => handleCheckout("professional", false)}
-                disabled={checkoutLoading !== null}
-                className="w-full py-3.5 px-5 rounded-2xl font-mono text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer bg-navy-900 text-white hover:bg-navy-800 dark:bg-slate-800 dark:hover:bg-slate-700 shadow-sm active:scale-[0.99] disabled:opacity-50"
-              >
-                {checkoutLoading === "professional" || checkoutLoading === "professional_std" ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin text-gold-400" />
-                    <span>Opening Razorpay Gateway...</span>
-                  </>
-                ) : (
-                  <>
-                    <CreditCard className="w-4 h-4 text-gold-400" />
-                    <span>Pay ₹{billingCycle === "monthly" ? "499" : "4,990"} via Razorpay</span>
-                  </>
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => executeCheckout("professional")}
+              disabled={checkoutLoading !== null}
+              className="w-full py-3 px-5 rounded-lg bg-[#161B18] dark:bg-[#243630] hover:opacity-90 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              {checkoutLoading === "professional" ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <CreditCard className="w-4 h-4" />
+              )}
+              <span>Pay ₹{billingCycle === "monthly" ? "499" : "4,990"} via Razorpay</span>
+            </button>
           </div>
 
-          {/* Plan 2: Business Suite (UNLIMITED) */}
-          <div className="p-7 sm:p-8 rounded-3xl bg-white dark:bg-navy-900 border-2 border-[#C49A46] shadow-xl ring-1 ring-[#C49A46]/20 flex flex-col justify-between space-y-6 relative">
-            <div className="absolute -top-3.5 right-6 px-3 py-1 rounded-full bg-[#C49A46] text-white text-[10px] font-mono font-black uppercase tracking-wider shadow-sm">
-              MOST POPULAR • UNLIMITED
-            </div>
-
+          {/* Premium (Business Suite) */}
+          <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-[#14201C] border-2 border-[#123C30] dark:border-[#C6A15B] flex flex-col justify-between space-y-6 relative">
+            <span className="absolute -top-3 right-6 px-3 py-0.5 rounded-full bg-[#C6A15B] text-[#161B18] text-xs font-bold">
+              Recommended • Unlimited
+            </span>
             <div className="space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-navy-800">
-                <div>
-                  <h3 className="font-display text-xl font-black uppercase text-slate-900 dark:text-white">
-                    Business Suite
-                  </h3>
-                  <span className="text-[11px] font-mono text-[#C49A46] font-semibold">
-                    For busy salons, clinics, fitness studios & teams
-                  </span>
-                </div>
+              <div>
+                <h3 className="font-display text-xl font-bold text-[#161B18] dark:text-white">
+                  Premium Business Suite
+                </h3>
+                <p className="text-sm text-[#161B18]/65 dark:text-[#FAF9F6]/65">
+                  For growing salons, clinics &amp; multi-staff studios
+                </p>
               </div>
-
-              <div className="flex items-baseline gap-1.5">
-                <span className="font-display text-4xl font-black text-slate-900 dark:text-white">
-                  ₹{billingCycle === "monthly" ? (isProfessionalPlan ? "500" : "999") : isProfessionalPlan ? "5,000" : "9,990"}
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <span className="font-display text-4xl font-bold text-[#161B18] dark:text-white">
+                  ₹
+                  {billingCycle === "monthly"
+                    ? eligibleForUpgradeCredit
+                      ? "500"
+                      : "999"
+                    : eligibleForUpgradeCredit
+                    ? "5,000"
+                    : "9,990"}
                 </span>
-                <span className="text-xs font-mono text-slate-500 dark:text-navy-400">
+                <span className="text-sm text-[#161B18]/60 dark:text-[#FAF9F6]/60">
                   /{billingCycle === "monthly" ? "month" : "year"}
                 </span>
-                {isProfessionalPlan && (
-                  <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                    ₹{billingCycle === "monthly" ? "499" : "4,990"} Credit Applied!
+                {eligibleForUpgradeCredit && (
+                  <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    Upgrade Credit Applied
                   </span>
                 )}
               </div>
-
-              <ul className="space-y-2.5 pt-2 text-xs text-slate-700 dark:text-navy-200">
+              <ul className="space-y-2.5 text-sm text-[#161B18]/80 dark:text-[#FAF9F6]/80">
                 <li className="flex items-start gap-2.5">
-                  <div className="p-0.5 rounded-full bg-gold-400/20 text-[#C49A46] shrink-0 mt-0.5">
-                    <Check className="w-3.5 h-3.5 text-[#C49A46]" />
-                  </div>
-                  <span className="font-bold text-slate-900 dark:text-white">
-                    UNLIMITED APPOINTMENT BOOKINGS (No monthly 300 cutoff)
-                  </span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
+                  <span className="font-semibold">Unlimited appointments (no monthly cutoff)</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <div className="p-0.5 rounded-full bg-gold-400/20 text-[#C49A46] shrink-0 mt-0.5">
-                    <Check className="w-3.5 h-3.5 text-[#C49A46]" />
-                  </div>
-                  <span><strong>Up to 10 staff members & stylists</strong></span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
+                  <span>Up to 10 staff members &amp; team sync</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <div className="p-0.5 rounded-full bg-gold-400/20 text-[#C49A46] shrink-0 mt-0.5">
-                    <Check className="w-3.5 h-3.5 text-[#C49A46]" />
-                  </div>
-                  <span>Dedicated public booking page & QR code</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <div className="p-0.5 rounded-full bg-gold-400/20 text-[#C49A46] shrink-0 mt-0.5">
-                    <Check className="w-3.5 h-3.5 text-[#C49A46]" />
-                  </div>
-                  <span>Advanced revenue, customer CRM & service analytics</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <div className="p-0.5 rounded-full bg-gold-400/20 text-[#C49A46] shrink-0 mt-0.5">
-                    <Check className="w-3.5 h-3.5 text-[#C49A46]" />
-                  </div>
-                  <span>Priority phone & Instagram onboarding assistance</span>
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
+                  <span>Customer CRM ledger &amp; revenue analytics</span>
                 </li>
               </ul>
             </div>
 
-            <div className="pt-4 border-t border-slate-100 dark:border-navy-800 space-y-2">
-              <button
-                type="button"
-                onClick={() => handleCheckout("business", false)}
-                disabled={checkoutLoading !== null}
-                className="w-full py-3.5 px-5 rounded-2xl font-mono text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer bg-gradient-to-r from-gold-400 via-gold-300 to-gold-500 text-navy-950 hover:brightness-105 shadow-md active:scale-[0.99] disabled:opacity-50"
-              >
-                {checkoutLoading === "business" || checkoutLoading === "business_std" ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin text-navy-950" />
-                    <span>Opening Razorpay Gateway...</span>
-                  </>
-                ) : (
-                  <>
-                    <Crown className="w-4 h-4 text-navy-950" />
-                    <span>Pay ₹{billingCycle === "monthly" ? (isProfessionalPlan ? "500" : "999") : (isProfessionalPlan ? "5,000" : "9,990")} via Razorpay</span>
-                  </>
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => executeCheckout("business")}
+              disabled={checkoutLoading !== null}
+              className="w-full py-3 px-5 rounded-lg bg-[#123C30] hover:bg-[#0E2F26] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              {checkoutLoading === "business" ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Crown className="w-4 h-4 text-[#C6A15B]" />
+              )}
+              <span>
+                Pay ₹
+                {billingCycle === "monthly"
+                  ? eligibleForUpgradeCredit
+                    ? "500"
+                    : "999"
+                  : eligibleForUpgradeCredit
+                  ? "5,000"
+                  : "9,990"}{" "}
+                via Razorpay
+              </span>
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Real Customer Payment Ledger Table */}
-      <div className="p-8 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-sm space-y-4">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-navy-800">
+      {/* Payment History & Receipts */}
+      <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] shadow-xs space-y-4">
+        <div className="flex items-center justify-between pb-4 border-b border-[#E6EBE5] dark:border-[#243630]">
           <div>
-            <h3 className="font-display text-lg font-black uppercase text-slate-900 dark:text-white">
-              Payment History & Receipts
+            <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
+              Payment History &amp; Receipts
             </h3>
-            <p className="text-xs text-slate-500 dark:text-navy-400">
-              Verified Razorpay transactions for your business account.
+            <p className="text-sm text-[#161B18]/65 dark:text-[#FAF9F6]/65">
+              Download verified receipts for all subscription payments.
             </p>
           </div>
-          <span className="text-xs font-mono text-slate-500 dark:text-navy-400">
+          <span className="text-sm text-[#161B18]/65 dark:text-[#FAF9F6]/65">
             {paymentHistory.length} Record{paymentHistory.length === 1 ? "" : "s"}
           </span>
         </div>
 
         {paymentHistory.length === 0 ? (
-          <div className="py-8 text-center text-xs text-slate-400 dark:text-navy-500">
-            No payments recorded yet. When you complete a subscription via Razorpay, receipt entries will appear here.
+          <div className="py-8 text-center text-sm text-[#161B18]/55 dark:text-[#FAF9F6]/55">
+            No commercial subscription payments recorded yet.
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-100 dark:border-navy-800 text-[10px] font-mono uppercase text-slate-400 dark:text-navy-400">
-                  <th className="py-2.5 px-3">Date</th>
-                  <th className="py-2.5 px-3">Plan</th>
-                  <th className="py-2.5 px-3">Cycle</th>
-                  <th className="py-2.5 px-3">Amount</th>
-                  <th className="py-2.5 px-3">Razorpay ID</th>
-                  <th className="py-2.5 px-3 text-right">Status</th>
+                <tr className="border-b border-[#E6EBE5] dark:border-[#243630] text-xs uppercase tracking-wider text-[#161B18]/60 dark:text-[#FAF9F6]/60">
+                  <th className="py-3 px-3">Date</th>
+                  <th className="py-3 px-3">Plan</th>
+                  <th className="py-3 px-3">Amount</th>
+                  <th className="py-3 px-3">Payment ID</th>
+                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-3 text-right">Receipt</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-navy-800 font-mono">
+              <tbody className="divide-y divide-[#E6EBE5] dark:divide-[#243630]">
                 {paymentHistory.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/50 dark:hover:bg-navy-950/40">
-                    <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
+                  <tr key={p.id}>
+                    <td className="py-3 px-3">
                       {p.created_at ? new Date(p.created_at).toLocaleDateString("en-IN") : "—"}
                     </td>
-                    <td className="py-3 px-3 font-bold text-slate-900 dark:text-white uppercase">
-                      {p.plan || "Plan"}
+                    <td className="py-3 px-3 font-medium capitalize">
+                      {p.plan || "Starter"} ({p.billing_period || "monthly"})
                     </td>
-                    <td className="py-3 px-3 text-slate-500 dark:text-navy-400 capitalize">
-                      {p.billing_period || "Monthly"}
+                    <td className="py-3 px-3 font-semibold">
+                      ₹{Number(p.amount || 0).toLocaleString("en-IN")}
                     </td>
-                    <td className="py-3 px-3 font-bold text-slate-900 dark:text-white">
-                      ₹{Number(p.amount).toLocaleString("en-IN")}
-                    </td>
-                    <td className="py-3 px-3 text-[11px] text-slate-400 dark:text-navy-500">
+                    <td className="py-3 px-3 text-xs text-[#161B18]/65 dark:text-[#FAF9F6]/65">
                       {p.payment_id || p.subscription_id || "Verified"}
                     </td>
-                    <td className="py-3 px-3 text-right">
+                    <td className="py-3 px-3">
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
                           p.status === "CAPTURED" || p.status === "SUCCESS"
                             ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
                             : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
@@ -1032,6 +927,16 @@ function SubscriptionContent() {
                         {p.status || "CAPTURED"}
                       </span>
                     </td>
+                    <td className="py-3 px-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadReceipt(p)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#123C30] dark:text-[#C6A15B] hover:underline cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Download</span>
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1039,116 +944,6 @@ function SubscriptionContent() {
           </div>
         )}
       </div>
-
-      {/* Mandatory AutoPay Recurring Authorization Consent Modal */}
-      {consentModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-5">
-            <div className="flex items-start justify-between">
-              <div>
-                <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-gold-600 dark:text-gold-400">
-                  {isTrialAction ? "7-Day Free Trial Authorization" : "Recurring Subscription Authorization"}
-                </span>
-                <h3 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white mt-1">
-                  Authorize VISROSLOT AutoPay
-                </h3>
-              </div>
-              <button
-                onClick={() => setConsentModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
-              >
-                <XCircle className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950/80 border border-slate-200 dark:border-navy-800 space-y-2 text-xs text-slate-700 dark:text-slate-300">
-              <div className="flex justify-between font-mono font-bold text-slate-900 dark:text-white pb-2 border-b border-slate-200 dark:border-navy-800">
-                <span>Selected Plan:</span>
-                <span className="capitalize">{pendingPlan === "business" ? "Business Suite" : "Professional Plan"}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Billing Period:</span>
-                <span className="font-medium capitalize">{billingCycle}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Payment Schedule:</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                  {isTrialAction
-                    ? `7 days free, then ₹${pendingPlan === "business" ? (billingCycle === "yearly" ? "9,990/year" : "999/month") : (billingCycle === "yearly" ? "4,990/year" : "499/month")}`
-                    : `₹${pendingPlan === "business" ? (billingCycle === "yearly" ? "9,990/year" : "999/month") : (billingCycle === "yearly" ? "4,990/year" : "499/month")}`}
-                </span>
-              </div>
-              {billingCycle === "yearly" && (
-                <div className="text-[11px] text-gold-600 dark:text-gold-400 font-medium">
-                  Includes ~17% yearly savings
-                </div>
-              )}
-            </div>
-
-            <p className="text-xs text-slate-500 dark:text-navy-300 leading-relaxed">
-              Razorpay will authenticate your recurring payment AutoPay mandate.
-              {isTrialAction && " You receive a 7-day trial. Regular subscription charges will automatically debit from your bank account starting on Day 8 unless cancelled beforehand."}
-            </p>
-
-            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-2.5">
-              <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              <div className="leading-relaxed text-[11px]">
-                <strong className="block text-emerald-950 dark:text-white">Secure AutoPay Mandate Setup</strong>
-                Razorpay authorizes your recurring payment mandate under RBI banking regulations. Subscription debit begins on Day 8 only according to your selected plan.
-              </div>
-            </div>
-
-            {/* MANDATORY UNCHECKED CONSENT CHECKBOX (NEVER PRESELECTED) */}
-            <label className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={consentChecked}
-                onChange={(e) => setConsentChecked(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded border-slate-300 text-gold-600 focus:ring-gold-500 cursor-pointer shrink-0"
-              />
-              <span className="text-[11px] leading-relaxed text-slate-800 dark:text-slate-200 font-medium">
-                I authorize recurring payments for my selected VISROSLOT subscription. I understand that I receive a 7-day trial with up to 10 successful appointments and that my selected subscription amount will be automatically collected after the trial, subject to successful authorization. Future payments will follow the displayed monthly or yearly billing frequency. I can cancel future payments using my subscription management options.
-              </span>
-            </label>
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setConsentModalOpen(false);
-                  executeCheckout(pendingPlan, isTrialAction, true);
-                }}
-                className="px-2 py-1.5 text-xs font-mono font-bold text-amber-700 dark:text-amber-400 hover:underline cursor-pointer flex items-center gap-1.5 text-left"
-              >
-                <ShieldCheck className="w-4 h-4 shrink-0" />
-                <span>Bank Restricts AutoPay? Pay via Direct UPI</span>
-              </button>
-
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConsentModalOpen(false)}
-                  className="px-4 py-2 text-xs font-mono font-bold text-slate-500 dark:text-navy-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={!consentChecked || Boolean(checkoutLoading)}
-                  onClick={() => {
-                    setConsentModalOpen(false);
-                    executeCheckout(pendingPlan, isTrialAction, false);
-                  }}
-                  className="px-5 py-2.5 rounded-xl bg-[#101A2B] dark:bg-gold-500 text-white dark:text-navy-950 font-mono text-xs font-bold uppercase tracking-wider shadow-sm hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-2 cursor-pointer"
-                >
-                  {checkoutLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                  <span>Authorize AutoPay</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -1157,9 +952,8 @@ export default function SubscriptionPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex flex-col items-center justify-center min-h-[500px] text-slate-500 dark:text-navy-400">
-          <Loader2 className="w-8 h-8 animate-spin text-gold-500 mb-3" />
-          <span className="font-mono text-xs">Loading billing portal...</span>
+        <div className="flex items-center justify-center min-h-[400px]">
+          <Loader2 className="w-8 h-8 animate-spin text-[#123C30]" />
         </div>
       }
     >

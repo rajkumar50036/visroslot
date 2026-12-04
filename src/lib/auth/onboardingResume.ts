@@ -92,35 +92,64 @@ export async function getOnboardingResumeState(
       }
     }
 
-    // 3. Inspect Subscription / Plan Selection
-    let subDocData: any = null;
+    // 3. Inspect Subscription / Plan Selection across all matching subscription docs
+    const candidateSubs: any[] = [];
     if (result.businessId) {
       const subSnap = await getDocs(
         query(collection(db, "subscriptions"), where("business_id", "==", result.businessId))
       );
-      if (!subSnap.empty) {
-        subDocData = subSnap.docs[0].data();
-      }
+      subSnap.docs.forEach((d) => candidateSubs.push(d.data()));
     }
 
-    if (!subDocData) {
-      const userSubSnap = await getDocs(
-        query(collection(db, "subscriptions"), where("user_id", "==", uid))
-      );
-      if (!userSubSnap.empty) {
-        subDocData = userSubSnap.docs[0].data();
+    const userSubSnap = await getDocs(
+      query(collection(db, "subscriptions"), where("user_id", "==", uid))
+    );
+    userSubSnap.docs.forEach((d) => candidateSubs.push(d.data()));
+
+    const uidSubSnap = await getDocs(
+      query(collection(db, "subscriptions"), where("uid", "==", uid))
+    );
+    uidSubSnap.docs.forEach((d) => candidateSubs.push(d.data()));
+
+    const isDocActive = (sd: any) => {
+      if (!sd) return false;
+      const st = String(sd.status || sd.subscriptionStatus || "").toLowerCase();
+      if (!["active", "trialing", "authenticated"].includes(st)) return false;
+      const exp = sd.expires_at || sd.paidThrough || sd.accessEndsAt;
+      if (exp && new Date(exp) < new Date()) return false;
+      return true;
+    };
+
+    const subDocData: any = candidateSubs.find(isDocActive) || candidateSubs[0] || null;
+
+    // Fallback: If user has a verified businessId on user/subscription doc, verify business exists
+    if (!result.hasBusiness) {
+      const linkedBizId =
+        userData?.businessId ||
+        userData?.business_id ||
+        subDocData?.business_id ||
+        subDocData?.businessId;
+      if (linkedBizId && !String(linkedBizId).startsWith("pending_")) {
+        try {
+          const linkedBizSnap = await getDoc(doc(db, "businesses", String(linkedBizId)));
+          if (linkedBizSnap.exists()) {
+            const bData = linkedBizSnap.data();
+            result.hasBusiness = true;
+            result.businessId = linkedBizSnap.id;
+            result.businessSlug = bData.slug || null;
+            result.businessName = bData.name || null;
+            if (bData.onboarding_complete === true) {
+              result.onboardingComplete = true;
+            }
+          }
+        } catch {}
       }
     }
 
     const rawSubStatus = String(userData?.subscription_status || userData?.subscriptionStatus || "").toLowerCase();
     const rawAccountStatus = String(userData?.accountStatus || "").toLowerCase();
-    const subDocStatus = String(subDocData?.status || subDocData?.subscriptionStatus || "").toLowerCase();
 
-    const isSubDocActive = Boolean(
-      subDocData &&
-      ["active", "trialing", "authenticated"].includes(subDocStatus) &&
-      (!subDocData.expires_at || new Date(subDocData.expires_at) >= new Date())
-    );
+    const isSubDocActive = isDocActive(subDocData);
 
     const hasActivePlan = Boolean(
       isPlatformOwner ||

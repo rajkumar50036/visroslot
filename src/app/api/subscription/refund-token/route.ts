@@ -5,21 +5,127 @@ import {
   sweepPendingTrialTokenRefunds,
   callRazorpayApi,
 } from "@/lib/subscription/razorpayServer";
+import { verifySuperAdminSession } from "@/lib/auth/superAdmin";
+import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
+import {
+  normalizeRefundStatus,
+  recordVerificationRefundOutcome,
+  VERIFICATION_TOKEN_PAISE,
+} from "@/lib/subscription/autopayLifecycle";
 
 /**
- * VISROSLOT AutoPay Mandate ₹2 Verification Token Refund API
- * Handles automatic, immediate reversal of the temporary ₹2 verification
- * deduction back to the user's original bank account, UPI ID, or card.
+ * VISROSLOT AutoPay Mandate ₹2 Verification Token Refund & Reconciliation API
+ * Handles automatic reversal of the temporary ₹2 verification payment
+ * and reconciles/retries pending or failed refunds safely with full idempotency.
  */
-
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => ({}));
-    const { paymentId, orderId, subscriptionId, businessId, sweepAll = false } = body;
-
     const { db } = getFirebaseAdmin();
+    const adminCheck = await verifySuperAdminSession(req);
+    const authUser = adminCheck.isAuthorized ? null : await resolveAuthenticatedUser(req, db);
 
-    // Option 1: Sweep all pending unrefunded ₹2 trial verification tokens
+    const body = await req.json().catch(() => ({}));
+    const {
+      paymentId,
+      orderId,
+      subscriptionId,
+      businessId,
+      userId,
+      sweepAll = false,
+      reconcilePending = false,
+    } = body;
+
+    if ((sweepAll || reconcilePending) && !adminCheck.isAuthorized) {
+      return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+    }
+    if (!adminCheck.isAuthorized) {
+      if (!authUser) {
+        return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+      }
+      if (userId && userId !== authUser.uid && !authUser.isPlatformOwner) {
+        return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+      }
+      if (businessId && db) {
+        const bDoc = await db.collection("businesses").doc(businessId).get();
+        if (bDoc.exists) {
+          const bData = bDoc.data() || {};
+          const ownsBiz =
+            authUser.isPlatformOwner ||
+            bData.owner_id === authUser.uid ||
+            bData.ownerUid === authUser.uid ||
+            (authUser.email && bData.owner_email && String(bData.owner_email).toLowerCase().trim() === authUser.email);
+          if (!ownsBiz) {
+            return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+          }
+        }
+      }
+    }
+
+    // Option 1: Reconcile all pending / initiated / retryable failed ₹2 refunds from Firestore
+    if (reconcilePending && db) {
+      const snap = await db
+        .collection("refund_transactions")
+        .where("refund_status_code", "in", [
+          "REFUND_INITIATED",
+          "REFUND_PROCESSING",
+          "REFUND_FAILED",
+        ])
+        .limit(25)
+        .get();
+
+      const reconciled: any[] = [];
+      for (const doc of snap.docs) {
+        const tx = doc.data();
+        const payId = tx.payment_id;
+        if (!payId || !String(payId).startsWith("pay_")) continue;
+
+        try {
+          if (tx.refund_id && String(tx.refund_id).startsWith("rfnd_")) {
+            const liveRefund = await callRazorpayApi(`/refunds/${tx.refund_id}`);
+            const outcome = await recordVerificationRefundOutcome({
+              db,
+              paymentId: payId,
+              businessId: tx.business_id,
+              userId: tx.user_id,
+              subscriptionId: tx.subscription_id,
+              refundResult: liveRefund,
+            });
+            reconciled.push({ paymentId: payId, ...outcome });
+          } else if (Number(tx.retry_count || 0) < 3) {
+            const retried = await refundRazorpayPayment({
+              paymentId: payId,
+              amountInPaise: VERIFICATION_TOKEN_PAISE,
+              autopayVerificationOnly: true,
+              notes: {
+                reason: "VISROSLOT AutoPay ₹2 Token Retry Reconciliation",
+                businessId: tx.business_id || "",
+              },
+            });
+            const outcome = await recordVerificationRefundOutcome({
+              db,
+              paymentId: payId,
+              businessId: tx.business_id,
+              userId: tx.user_id,
+              subscriptionId: tx.subscription_id,
+              refundResult: retried,
+              errorMessage: retried ? null : "Retry attempt did not return a Razorpay refund object.",
+            });
+            reconciled.push({ paymentId: payId, retried: true, ...outcome });
+          }
+        } catch (recErr: any) {
+          reconciled.push({ paymentId: payId, error: recErr.message });
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        action: "RECONCILE_PENDING_REFUNDS",
+        count: reconciled.length,
+        reconciled,
+      });
+    }
+
+    // Option 2: Sweep all pending unrefunded ₹2 trial verification tokens from Razorpay
     if (sweepAll) {
       const sweepResults = await sweepPendingTrialTokenRefunds();
       return NextResponse.json({
@@ -31,14 +137,18 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Option 2: Refund a specific payment, order, or business verification
+    // Option 3: Refund a specific payment, order, or business verification
     let targetPaymentId = paymentId;
 
     if (!targetPaymentId && businessId && db) {
-      const autoDoc = await db.collection("autopay_verifications").doc(`autopay_${businessId}`).get();
+      const autoDoc = await db
+        .collection("autopay_verifications")
+        .doc(`autopay_${businessId}`)
+        .get();
       if (autoDoc.exists) {
         const autoData = autoDoc.data();
-        targetPaymentId = autoData?.verification_payment_ref || autoData?.authorization_ref;
+        targetPaymentId =
+          autoData?.verification_payment_ref || autoData?.authorization_ref;
       }
     }
 
@@ -47,20 +157,61 @@ export async function POST(req: NextRequest) {
     if (!targetPaymentId) {
       return NextResponse.json(
         {
-          error: "Missing required reference (paymentId, orderId, subscriptionId, or businessId) for refund.",
+          error:
+            "Missing required reference (paymentId, orderId, subscriptionId, or businessId) for refund.",
         },
         { status: 400 }
       );
     }
 
-    // Security check: Never refund commercial plan payments (₹499/₹999) under this endpoint
+    // Idempotency guard: avoid duplicate refund initiation
+    if (db && String(targetPaymentId).startsWith("pay_")) {
+      const existingTx = await db
+        .collection("refund_transactions")
+        .doc(`rf_tx_${targetPaymentId}`)
+        .get();
+      if (existingTx.exists) {
+        const d = existingTx.data() || {};
+        if (
+          d.refund_id &&
+          (d.refund_status_code === "REFUND_COMPLETED" ||
+            d.refund_status_code === "REFUND_PROCESSING" ||
+            d.refund_status_code === "REFUND_INITIATED")
+        ) {
+          return NextResponse.json({
+            success: true,
+            idempotentReplay: true,
+            refundId: d.refund_id,
+            refundStatus: d.refund_status_code,
+            refundStatusLabel: d.refund_status_label || normalizeRefundStatus(d.refund_status_code).label,
+            paymentId: targetPaymentId,
+            amount: "₹2.00",
+          });
+        }
+      }
+    }
+
+    // Security check: Strictly allow ONLY exact ₹2 AutoPay verification payments (never paid plans)
     if (String(targetPaymentId).startsWith("pay_")) {
       try {
         const pDetails = await callRazorpayApi(`/payments/${targetPaymentId}`);
-        if (pDetails && pDetails.amount > 200) {
+        const isAutoPayToken =
+          pDetails &&
+          Number(pDetails.amount) === VERIFICATION_TOKEN_PAISE &&
+          pDetails.notes?.record_type !== "SUBSCRIPTION_PAYMENT" &&
+          pDetails.notes?.isTrial !== "false" &&
+          pDetails.notes?.isOldUser !== "true" &&
+          (Boolean(subscriptionId) ||
+            Boolean(pDetails.subscription_id) ||
+            Boolean(pDetails.invoice_id) ||
+            Boolean(pDetails.notes?.subscriptionId) ||
+            pDetails.notes?.isTrial === "true" ||
+            pDetails.notes?.autoRefundToken === "true");
+        if (!isAutoPayToken) {
           return NextResponse.json(
             {
-              error: "SECURITY_VIOLATION: Commercial subscription payments cannot be refunded through the ₹2 AutoPay verification workflow.",
+              error:
+                "SECURITY_VIOLATION: Only new-user ₹2 AutoPay verification tokens qualify for instant AutoPay refund—never commercial plan prices or existing users.",
             },
             { status: 403 }
           );
@@ -72,46 +223,47 @@ export async function POST(req: NextRequest) {
 
     const refundRes = await refundRazorpayPayment({
       paymentId: targetPaymentId,
-      amountInPaise: 200,
+      amountInPaise: VERIFICATION_TOKEN_PAISE,
+      autopayVerificationOnly: true,
+      verifiedSubscriptionId: subscriptionId || undefined,
       notes: {
-        reason: "VISROSLOT 7-Day Free Trial AutoPay Mandate Verification ₹2 Token Refund to Original Bank Account",
+        reason:
+          "VISROSLOT AutoPay Mandate Verification Instant Token Refund",
         businessId: businessId || "",
       },
+    });
+
+    const outcome = await recordVerificationRefundOutcome({
+      db,
+      paymentId: targetPaymentId,
+      businessId: businessId || null,
+      userId: userId || null,
+      subscriptionId: subscriptionId || null,
+      refundResult: refundRes,
+      errorMessage: refundRes
+        ? null
+        : "Unable to initiate Razorpay ₹2 refund. Payment may not be captured yet.",
     });
 
     if (!refundRes) {
       return NextResponse.json(
         {
           success: false,
-          error: "Unable to initiate Razorpay refund. Payment may not be captured yet or invalid payment reference.",
+          refundStatus: outcome.code,
+          refundStatusLabel: outcome.label,
+          error:
+            "Unable to initiate Razorpay refund. Payment may not be captured yet or invalid payment reference.",
         },
         { status: 500 }
       );
     }
 
-    const nowIso = new Date().toISOString();
-
-    // Update autopay_verifications in database if businessId is available
-    if (businessId && db) {
-      await db.collection("autopay_verifications").doc(`autopay_${businessId}`).set(
-        {
-          refund_status: "REFUND_PROCESSED",
-          refund_date: nowIso,
-          automatic_refund_ref: refundRes.id,
-          verification_deduction_amount: 2,
-          refund_amount: 2,
-          notes: "₹2 verification token refunded back to original source bank account.",
-          updated_at: nowIso,
-        },
-        { merge: true }
-      );
-    }
-
     return NextResponse.json({
       success: true,
-      message: "₹2 AutoPay verification token has been successfully refunded to the original bank account.",
-      refundId: refundRes.id,
-      refundStatus: refundRes.status || "processed",
+      message: `₹2 verification ${outcome.label.toLowerCase()} back to original payment source.`,
+      refundId: outcome.refundId,
+      refundStatus: outcome.code,
+      refundStatusLabel: outcome.label,
       paymentId: targetPaymentId,
       amount: "₹2.00",
       speed: refundRes.speed_processed || refundRes.speed_requested || "normal",
@@ -130,11 +282,34 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
+    const { db } = getFirebaseAdmin();
+    const adminCheck = await verifySuperAdminSession(req);
+    const authUser = adminCheck.isAuthorized ? null : await resolveAuthenticatedUser(req, db);
+
     const { searchParams } = new URL(req.url);
     const businessId = searchParams.get("businessId");
     const paymentId = searchParams.get("paymentId");
 
-    const { db } = getFirebaseAdmin();
+    if (paymentId && !adminCheck.isAuthorized) {
+      return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+    }
+    if (!adminCheck.isAuthorized && !authUser) {
+      return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+    }
+    if (businessId && db && !adminCheck.isAuthorized && authUser) {
+      const bDoc = await db.collection("businesses").doc(businessId).get();
+      if (bDoc.exists) {
+        const bData = bDoc.data() || {};
+        const ownsBiz =
+          authUser.isPlatformOwner ||
+          bData.owner_id === authUser.uid ||
+          bData.ownerUid === authUser.uid ||
+          (authUser.email && bData.owner_email && String(bData.owner_email).toLowerCase().trim() === authUser.email);
+        if (!ownsBiz) {
+          return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+        }
+      }
+    }
 
     if (businessId && db) {
       const autoDoc = await db.collection("autopay_verifications").doc(`autopay_${businessId}`).get();

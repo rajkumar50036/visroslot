@@ -60,8 +60,8 @@ export function Sidebar() {
 
           if (isOwner) {
             setIsPaid(true);
-            setBusinessName("Rajkumar Headquarters");
-            setBusinessSlug("rajkumar-hq");
+            setBusinessName("Platform Headquarters");
+            setBusinessSlug("visroslot-hq");
             return;
           }
 

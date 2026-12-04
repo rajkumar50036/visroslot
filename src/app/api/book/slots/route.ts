@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { verifyPostTrialDeductionAndEnforcePause } from "@/lib/subscription/autopayLifecycle";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -89,6 +90,21 @@ export async function GET(request: Request) {
     if (business.is_active === false) {
       return NextResponse.json({ error: "Business is inactive" }, { status: 404 });
     }
+    const enforcement = await verifyPostTrialDeductionAndEnforcePause({
+      db,
+      businessId: targetBusinessId,
+      syncWithRazorpay: true,
+    });
+    if (enforcement.paused) {
+      return NextResponse.json(
+        {
+          error: "BOOKINGS_PAUSED",
+          message: "Bookings are currently paused for this business.",
+          reason: enforcement.pauseReason || "RENEWAL_PENDING",
+        },
+        { status: 403 }
+      );
+    }
 
     let duration = 30;
     if (srvDoc && srvDoc.exists) {
@@ -96,7 +112,7 @@ export async function GET(request: Request) {
       if (service.is_active === false) {
         return NextResponse.json({ error: "Service is inactive" }, { status: 404 });
       }
-      duration = service.duration_minutes || 30;
+      duration = service.duration_minutes || service.duration || 30;
     } else if (requestedDuration) {
       duration = parseInt(requestedDuration, 10) || 30;
     }
@@ -165,7 +181,7 @@ export async function GET(request: Request) {
     const activeStaffList = staffSnap.docs.map((d: any) => ({
       id: d.id,
       name: d.data().name || "Specialist",
-      role: d.data().role_title || "Staff Member",
+      role: d.data().role_title || d.data().role || "Staff Member",
     }));
 
     // Filter appointments according to selected staff member or business capacity
@@ -180,22 +196,36 @@ export async function GET(request: Request) {
 
     const isSpecificStaff = Boolean(staffId && staffId !== "any" && staffId !== "all");
 
-    // 7. Check if target date is today (accounting for IST UTC+5:30)
+    // 7. Check if target date is today in strict IST (UTC+5:30) and enforce min_advance_hours / max_advance_days
     const now = new Date();
     const istOffsetMs = (5 * 60 + 30) * 60 * 1000;
-    const istNow = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + istOffsetMs);
+    const istNow = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + istOffsetMs);
     const todayY = istNow.getFullYear();
     const todayM = String(istNow.getMonth() + 1).padStart(2, "0");
     const todayD = String(istNow.getDate()).padStart(2, "0");
     const todayIstStr = `${todayY}-${todayM}-${todayD}`;
-    const serverTodayStr = now.toISOString().split("T")[0];
 
-    const isToday =
-      normalizedDate === todayIstStr ||
-      normalizedDate === serverTodayStr ||
-      dateStr === todayIstStr ||
-      dateStr === serverTodayStr;
+    const isToday = normalizedDate === todayIstStr || dateStr === todayIstStr;
+    const isPastDate = normalizedDate < todayIstStr;
+    if (isPastDate) {
+      return NextResponse.json({ slots: [], businessHours: null, reason: "PAST_DATE" });
+    }
+
+    const minAdvanceHours = Number(business?.min_advance_hours ?? 0);
+    const maxAdvanceDays = Number(business?.max_advance_days ?? 60);
+    const targetDateObj = new Date(`${normalizedDate}T00:00:00+05:30`);
+    const todayDateObj = new Date(`${todayIstStr}T00:00:00+05:30`);
+    const diffDaysFromToday = Math.round((targetDateObj.getTime() - todayDateObj.getTime()) / 86400000);
+    if (maxAdvanceDays > 0 && diffDaysFromToday > maxAdvanceDays) {
+      return NextResponse.json({
+        slots: [],
+        businessHours: { openTime: openTimeStr, closeTime: closeTimeStr },
+        reason: "BEYOND_ADVANCE_LIMIT",
+      });
+    }
+
     const currentMinutesFromMidnight = istNow.getHours() * 60 + istNow.getMinutes();
+    const earliestAllowedTodayMin = currentMinutesFromMidnight + Math.max(0, minAdvanceHours) * 60;
 
     // 8. Generate Candidate Slots
     const availableSlots = [];
@@ -203,8 +233,8 @@ export async function GET(request: Request) {
       const slotStart = cur;
       const slotEnd = cur + duration;
 
-      // RULE: If target date is today and slot start has passed, mark unavailable
-      if (isToday && slotStart <= currentMinutesFromMidnight) {
+      // RULE: If target date is today and slot start is in the past or inside minAdvanceHours notice, skip
+      if (isToday && slotStart <= earliestAllowedTodayMin) {
         continue;
       }
 

@@ -2,10 +2,25 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --visro-emerald: #046a38;
+  --visro-emerald-deep: #034d2b;
+  --visro-pearl: #f8faf8;
+  --visro-white: #ffffff;
+  --visro-platinum: #e8ede9;
+  --visro-silver: #d5ddd7;
+  --visro-charcoal: #202923;
+  --visro-slate: #66736a;
+  --visro-success: #ddf3e5;
+  --visro-warning: #fff1d6;
+  --visro-error: #fce5e5;
+  --visro-info: #e8eff8;
+}
+
 @layer base {
   body {
-    background-color: #FAF9F6;
-    color: #161B18;
+    background-color: var(--visro-pearl);
+    color: var(--visro-charcoal);
     font-family: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
@@ -34,7 +49,7 @@
 }
 
 ::selection {
-  background-color: #123C30;
+  background-color: var(--visro-emerald);
   color: #FFFFFF;
 }
 
@@ -78,6 +93,74 @@ canvas {
 
 .animate-visro-pop {
   animation: modalReveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes visroLogoSplash {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) rotate(-10deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06) rotate(1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes visroHaloPulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.38);
+  }
+}
+
+@keyframes visroWordmarkRise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes visroShimmerSweep {
+  0% {
+    background: linear-gradient(120deg, transparent 20%, rgba(198, 161, 91, 0.32) 50%, transparent 80%);
+    transform: translateX(-110%);
+  }
+  100% {
+    background: linear-gradient(120deg, transparent 20%, rgba(198, 161, 91, 0.32) 50%, transparent 80%);
+    transform: translateX(110%);
+  }
+}
+
+.animate-visro-logo-splash {
+  animation: visroLogoSplash 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-visro-halo {
+  animation: visroHaloPulse 1200ms cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-visro-halo-slow {
+  animation: visroHaloPulse 1500ms cubic-bezier(0.16, 1, 0.3, 1) 180ms infinite;
+}
+
+.animate-visro-wordmark {
+  animation: visroWordmarkRise 520ms cubic-bezier(0.16, 1, 0.3, 1) 240ms both;
+}
+
+.animate-visro-shimmer {
+  animation: visroShimmerSweep 950ms ease-out 300ms both;
 }
 
 @media (prefers-reduced-motion: reduce) {

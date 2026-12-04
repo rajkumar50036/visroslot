@@ -1,22 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { OWNER_EMAIL } from "@/lib/auth/userBusiness";
+import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
 
 export const dynamic = "force-dynamic";
 
 async function verifyStaffOwnership(req: NextRequest, staffId: string, db: any) {
-  const authCookie =
-    req.cookies.get("visroslot_session")?.value ||
-    req.cookies.get("slotora_session")?.value ||
-    req.headers.get("authorization")?.replace("Bearer ", "").trim();
-
-  if (!authCookie) return { authorized: false, error: "UNAUTHORIZED", status: 401 };
-
-  const userId = authCookie;
-  const userDoc = await db.collection("users").doc(userId).get();
-  const userData = userDoc.exists ? userDoc.data() : null;
-  const userEmail = (userData?.email || "").toLowerCase().trim();
-  const isPlatformOwner = userEmail === OWNER_EMAIL || userId === "vMZQTGlYSfM8adohQAZmSE3cNX02";
+  const user = await resolveAuthenticatedUser(req, db);
+  if (!user) return { authorized: false, error: "UNAUTHORIZED", status: 401 };
 
   const staffDoc = await db.collection("staff").doc(staffId).get();
   if (!staffDoc.exists) return { authorized: false, error: "STAFF_NOT_FOUND", status: 404 };
@@ -29,13 +19,14 @@ async function verifyStaffOwnership(req: NextRequest, staffId: string, db: any) 
 
   const bData = busDoc.data();
   const isOwner =
-    isPlatformOwner ||
-    bData?.owner_id === userId ||
-    (bData?.owner_email && bData.owner_email.toLowerCase() === userEmail);
+    user.isPlatformOwner ||
+    bData?.owner_id === user.uid ||
+    bData?.ownerUid === user.uid ||
+    (user.email && bData?.owner_email && String(bData.owner_email).toLowerCase().trim() === user.email);
 
   if (!isOwner) return { authorized: false, error: "FORBIDDEN", status: 403 };
 
-  return { authorized: true, staffDoc, staffData, businessId, userId };
+  return { authorized: true, staffDoc, staffData, businessId, userId: user.uid };
 }
 
 // PATCH: Update staff member

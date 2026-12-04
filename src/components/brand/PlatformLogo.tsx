@@ -3,6 +3,7 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export type LogoVariant = "full" | "compact" | "emblem" | "icon";
 export type LogoSize = "xs" | "sm" | "md" | "lg" | "xl";
@@ -19,14 +20,14 @@ export interface PlatformLogoProps {
   alt?: string;
 }
 
-// Centralized asset paths
+// Centralized asset paths (versioned filename ensures immediate rollout past cached brand assets)
 export const PLATFORM_LOGO_ASSETS = {
-  full: "/assets/visroslot-logo.png",
+  full: "/assets/visroslot-circle-logo.png",
   fullAlias: "/assets/visroslot-logo-full.png",
-  compact: "/assets/visroslot-logo-compact.png",
-  emblem: "/assets/visroslot-emblem.png",
-  favicon: "/favicon.png",
-  appleTouchIcon: "/apple-touch-icon.png",
+  compact: "/assets/visroslot-circle-logo.png",
+  emblem: "/assets/visroslot-circle-logo.png",
+  favicon: "/favicon.png?v=3",
+  appleTouchIcon: "/apple-touch-icon.png?v=3",
 } as const;
 
 export function PlatformLogo({
@@ -39,6 +40,31 @@ export function PlatformLogo({
   priority = false,
   alt = "VISROSLOT — Every Slot. Simplified.",
 }: PlatformLogoProps) {
+  const router = useRouter();
+
+  // Hidden 3-tap logo trigger to open the restricted Admin Portal (/super-admin/login)
+  const handleLogoTap = (e: React.MouseEvent) => {
+    if (typeof window === "undefined") return;
+    try {
+      const now = Date.now();
+      let count = 1;
+      const raw = window.sessionStorage.getItem("visroslot_logo_3tap_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.ts === "number" && now - parsed.ts <= 2500) {
+          count = (Number(parsed.count) || 0) + 1;
+        }
+      }
+      if (count >= 3) {
+        window.sessionStorage.removeItem("visroslot_logo_3tap_v1");
+        e.preventDefault();
+        e.stopPropagation();
+        router.push("/super-admin/login");
+        return;
+      }
+      window.sessionStorage.setItem("visroslot_logo_3tap_v1", JSON.stringify({ count, ts: now }));
+    } catch {}
+  };
   // Sizing configurations for different contexts
   const sizeMap = {
     full: {
@@ -103,9 +129,10 @@ export function PlatformLogo({
 
     const fullContent = (
       <div
-        className={`relative inline-flex items-center justify-center select-none group transition-transform duration-300 hover:scale-[1.02] ${config.container} ${className}`}
+        onClick={!href ? handleLogoTap : undefined}
+        className={`relative inline-flex items-center justify-center select-none group transition-transform duration-300 hover:scale-[1.03] ${config.container} ${className}`}
       >
-        <div className="relative w-full h-full rounded-full overflow-hidden shadow-xl ring-2 ring-gold-400/40 bg-navy-950/80 p-1">
+        <div className="relative w-full h-full rounded-full overflow-hidden shadow-lg">
           <Image
             src={PLATFORM_LOGO_ASSETS.full}
             alt={alt}
@@ -120,7 +147,7 @@ export function PlatformLogo({
 
     if (href) {
       return (
-        <Link href={href} className="inline-block focus:outline-none focus:ring-2 focus:ring-gold-400 rounded-full" title={alt}>
+        <Link href={href} onClick={handleLogoTap} className="inline-block focus:outline-none focus:ring-2 focus:ring-gold-400 rounded-full" title={alt}>
           {fullContent}
         </Link>
       );
@@ -135,7 +162,8 @@ export function PlatformLogo({
     const iconDim = sizeMap.emblem[size].size;
     const emblemContent = (
       <div
-        className={`relative inline-flex items-center justify-center select-none rounded-full overflow-hidden ring-1 ring-gold-400/40 shadow-sm bg-navy-950 shrink-0 ${className}`}
+        onClick={!href ? handleLogoTap : undefined}
+        className={`relative inline-flex items-center justify-center select-none rounded-full overflow-hidden shadow-sm shrink-0 ${className}`}
         style={{ width: iconDim, height: iconDim }}
       >
         <Image
@@ -143,7 +171,7 @@ export function PlatformLogo({
           alt={alt}
           width={iconDim}
           height={iconDim}
-          className="w-full h-full object-cover rounded-full"
+          className="w-full h-full object-contain rounded-full"
           priority={priority}
         />
       </div>
@@ -151,7 +179,7 @@ export function PlatformLogo({
 
     if (href) {
       return (
-        <Link href={href} className="inline-block shrink-0" title={alt}>
+        <Link href={href} onClick={handleLogoTap} className="inline-block shrink-0" title={alt}>
           {emblemContent}
         </Link>
       );
@@ -182,12 +210,13 @@ export function PlatformLogo({
 
   const compactContent = (
     <div
+      onClick={!href ? handleLogoTap : undefined}
       className={`inline-flex items-center ${compactConfig.gap} select-none group shrink-0 ${className}`}
       style={{ minHeight: compactConfig.height }}
     >
       {/* Official Circular Logo Artwork */}
       <div
-        className="relative rounded-full overflow-hidden shadow-md ring-1.5 ring-gold-400/40 bg-navy-950 shrink-0 transition-transform duration-300 group-hover:scale-105"
+        className="relative rounded-full overflow-hidden shadow-md shrink-0 transition-transform duration-300 group-hover:scale-105"
         style={{ width: compactConfig.iconSize, height: compactConfig.iconSize }}
       >
         <Image
@@ -195,7 +224,7 @@ export function PlatformLogo({
           alt="VISROSLOT Emblem"
           width={compactConfig.iconSize}
           height={compactConfig.iconSize}
-          className="w-full h-full object-cover rounded-full"
+          className="w-full h-full object-contain rounded-full"
           priority={priority}
         />
       </div>
@@ -220,7 +249,7 @@ export function PlatformLogo({
 
   if (href) {
     return (
-      <Link href={href} className="inline-block transition-opacity hover:opacity-95 focus:outline-none" title={alt}>
+      <Link href={href} onClick={handleLogoTap} className="inline-block transition-opacity hover:opacity-95 focus:outline-none" title={alt}>
         {compactContent}
       </Link>
     );

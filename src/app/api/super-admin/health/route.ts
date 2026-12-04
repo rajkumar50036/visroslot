@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifySuperAdminSession } from "@/lib/auth/superAdmin";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { getFirestoreAuthStatus } from "@/lib/firebase/firestoreRest";
 import { getRazorpayServerConfig } from "@/lib/subscription/razorpayServer";
-import { getOpenRouterApiKey } from "@/lib/ai/openrouter";
 import { IntegrationHealthService } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -42,17 +42,23 @@ export async function GET(req: NextRequest) {
         firestoreError = fErr.message;
       }
     }
+    const saAuth = getFirestoreAuthStatus();
+    const isDbHealthy = Boolean(db && !firestoreError && saAuth.mode === "service_account_oauth2");
     services.push({
       name: "Cloud Firestore Database",
       category: "DATABASE",
-      status: db && !firestoreError ? "OPERATIONAL" : "DEGRADED",
+      status: isDbHealthy ? "OPERATIONAL" : "DEGRADED",
       isConfigured: Boolean(db),
       lastVerifiedAt: nowIso,
       latencyMs: firestoreLatency,
-      error: firestoreError,
-      troubleshooting: db && !firestoreError
-        ? "Firestore regional cluster active in asia-south1."
-        : "Verify Firebase project ID and Google Application Credentials.",
+      error:
+        firestoreError ||
+        (saAuth.mode === "api_key_fallback_sa_mismatch"
+          ? `Service account (${saAuth.clientEmailDomain}) does not match project ${saAuth.projectId}; REST running via API key fallback.`
+          : null),
+      troubleshooting: isDbHealthy
+        ? "Firestore regional cluster active with Service Account OAuth2 authentication."
+        : "Provision FIREBASE_CLIENT_EMAIL & FIREBASE_PRIVATE_KEY from Firebase Project 'visroslot' so Firestore security rules can lock out unauthenticated API-key access.",
     });
 
     // 3. Firebase Storage
@@ -142,21 +148,7 @@ export async function GET(req: NextRequest) {
       troubleshooting: `Separation architecture active. Tracks temporary bank verification deductions and automatic refund life-cycle (${autoPayCount} records logged).`,
     });
 
-    // 8. OpenRouter AI (Owner & Customer AI)
-    const openRouterKey = getOpenRouterApiKey();
-    const isOpenRouterConfigured = Boolean(openRouterKey && !openRouterKey.includes("placeholder"));
-    services.push({
-      name: "VISROSLOT AI Intelligence Engine (Owner & Customer AI)",
-      category: "AI",
-      status: isOpenRouterConfigured ? "OPERATIONAL" : "DEGRADED",
-      isConfigured: isOpenRouterConfigured,
-      lastVerifiedAt: nowIso,
-      troubleshooting: isOpenRouterConfigured
-        ? "AI engine ready with deterministic algorithmic fallback enabled."
-        : "Add AI Gateway Key to server environment. Deterministic fallback advisor active.",
-    });
-
-    // 9. Email & Notifications Provider
+    // 8. Email & Notifications Provider
     const hasResend = Boolean(process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes("placeholder"));
     services.push({
       name: "Email & Transactional Notifications",

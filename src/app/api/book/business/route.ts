@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { checkBusinessBookingQuota } from "@/lib/subscription/quota";
+import { verifyPostTrialDeductionAndEnforcePause } from "@/lib/subscription/autopayLifecycle";
 import {
   findBusinessBySlugRest,
   fetchCollectionRest,
@@ -29,8 +30,8 @@ const DEFAULT_DEMO_SALON = {
   payment_verified: true,
   is_paid: true,
   subscription_status: "active",
-  owner_id: "vMZQTGlYSfM8adohQAZmSE3cNX02",
-  owner_email: "rajkumar50036@gmail.com",
+  owner_id: "system",
+  owner_email: "support@visroslot.com",
   buffer_time_mins: 15,
   advance_notice_hours: 1,
   booking_window_days: 30,
@@ -45,6 +46,20 @@ const DEFAULT_DEMO_SALON = {
     sunday: { isOpen: true, open: "10:00", close: "18:00" },
   },
 };
+
+function sanitizePublicBusiness(raw: Record<string, any> | null | undefined) {
+  if (!raw || typeof raw !== "object") return raw;
+  const {
+    owner_email: _ownerEmail,
+    owner_id: _ownerId,
+    owner_phone: _ownerPhone,
+    upi_id: _upiId,
+    razorpay_customer_id: _rzpCustomerId,
+    razorpay_subscription_id: _rzpSubId,
+    ...publicFields
+  } = raw;
+  return publicFields;
+}
 
 const DEFAULT_DEMO_SERVICES = [
   {
@@ -105,7 +120,7 @@ export async function GET(request: Request) {
     if (isDemo) {
       return NextResponse.json(
         {
-          business: DEFAULT_DEMO_SALON,
+          business: sanitizePublicBusiness(DEFAULT_DEMO_SALON),
           services: DEFAULT_DEMO_SERVICES,
           quotaCheck: {
             isQuotaReached: false,
@@ -132,7 +147,31 @@ export async function GET(request: Request) {
     // Attempt fast Firestore REST resolution (zero service-account required)
     const restBiz = await findBusinessBySlugRest(cleanSlug);
     if (restBiz) {
-      if (restBiz.publicBookingStatus === "PAUSED" && !restBiz.lifetime_free && (restBiz.owner_email || "").toLowerCase() !== "rajkumar50036@gmail.com") {
+      if (db) {
+        const enforcement = await verifyPostTrialDeductionAndEnforcePause({
+          db,
+          businessId: restBiz.id,
+          syncWithRazorpay: true,
+        });
+        if (enforcement.paused) {
+          return NextResponse.json(
+            {
+              error: "BOOKINGS_PAUSED",
+              heading: "Bookings Temporarily Unavailable",
+              message:
+                "This business's booking service is temporarily paused. Please contact the business directly.",
+              isPaused: true,
+              reason: enforcement.pauseReason || "RENEWAL_PENDING",
+            },
+            { status: 403 }
+          );
+        }
+      } else if (
+        restBiz.publicBookingStatus === "PAUSED" &&
+        !restBiz.lifetime_free &&
+        (restBiz.owner_email || "").toLowerCase() !== "rajkumar50036@gmail.com" &&
+        !(restBiz.is_trial && restBiz.trial_ends_at && new Date(restBiz.trial_ends_at) > new Date())
+      ) {
         return NextResponse.json(
           {
             error: "BOOKINGS_PAUSED",
@@ -149,7 +188,7 @@ export async function GET(request: Request) {
       try {
         const allServices = await fetchCollectionRest("services");
         services = allServices.filter(
-          (s: any) => (s.business_id === restBiz.id || s.business_id === "2715CnLUsE7SU6ylo9EU") && s.is_active !== false
+          (s: any) => s.business_id === restBiz.id && s.is_active !== false
         );
       } catch (e) {}
 
@@ -164,7 +203,7 @@ export async function GET(request: Request) {
 
       return NextResponse.json(
         {
-          business: restBiz,
+          business: sanitizePublicBusiness(restBiz),
           services,
           quotaCheck: {
             isQuotaReached: false,
@@ -241,7 +280,12 @@ export async function GET(request: Request) {
     if (!busDoc) {
       const restBiz = await findBusinessBySlugRest(searchSlug);
       if (restBiz) {
-        if (restBiz.publicBookingStatus === "PAUSED" && !restBiz.lifetime_free && (restBiz.owner_email || "").toLowerCase() !== "rajkumar50036@gmail.com") {
+        if (
+          restBiz.publicBookingStatus === "PAUSED" &&
+          !restBiz.lifetime_free &&
+          (restBiz.owner_email || "").toLowerCase() !== "rajkumar50036@gmail.com" &&
+          !(restBiz.is_trial && restBiz.trial_ends_at && new Date(restBiz.trial_ends_at) > new Date())
+        ) {
           return NextResponse.json(
             {
               error: "BOOKINGS_PAUSED",
@@ -258,7 +302,7 @@ export async function GET(request: Request) {
         try {
           const allServices = await fetchCollectionRest("services");
           services = allServices.filter(
-            (s: any) => (s.business_id === restBiz.id || s.business_id === "2715CnLUsE7SU6ylo9EU") && s.is_active !== false
+            (s: any) => s.business_id === restBiz.id && s.is_active !== false
           );
         } catch (e) {}
 
@@ -273,7 +317,7 @@ export async function GET(request: Request) {
 
         return NextResponse.json(
           {
-            business: restBiz,
+            business: sanitizePublicBusiness(restBiz),
             services,
             quotaCheck: {
               isQuotaReached: false,
@@ -305,7 +349,7 @@ export async function GET(request: Request) {
       if (searchSlug === "demo-salon") {
         return NextResponse.json(
           {
-            business: DEFAULT_DEMO_SALON,
+            business: sanitizePublicBusiness(DEFAULT_DEMO_SALON),
             services: DEFAULT_DEMO_SERVICES,
             quotaCheck: {
               isQuotaReached: false,
@@ -345,46 +389,71 @@ export async function GET(request: Request) {
       bData.lifetime_free === true;
 
     // Execute Subscription Check, Services Query, and Quota Check in PARALLEL for maximum speed
+    const pickBestSubDoc = (docs: any[]) => {
+      if (!docs || !docs.length) return null;
+      const sorted = [...docs].sort((a, b) => {
+        const da = a.data() || {};
+        const dbData = b.data() || {};
+        const score = (x: any) => {
+          const st = String(x.subscriptionStatus || x.status || "").toUpperCase();
+          if (st === "ACTIVE") return 5;
+          if (st === "TRIALING" || st === "TRIAL") return 4;
+          if (
+            (st === "CANCELLED" || st === "HALTED" || st === "EXPIRED") &&
+            (x.trialEndAt || x.trial_end_at || x.paid_through_date || x.razorpay_subscription_id)
+          ) {
+            return 3;
+          }
+          if (st === "CANCELLED" || st === "HALTED" || st === "EXPIRED") return 2;
+          return 1;
+        };
+        return score(dbData) - score(da) || String(dbData.updated_at || dbData.created_at || "").localeCompare(String(da.updated_at || da.created_at || ""));
+      });
+      return sorted[0];
+    };
+
     const subPromise = isFounder
-      ? Promise.resolve({ isPaid: true, isTrial: false, isExpired: false, subData: null })
+      ? Promise.resolve({ isPaid: true, isTrial: false, isExpired: false, withinActiveTrial: false, subData: null })
       : db
           .collection("subscriptions")
           .where("business_id", "==", busDoc.id)
-          .limit(1)
           .get()
           .then(async (subSnap: any) => {
-            let docToUse = subSnap.empty ? null : subSnap.docs[0];
+            let docToUse = pickBestSubDoc(subSnap.docs || []);
             if (!docToUse && bData.owner_id) {
               const userSubSnap = await db
                 .collection("subscriptions")
                 .where("user_id", "==", bData.owner_id)
-                .limit(1)
                 .get();
-              if (!userSubSnap.empty) {
-                docToUse = userSubSnap.docs[0];
-              }
+              docToUse = pickBestSubDoc(userSubSnap.docs || []);
             }
             if (!docToUse) {
-              return { isPaid: false, isTrial: false, isExpired: false, subData: null };
+              const bTrialEnd = bData.trial_ends_at || bData.subscription_expires_at;
+              const bInTrial = Boolean(bData.is_trial === true && bTrialEnd && new Date(bTrialEnd) > new Date());
+              return { isPaid: false, isTrial: Boolean(bData.is_trial), isExpired: false, withinActiveTrial: bInTrial, subData: null };
             }
             const sData = docToUse.data();
             const sStatus = (sData.subscriptionStatus || sData.status || "").toUpperCase();
-            const isTrial = sStatus === "TRIALING" || sStatus === "TRIAL";
-            const isPaidActive = sStatus === "ACTIVE" || sStatus === "CANCELLED";
             const now = new Date();
+            const trialEndStr = sData.trialEndAt || sData.trial_end_at || sData.trial_ends_at || bData.trial_ends_at || sData.expires_at;
+            const isTrial = Boolean(sStatus === "TRIALING" || sStatus === "TRIAL" || sData.is_trial === true || bData.is_trial === true);
+            const withinActiveTrial = Boolean(isTrial && sStatus !== "ACTIVE" && trialEndStr && new Date(trialEndStr) > now);
+            const isPaidActive = sStatus === "ACTIVE" || (!isTrial && sStatus === "CANCELLED");
             const isExpired =
-              sStatus === "EXPIRED" ||
-              (isTrial && sData.trialEndAt && new Date(sData.trialEndAt) < now) ||
-              (sData.paid_through_date && new Date(sData.paid_through_date) < now);
+              !withinActiveTrial &&
+              (sStatus === "EXPIRED" ||
+                (isTrial && trialEndStr && new Date(trialEndStr) < now) ||
+                (!isTrial && sData.paid_through_date && new Date(sData.paid_through_date) < now));
 
             return {
               isPaid: isPaidActive,
               isTrial,
               isExpired,
+              withinActiveTrial,
               subData: sData,
             };
           })
-          .catch(() => ({ isPaid: true, isTrial: false, isExpired: false, subData: null }));
+          .catch(() => ({ isPaid: true, isTrial: false, isExpired: false, withinActiveTrial: false, subData: null }));
 
     const srvPromise = db
       .collection("services")
@@ -444,24 +513,63 @@ export async function GET(request: Request) {
     ]);
 
     const now = new Date();
-    const isBusExpired =
+    const inActiveTrialWindow = Boolean(
+      subResult.withinActiveTrial ||
+        (!isFounder &&
+          !bData.lifetime_free &&
+          (bData.is_trial === true || subResult.isTrial) &&
+          (bData.trial_ends_at || subResult.subData?.trialEndAt || subResult.subData?.trial_end_at) &&
+          new Date(
+            bData.trial_ends_at || subResult.subData?.trialEndAt || subResult.subData?.trial_end_at
+          ) > now)
+    );
+
+    let isBusExpired =
       !isFounder &&
       !bData.lifetime_free &&
+      !inActiveTrialWindow &&
       (subResult.isExpired ||
         (quotaCheck as any)?.isExpired === true ||
         (bData.subscription_expires_at && new Date(bData.subscription_expires_at) < now) ||
         (bData.subscription_status || "").toLowerCase() === "expired");
 
-    // RULE 1: If recurring renewal not done, mandate halted, cancelled via UPI, failed, explicitly PAUSED, or expired
-    const isExplicitlyPaused =
+    // RULE 1: NEVER pause during the 7-day trial window; AFTER 7 days verify AutoPay payment & reactivate if paid, else pause
+    let isExplicitlyPaused =
       !isFounder &&
       !bData.lifetime_free &&
+      !inActiveTrialWindow &&
       (bData.publicBookingStatus === "PAUSED" ||
         (bData.subscription_status || "").toLowerCase() === "halted" ||
         (bData.subscription_status || "").toLowerCase() === "cancelled" ||
         (bData.subscription_status || "").toLowerCase() === "payment_failed");
 
-    if (isExplicitlyPaused || isBusExpired || (quotaCheck as any)?.canAcceptBooking === false || (quotaCheck as any)?.isPaused === true) {
+    if (inActiveTrialWindow && bData.publicBookingStatus === "PAUSED") {
+      // Self-heal stale PAUSED flag during active 7-day trial
+      verifyPostTrialDeductionAndEnforcePause({
+        db,
+        businessId: busDoc.id,
+        syncWithRazorpay: false,
+      }).catch(() => {});
+    } else if (!inActiveTrialWindow && (isExplicitlyPaused || isBusExpired || (quotaCheck as any)?.isPaused === true) && !isFounder && !bData.lifetime_free) {
+      // If post-trial AutoPay is ON, check Razorpay payment & reactivate before deciding to pause
+      const checkRes = await verifyPostTrialDeductionAndEnforcePause({
+        db,
+        businessId: busDoc.id,
+        syncWithRazorpay: true,
+      }).catch(() => null);
+      if (checkRes && !checkRes.paused && checkRes.deducted) {
+        isExplicitlyPaused = false;
+        isBusExpired = false;
+      }
+    }
+
+    if (
+      !inActiveTrialWindow &&
+      (isExplicitlyPaused ||
+        isBusExpired ||
+        (quotaCheck as any)?.canAcceptBooking === false ||
+        (quotaCheck as any)?.isPaused === true)
+    ) {
       return NextResponse.json(
         {
           error: "BOOKINGS_PAUSED",
@@ -503,7 +611,7 @@ export async function GET(request: Request) {
       );
     }
 
-    const business = { ...bData, id: busDoc.id };
+    const business = sanitizePublicBusiness({ ...bData, id: busDoc.id });
 
     return NextResponse.json(
       {
@@ -523,7 +631,7 @@ export async function GET(request: Request) {
     if (isDemo) {
       return NextResponse.json(
         {
-          business: DEFAULT_DEMO_SALON,
+          business: sanitizePublicBusiness(DEFAULT_DEMO_SALON),
           services: DEFAULT_DEMO_SERVICES,
           quotaCheck: {
             isQuotaReached: false,
@@ -549,7 +657,12 @@ export async function GET(request: Request) {
     try {
       const restBiz = await findBusinessBySlugRest(cleanSlug);
       if (restBiz) {
-        if (restBiz.publicBookingStatus === "PAUSED" && !restBiz.lifetime_free && (restBiz.owner_email || "").toLowerCase() !== "rajkumar50036@gmail.com") {
+        if (
+          restBiz.publicBookingStatus === "PAUSED" &&
+          !restBiz.lifetime_free &&
+          (restBiz.owner_email || "").toLowerCase() !== "rajkumar50036@gmail.com" &&
+          !(restBiz.is_trial && restBiz.trial_ends_at && new Date(restBiz.trial_ends_at) > new Date())
+        ) {
           return NextResponse.json(
             {
               error: "BOOKINGS_PAUSED",
@@ -566,7 +679,7 @@ export async function GET(request: Request) {
         try {
           const allServices = await fetchCollectionRest("services");
           services = allServices.filter(
-            (s: any) => (s.business_id === restBiz.id || s.business_id === "2715CnLUsE7SU6ylo9EU") && s.is_active !== false
+            (s: any) => s.business_id === restBiz.id && s.is_active !== false
           );
         } catch (e) {}
 
@@ -581,7 +694,7 @@ export async function GET(request: Request) {
 
         return NextResponse.json(
           {
-            business: restBiz,
+            business: sanitizePublicBusiness(restBiz),
             services,
             quotaCheck: {
               isQuotaReached: false,

@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { getRazorpayServerConfig, refundRazorpayPayment } from "@/lib/subscription/razorpayServer";
+import { setSignedUserSessionCookies } from "@/lib/auth/serverAuth";
+import {
+  callRazorpayApi,
+  getRazorpayServerConfig,
+  refundRazorpayPayment,
+} from "@/lib/subscription/razorpayServer";
 
 /**
  * Razorpay Subscription Direct Callback Route
@@ -64,23 +69,26 @@ async function handleCallback(req: NextRequest) {
     const config = getRazorpayServerConfig();
     const razorpayKeySecret = config.keySecret;
 
-    // Validate Signature if available
-    let isSignatureValid = true;
-    if (razorpayKeySecret && !razorpayKeySecret.includes("placeholder") && signature) {
-      if (paymentId && subscriptionId) {
-        const payload = `${paymentId}|${subscriptionId}`;
+    // Validate Signature (Fail Closed: signature & payment/subscription IDs are mandatory)
+    let isSignatureValid = false;
+    if (razorpayKeySecret && !razorpayKeySecret.includes("placeholder") && signature && paymentId) {
+      let payload = "";
+      if (subscriptionId) {
+        payload = `${paymentId}|${subscriptionId}`;
+      } else if (orderId) {
+        payload = `${orderId}|${paymentId}`;
+      }
+      if (payload) {
         const expected = crypto.createHmac("sha256", razorpayKeySecret).update(payload).digest("hex");
-        isSignatureValid = expected === signature;
-      } else if (paymentId && orderId) {
-        const payload = `${orderId}|${paymentId}`;
-        const expected = crypto.createHmac("sha256", razorpayKeySecret).update(payload).digest("hex");
-        isSignatureValid = expected === signature;
+        const expBuf = Buffer.from(expected, "utf8");
+        const sigBuf = Buffer.from(signature, "utf8");
+        isSignatureValid = expBuf.length === sigBuf.length && crypto.timingSafeEqual(expBuf, sigBuf);
       }
     }
 
     if (!isSignatureValid) {
       console.error("[Callback Security Warning]: Invalid signature received in Razorpay callback.");
-      return NextResponse.redirect(new URL("/checkout?error=invalid_signature", baseUrl), 303);
+      return NextResponse.redirect(new URL("/pricing?error=invalid_signature", baseUrl), 303);
     }
 
     // Persist verified trial status in Firestore
@@ -136,13 +144,33 @@ async function handleCallback(req: NextRequest) {
       }
     }
 
-    // Process immediate ₹2 refund if payment was captured
+    // Process instant ₹2 refund ONLY if verified as an exact ₹2 AutoPay mandate verification (never on paid plans)
     if (paymentId && paymentId.startsWith("pay_")) {
       try {
-        await refundRazorpayPayment(paymentId, 200, {
-          reason: "AutoPay Verification Token Immediate Reversal",
-          notes: { userId: userId || "", subscriptionId: subscriptionId || "" },
-        });
+        const pDetails = await callRazorpayApi(`/payments/${paymentId}`);
+        const isAutoPayToken =
+          pDetails &&
+          Number(pDetails.amount) === 200 &&
+          pDetails.notes?.record_type !== "SUBSCRIPTION_PAYMENT" &&
+          pDetails.notes?.isTrial !== "false" &&
+          (Boolean(subscriptionId) ||
+            Boolean(pDetails.subscription_id) ||
+            Boolean(pDetails.invoice_id) ||
+            pDetails.notes?.isTrial === "true");
+
+        if (isAutoPayToken) {
+          await refundRazorpayPayment({
+            paymentId,
+            amountInPaise: 200,
+            autopayVerificationOnly: true,
+            verifiedSubscriptionId: subscriptionId || pDetails.subscription_id || undefined,
+            notes: {
+              reason: "AutoPay Verification Token Instant Reversal",
+              userId: userId || "",
+              subscriptionId: subscriptionId || "",
+            },
+          });
+        }
       } catch (rfErr: any) {
         console.warn("Auto refund notice in callback:", rfErr.message);
       }
@@ -155,18 +183,9 @@ async function handleCallback(req: NextRequest) {
     );
     const response = NextResponse.redirect(redirectUrl, 303);
 
-    // Ensure session cookie is refreshed
+    // Ensure cryptographically signed session cookie is refreshed
     if (userId) {
-      response.cookies.set("visroslot_session", userId, {
-        path: "/",
-        maxAge: 604800,
-        sameSite: "lax",
-      });
-      response.cookies.set("slotora_session", userId, {
-        path: "/",
-        maxAge: 604800,
-        sameSite: "lax",
-      });
+      setSignedUserSessionCookies(response, userId);
     }
 
     return response;

@@ -23,22 +23,20 @@ service firebase.storage {
         request.resource.contentType.matches('image/(jpeg|png|webp|svg\\+xml)');
     }
 
-    // Business logos and branding assets
+    // Business logos and branding assets (Scoped strictly to verified business owner)
     match /businesses/{businessId}/{allPaths=**} {
       allow read: if true;
       allow write: if isSuperAdmin() || (
         isAuthenticated() &&
         isValidImage() &&
-        (
-          // If Firestore security cross-checks or matching owner claim
-          request.auth.uid != null
-        )
+        firestore.exists(/databases/(default)/documents/businesses/$(businessId)) &&
+        firestore.get(/databases/(default)/documents/businesses/$(businessId)).data.owner_id == request.auth.uid
       );
     }
 
     // User & Customer Profile Images
     match /users/{userId}/{allPaths=**} {
-      allow read: if true;
+      allow read: if isSuperAdmin() || (isAuthenticated() && request.auth.uid == userId);
       allow write: if isSuperAdmin() || (
         isAuthenticated() &&
         request.auth.uid == userId &&
@@ -48,7 +46,7 @@ service firebase.storage {
 
     // Default deny for all other paths
     match /{allPaths=**} {
-      allow read: if true;
+      allow read: if isSuperAdmin();
       allow write: if isSuperAdmin();
     }
   }

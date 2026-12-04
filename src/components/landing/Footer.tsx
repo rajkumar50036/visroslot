@@ -16,32 +16,32 @@ export default function Footer() {
   };
 
   return (
-    <footer className="bg-[#FAF9F6] dark:bg-[#0E1513] text-[#4B5751] dark:text-[#A6B5AD] text-sm border-t border-[#E6EBE5] dark:border-[#22322D] transition-colors duration-200">
+    <footer className="bg-[#F8FAF8] dark:bg-[#0E1513] text-[#66736A] dark:text-[#A6B5AD] text-sm border-t border-[#E8EDE9] dark:border-[#22322D] transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-[#E6EBE5] dark:border-[#22322D]">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-[#E8EDE9] dark:border-[#22322D]">
           {/* Brand Column */}
           <div className="lg:col-span-5 space-y-4">
             <VisroSlotLogo size="md" href="/" />
 
-            <p className="text-sm text-[#4B5751] dark:text-[#A6B5AD] leading-relaxed max-w-sm">
+            <p className="text-sm text-[#66736A] dark:text-[#A6B5AD] leading-relaxed max-w-sm">
               Manage appointments, organize your team, and let customers book online from one simple workspace.
             </p>
 
-            <div className="pt-1 flex flex-wrap items-center gap-5 text-sm text-[#161B18] dark:text-[#F2F4F2]">
+            <div className="pt-1 flex flex-wrap items-center gap-5 text-sm text-[#202923] dark:text-[#F2F4F2]">
               <a
                 href={VISRO_PHONE_TEL}
-                className="inline-flex items-center gap-1.5 hover:text-[#123C30] dark:hover:text-[#C6A15B] transition-colors tabular-nums"
+                className="inline-flex items-center gap-1.5 hover:text-[#046A38] dark:hover:text-[#C6A15B] transition-colors tabular-nums"
               >
-                <Phone className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B]" />
+                <Phone className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B]" />
                 <span>{VISRO_PHONE}</span>
               </a>
               <a
                 href={VISRO_INSTAGRAM_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 hover:text-[#123C30] dark:hover:text-[#C6A15B] transition-colors"
+                className="inline-flex items-center gap-1.5 hover:text-[#046A38] dark:hover:text-[#C6A15B] transition-colors"
               >
-                <Instagram className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B]" />
+                <Instagram className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B]" />
                 <span>@visroslot</span>
               </a>
             </div>
@@ -49,14 +49,14 @@ export default function Footer() {
 
           {/* Product Column */}
           <div className="lg:col-span-3 space-y-3">
-            <div className="text-sm font-semibold text-[#161B18] dark:text-[#F2F4F2]">
+            <div className="text-sm font-semibold text-[#202923] dark:text-[#F2F4F2]">
               Product
             </div>
             <ul className="space-y-2.5 text-sm">
               <li>
                 <Link
                   href="/#features"
-                  className="hover:text-[#161B18] dark:hover:text-[#F2F4F2] transition-colors"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
                   Features
                 </Link>
@@ -64,7 +64,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/#pricing"
-                  className="hover:text-[#161B18] dark:hover:text-[#F2F4F2] transition-colors"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
                   Pricing
                 </Link>
@@ -72,7 +72,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/#faq"
-                  className="hover:text-[#161B18] dark:hover:text-[#F2F4F2] transition-colors"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
                   FAQ
                 </Link>
@@ -80,7 +80,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/login"
-                  className="text-[#123C30] dark:text-[#C6A15B] font-medium hover:underline"
+                  className="text-[#046A38] dark:text-[#C6A15B] font-medium hover:underline"
                 >
                   Sign in / Get Started
                 </Link>
@@ -90,14 +90,14 @@ export default function Footer() {
 
           {/* Legal & Support Column */}
           <div className="lg:col-span-4 space-y-3">
-            <div className="text-sm font-semibold text-[#161B18] dark:text-[#F2F4F2]">
+            <div className="text-sm font-semibold text-[#202923] dark:text-[#F2F4F2]">
               Company &amp; Privacy
             </div>
             <ul className="space-y-2.5 text-sm">
               <li>
                 <Link
                   href="/about"
-                  className="hover:text-[#161B18] dark:hover:text-[#F2F4F2] transition-colors"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
                   About VISROSLOT
                 </Link>
@@ -105,7 +105,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/contact"
-                  className="hover:text-[#161B18] dark:hover:text-[#F2F4F2] transition-colors"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
                   Contact Support
                 </Link>
@@ -113,7 +113,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/privacy"
-                  className="hover:text-[#161B18] dark:hover:text-[#F2F4F2] transition-colors"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
                   Privacy Notice (DPDP)
                 </Link>
@@ -121,7 +121,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/privacy/requests"
-                  className="text-[#123C30] dark:text-[#C6A15B] font-medium hover:underline"
+                  className="text-[#046A38] dark:text-[#C6A15B] font-medium hover:underline"
                 >
                   Data Principal Rights Portal
                 </Link>
@@ -129,7 +129,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/terms"
-                  className="hover:text-[#161B18] dark:hover:text-[#F2F4F2] transition-colors"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
                   Terms &amp; Cancellation Policy
                 </Link>
@@ -143,19 +143,19 @@ export default function Footer() {
             © {new Date().getFullYear()} VISROSLOT. All rights reserved.
           </div>
           <div className="flex items-center gap-6">
-            <Link href="/privacy" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
+            <Link href="/privacy" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">
               Privacy
             </Link>
-            <Link href="/terms" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
+            <Link href="/terms" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">
               Terms
             </Link>
-            <Link href="/cancellation-policy" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
+            <Link href="/cancellation-policy" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">
               Cancellation
             </Link>
             <button
               type="button"
               onClick={scrollToTop}
-              className="text-[#123C30] dark:text-[#C6A15B] font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
+              className="text-[#046A38] dark:text-[#C6A15B] font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
               <span>Top</span>
               <ArrowUp className="w-3.5 h-3.5" />

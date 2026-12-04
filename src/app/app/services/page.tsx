@@ -324,7 +324,7 @@ export default function ServicesManagementPage() {
             <form onSubmit={handleSave} className="space-y-4">
               <div>
                 <label className="block text-xs font-mono uppercase tracking-wider text-navy-600 mb-1">
-                  Service Name *
+                  Service Name
                 </label>
                 <input
                   type="text"
@@ -339,7 +339,7 @@ export default function ServicesManagementPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-mono uppercase tracking-wider text-navy-600 mb-1">
-                    Price in INR (₹) *
+                    Price in INR (₹)
                   </label>
                   <input
                     type="number"
@@ -353,7 +353,7 @@ export default function ServicesManagementPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-mono uppercase tracking-wider text-navy-600 mb-1">
-                    Duration (Minutes) *
+                    Duration (Minutes)
                   </label>
                   <select
                     value={formDuration}

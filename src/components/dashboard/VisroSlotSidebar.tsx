@@ -84,8 +84,8 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
             setIsFounder(true);
             setIsPaid(true);
             setIsExpired(false);
-            setBusinessName("Rajkumar Headquarters");
-            setBusinessSlug("rajkumar-hq");
+            setBusinessName("Platform Headquarters");
+            setBusinessSlug("visroslot-hq");
             return;
           }
 
@@ -166,7 +166,6 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
 
   const navItems = [
     { href: "/app/overview", label: "Overview", icon: LayoutDashboard },
-    { href: "/app/ai", label: "Owner AI", icon: Sparkles },
     { href: "/app/appointments", label: "Appointments", icon: CalendarCheck2 },
     { href: "/app/calendar", label: "Calendar Matrix", icon: CalendarDays },
     { href: "/app/services", label: "Services", icon: Layers },
@@ -270,13 +269,13 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
               </div>
               <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-navy-900">
                 <div className="flex items-center gap-1.5 truncate">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#046A38]"></span>
                   <span className="text-[11px] text-slate-900 dark:text-navy-200 font-bold truncate font-mono">
                     {businessName}
                   </span>
                 </div>
                 {isFounder && (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-gold-400 text-navy-950 shadow-xs">
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-[#046A38] text-white">
                     FOUNDER
                   </span>
                 )}
@@ -285,10 +284,10 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
 
             {/* Client Link Box - Unlocked automatically after payment or 7-day trial authorization */}
             {isPaid || isFounder ? (
-              <div className="p-3 rounded-2xl bg-emerald-500/10 dark:bg-navy-900/90 border border-emerald-500/30 dark:border-emerald-500/30 space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-mono tracking-wider uppercase text-emerald-700 dark:text-emerald-400">
+              <div className="p-3 rounded-xl bg-[#DDF3E5]/50 dark:bg-navy-900/90 border border-[#046A38]/25 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-mono tracking-wider uppercase text-[#046A38] dark:text-emerald-400">
                   <span className="flex items-center gap-1.5 font-bold">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#046A38]"></span>
                     Public Link Unlocked
                   </span>
                   {businessSlug && (
@@ -389,10 +388,10 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
               href="https://www.instagram.com/visroslot?rpxt=dGNmc2E4eGR5c3J0"
               target="_blank"
               rel="noopener noreferrer"
-              className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-navy-900/60 dark:hover:bg-navy-900 border border-slate-200 dark:border-gold-500/20 text-center font-mono text-[11px] text-slate-600 dark:text-slate-400 hover:text-pink-600 dark:hover:text-pink-400 transition-colors flex items-center justify-center gap-1.5"
+              className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-navy-900/60 dark:hover:bg-navy-900 border border-slate-200 dark:border-gold-500/20 text-center font-mono text-[11px] text-slate-600 dark:text-slate-400 hover:text-[#046A38] dark:hover:text-[#C49A46] transition-colors flex items-center justify-center gap-1.5"
               title="Help & Support on Instagram"
             >
-              <Instagram className="w-3.5 h-3.5 opacity-80 text-pink-600 dark:text-pink-400" />
+              <Instagram className="w-3.5 h-3.5 opacity-80 text-[#046A38] dark:text-[#C49A46]" />
               <span>Help: @visroslot</span>
             </a>
 

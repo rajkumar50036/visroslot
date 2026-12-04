@@ -2,10 +2,16 @@ import { NextResponse } from "next/server";
 import {
   verifySuperAdminSession,
   logAdminAudit,
+  normalizeAdminMobile,
+  verifyAdminPasscode,
   SUPER_ADMIN_EMAIL,
+  SUPER_ADMIN_MOBILE,
   SUPER_ADMIN_UID,
 } from "@/lib/auth/superAdmin";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { signTokenPayload } from "@/lib/privacy/dpdpEngine";
+import { clearUserSessionCookies, setSignedUserSessionCookies } from "@/lib/auth/serverAuth";
+import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 
 export async function GET(request: Request) {
   const result = await verifySuperAdminSession(request);
@@ -26,58 +32,127 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const ip = request.headers.get("x-forwarded-for") || "unknown";
     const body = await request.json();
-    let { uid, email, idToken } = body;
+    let { uid, email, idToken, mobile, password, loginMethod } = body;
 
-    // Decode idToken payload if provided
-    if (idToken && typeof idToken === "string") {
-      try {
-        const parts = idToken.split(".");
-        if (parts.length === 3) {
-          const payload = JSON.parse(Buffer.from(parts[1], "base64").toString("utf8"));
-          if (payload.sub && !uid) uid = payload.sub;
-          if (payload.email && !email) email = payload.email;
-        }
-      } catch (e) {
-        console.warn("Failed to parse idToken payload:", e);
-      }
-    }
+    let activeUid = SUPER_ADMIN_UID;
+    let resolvedEmail = SUPER_ADMIN_EMAIL;
+    let authType: "MOBILE_PASSCODE" | "FIREBASE_TOKEN" = "FIREBASE_TOKEN";
 
-    const normalizedEmail = (email || "").toLowerCase().trim();
-
-    // Verify authorized administrator identity
-    const isAuthorizedEmail = normalizedEmail === SUPER_ADMIN_EMAIL.toLowerCase();
-    const isAuthorizedUid = uid === SUPER_ADMIN_UID;
-
-    if (!isAuthorizedEmail && !isAuthorizedUid) {
-      await logAdminAudit({
-        admin_uid: uid || "UNKNOWN",
-        admin_email: normalizedEmail || "UNKNOWN",
-        action: "ADMIN_LOGIN_REJECTED",
-        target_type: "session",
-        outcome: "FAILURE",
-        metadata: { reason: "EMAIL_OR_UID_NOT_AUTHORIZED", attemptedEmail: normalizedEmail, attemptedUid: uid },
-        ip_address: request.headers.get("x-forwarded-for") || "unknown",
-        user_agent: request.headers.get("user-agent") || "unknown",
+    if (loginMethod === "mobile" || (mobile && password)) {
+      const rateCheck = await checkDistributedRateLimit({
+        prefix: "admin_mobile_login",
+        req: request,
+        limit: 12,
+        windowSeconds: 300,
       });
+      if (!rateCheck.allowed) {
+        return NextResponse.json(
+          { error: "Too many login attempts. Please wait a few minutes and try again." },
+          { status: 429 }
+        );
+      }
 
-      return NextResponse.json(
-        { error: "Access Restricted: You are not authorized to access the Super Admin console." },
-        { status: 403 }
-      );
+      const normalizedMobile = normalizeAdminMobile(mobile);
+      const isValidMobile = normalizedMobile === SUPER_ADMIN_MOBILE;
+      const isValidPass = verifyAdminPasscode(password);
+
+      if (!isValidMobile || !isValidPass) {
+        await logAdminAudit({
+          admin_uid: "UNKNOWN",
+          admin_email: normalizedMobile || "UNKNOWN_MOBILE",
+          action: "ADMIN_LOGIN_REJECTED",
+          target_type: "session",
+          outcome: "FAILURE",
+          metadata: { reason: "INVALID_MOBILE_OR_PASSCODE", attemptedMobile: normalizedMobile },
+          ip_address: ip,
+          user_agent: request.headers.get("user-agent") || "unknown",
+        });
+
+        return NextResponse.json(
+          { error: "Invalid mobile number or password." },
+          { status: 401 }
+        );
+      }
+
+      authType = "MOBILE_PASSCODE";
+      activeUid = SUPER_ADMIN_UID;
+      resolvedEmail = SUPER_ADMIN_EMAIL;
+    } else {
+      // Require cryptographic Firebase idToken verification when API key is configured
+      const fbApiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
+      if (fbApiKey && !fbApiKey.includes("placeholder")) {
+        if (!idToken || typeof idToken !== "string") {
+          return NextResponse.json(
+            { error: "Verified Firebase authentication token is required." },
+            { status: 401 }
+          );
+        }
+        const verifyRes = await fetch(
+          `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${fbApiKey}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ idToken }),
+          }
+        );
+        if (!verifyRes.ok) {
+          return NextResponse.json(
+            { error: "Invalid or expired Firebase authentication token." },
+            { status: 401 }
+          );
+        }
+        const vJson = await verifyRes.json();
+        const fbUser = vJson?.users?.[0];
+        if (!fbUser?.localId) {
+          return NextResponse.json(
+            { error: "Unable to resolve verified Firebase identity." },
+            { status: 401 }
+          );
+        }
+        uid = fbUser.localId;
+        email = fbUser.email || email;
+      }
+
+      const normalizedEmail = (email || "").toLowerCase().trim();
+
+      // Verify authorized administrator identity
+      const isAuthorizedEmail = normalizedEmail === SUPER_ADMIN_EMAIL.toLowerCase();
+      const isAuthorizedUid = uid === SUPER_ADMIN_UID;
+
+      if (!isAuthorizedEmail && !isAuthorizedUid) {
+        await logAdminAudit({
+          admin_uid: uid || "UNKNOWN",
+          admin_email: normalizedEmail || "UNKNOWN",
+          action: "ADMIN_LOGIN_REJECTED",
+          target_type: "session",
+          outcome: "FAILURE",
+          metadata: { reason: "EMAIL_OR_UID_NOT_AUTHORIZED", attemptedEmail: normalizedEmail, attemptedUid: uid },
+          ip_address: ip,
+          user_agent: request.headers.get("user-agent") || "unknown",
+        });
+
+        return NextResponse.json(
+          { error: "Access Restricted: You are not authorized to access the Super Admin console." },
+          { status: 403 }
+        );
+      }
+
+      activeUid = uid || SUPER_ADMIN_UID;
+      resolvedEmail = normalizedEmail || SUPER_ADMIN_EMAIL;
     }
-
-    const activeUid = uid || SUPER_ADMIN_UID;
 
     // Verify Firestore User Record
     const { db } = getFirebaseAdmin();
-    if (db && uid) {
-      const userRef = db.collection("users").doc(uid);
+    if (db && activeUid) {
+      const userRef = db.collection("users").doc(activeUid);
       const userDoc = await userRef.get();
       if (!userDoc.exists) {
         await userRef.set({
-          id: uid,
-          email: normalizedEmail,
+          id: activeUid,
+          email: resolvedEmail,
+          phone: SUPER_ADMIN_MOBILE,
           role: "SUPER_ADMIN",
           is_super_admin: true,
           created_at: new Date().toISOString(),
@@ -102,7 +177,15 @@ export async function POST(request: Request) {
       },
     });
 
-    // Set 7-day session cookie
+    // Set cryptographic HttpOnly admin signature cookie + compatibility cookies
+    response.cookies.set("visroslot_admin_sig", signTokenPayload(activeUid), {
+      path: "/",
+      maxAge: 604800,
+      sameSite: "lax",
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+    });
+
     response.cookies.set("visroslot_admin_session", activeUid, {
       path: "/",
       maxAge: 604800,
@@ -111,13 +194,7 @@ export async function POST(request: Request) {
       secure: process.env.NODE_ENV === "production",
     });
 
-    response.cookies.set("visroslot_session", activeUid, {
-      path: "/",
-      maxAge: 604800,
-      sameSite: "lax",
-      httpOnly: false,
-      secure: process.env.NODE_ENV === "production",
-    });
+    setSignedUserSessionCookies(response, activeUid);
 
     // Record login in immutable audit log
     await logAdminAudit({
@@ -126,8 +203,8 @@ export async function POST(request: Request) {
       action: "ADMIN_LOGIN",
       target_type: "session",
       outcome: "SUCCESS",
-      metadata: { login_method: idToken ? "FIREBASE_TOKEN" : "PASSWORD" },
-      ip_address: request.headers.get("x-forwarded-for") || "unknown",
+      metadata: { login_method: authType },
+      ip_address: ip,
       user_agent: request.headers.get("user-agent") || "unknown",
     });
 
@@ -155,5 +232,7 @@ export async function DELETE(request: Request) {
 
   const response = NextResponse.json({ success: true });
   response.cookies.delete("visroslot_admin_session");
+  response.cookies.delete("visroslot_admin_sig");
+  clearUserSessionCookies(response);
   return response;
 }

@@ -5,7 +5,6 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Navbar from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
-import JourneyStepIndicator from "@/components/onboarding/JourneyStepIndicator";
 
 // Code-split below-the-fold sections for fast initial load and mobile performance
 const Features = dynamic(() => import("@/components/landing/Features"), {
@@ -58,6 +57,9 @@ export default function VisroSlotLandingPage() {
             document.cookie = `visroslot_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
             document.cookie = `slotora_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
           }
+          import("@/lib/auth/clientAuthFetch").then(({ syncServerSessionCookie }) =>
+            syncServerSessionCookie(user)
+          ).catch(() => {});
 
           if (!db) {
             setIsSignedInUnpaid(true);
@@ -96,13 +98,7 @@ export default function VisroSlotLandingPage() {
     <div className="min-h-screen bg-[#FAF9F6] text-[#161B18] dark:bg-[#0E1513] dark:text-[#F2F4F2] font-sans transition-colors duration-200 selection:bg-[#123C30] selection:text-white">
       <Navbar />
 
-      {isSignedInUnpaid && (
-        <div className="pt-16">
-          <JourneyStepIndicator activeStep={2} />
-        </div>
-      )}
-
-      <main className={isSignedInUnpaid ? "" : "pt-0"}>
+      <main>
         <Hero isSignedIn={isSignedInUnpaid} />
         <Features />
         <Pricing />

@@ -85,8 +85,8 @@ export default function SupportPage() {
       {/* Top 3 Direct Support Channels */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="p-6 rounded-3xl bg-navy-950 text-white border border-gold-500/30 shadow-gold space-y-3">
-          <span className="font-mono text-[10px] font-bold text-pink-400 uppercase tracking-wider flex items-center gap-1.5">
-            <Instagram className="w-3.5 h-3.5 text-pink-400" /> INSTAGRAM HELP & SUPPORT
+          <span className="font-mono text-[10px] font-bold text-[#C49A46] uppercase tracking-wider flex items-center gap-1.5">
+            <Instagram className="w-3.5 h-3.5 text-[#C49A46]" /> INSTAGRAM HELP & SUPPORT
           </span>
           <h3 className="font-display text-lg font-bold">Official Instagram DM</h3>
           <p className="text-xs text-navy-300">
@@ -97,16 +97,16 @@ export default function SupportPage() {
               href="https://www.instagram.com/visroslot?rpxt=dGNmc2E4eGR5c3J0"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-mono text-sm font-black text-gold-300 hover:text-pink-300 hover:underline flex items-center gap-1.5"
+              className="font-mono text-sm font-black text-[#C49A46] hover:text-white hover:underline flex items-center gap-1.5"
             >
-              <Instagram className="w-4 h-4 text-pink-400" />
+              <Instagram className="w-4 h-4 text-[#C49A46]" />
               <span>@visroslot</span>
             </a>
           </div>
         </div>
 
         <div className="p-6 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-3">
-          <span className="font-mono text-[10px] font-bold text-orange-600 uppercase tracking-wider flex items-center gap-1.5">
+          <span className="font-mono text-[10px] font-bold text-[#046A38] uppercase tracking-wider flex items-center gap-1.5">
             <Mail className="w-3.5 h-3.5" /> DEDICATED INBOX
           </span>
           <h3 className="font-display text-lg font-bold text-navy-950">Architecture & Data</h3>
@@ -166,7 +166,7 @@ export default function SupportPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-mono uppercase tracking-wider text-navy-600 mb-1.5">
-                  Subject / Topic *
+                  Subject / Topic
                 </label>
                 <input
                   type="text"
@@ -196,7 +196,7 @@ export default function SupportPage() {
 
             <div>
               <label className="block text-xs font-mono uppercase tracking-wider text-navy-600 mb-1.5">
-                Detailed Message *
+                Detailed Message
               </label>
               <textarea
                 rows={4}

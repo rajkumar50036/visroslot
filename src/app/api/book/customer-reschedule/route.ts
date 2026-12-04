@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { sendAppointmentNotification } from "@/lib/notifications/appointmentNotifications";
+import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,15 @@ function normalizePhone(p: string): string {
 
 export async function POST(req: NextRequest) {
   try {
+    const rl = await checkDistributedRateLimit({
+      prefix: "cust_reschedule",
+      req,
+      limit: 15,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "RATE_LIMITED", message: "Too many reschedule attempts." }, { status: 429 });
+    }
     const body = await req.json().catch(() => null);
     if (!body) {
       return NextResponse.json({ error: "BAD_REQUEST", message: "Request payload required." }, { status: 400 });
@@ -78,47 +88,74 @@ export async function POST(req: NextRequest) {
 
     const businessId = apptData.business_id;
 
-    // 3. Double-Booking Prevention on the new slot
     const startTimeClean = newStartTime.length === 5 ? `${newStartTime}:00` : newStartTime;
     const endTimeClean = newEndTime.length === 5 ? `${newEndTime}:00` : newEndTime;
 
-    let clashQuery = db
-      .collection("appointments")
-      .where("business_id", "==", businessId)
-      .where("appointment_date", "==", newDate)
-      .where("start_time", "==", startTimeClean);
+    const toMin = (t: string) => {
+      const [h, m] = (t || "09:00").split(":").map(Number);
+      return (h || 0) * 60 + (m || 0);
+    };
+    const newStartMin = toMin(startTimeClean);
+    const newEndMin = toMin(endTimeClean);
 
-    if (apptData.staff_id) {
-      clashQuery = clashQuery.where("staff_id", "==", apptData.staff_id);
-    }
-
-    const clashSnap = await clashQuery.get();
-    const activeClash = clashSnap.docs.find((d: any) => {
-      if (d.id === apptDoc.id) return false; // Ignore the appointment itself
-      const st = (d.data().status || "").toUpperCase();
-      return st !== "CANCELLED" && st !== "NO_SHOW";
-    });
-
-    if (activeClash) {
-      return NextResponse.json(
-        { error: "SLOT_UNAVAILABLE", message: "This slot is no longer available. Please select another time." },
-        { status: 409 }
-      );
-    }
-
-    // 4. Update the appointment atomically
     const previousDate = apptData.appointment_date;
     const previousTime = apptData.start_time;
     const nowIso = new Date().toISOString();
 
-    await apptDoc.ref.update({
-      appointment_date: newDate,
-      start_time: startTimeClean,
-      end_time: endTimeClean,
-      rescheduled_at: nowIso,
-      updated_at: nowIso,
-      status: "CONFIRMED",
-    });
+    try {
+      await db.runTransaction(async (tx: any) => {
+        const lockRef = db.collection("slot_locks").doc(`${businessId}_${newDate}`);
+        const lockSnap = await tx.get(lockRef);
+
+        let clashQuery = db
+          .collection("appointments")
+          .where("business_id", "==", businessId)
+          .where("appointment_date", "==", newDate);
+        if (apptData.staff_id) {
+          clashQuery = clashQuery.where("staff_id", "==", apptData.staff_id);
+        }
+
+        const clashSnap = await tx.get(clashQuery);
+        const activeClash = clashSnap.docs.find((d: any) => {
+          if (d.id === apptDoc.id) return false;
+          const existing = d.data();
+          const st = (existing.status || "").toUpperCase();
+          if (st === "CANCELLED" || st === "NO_SHOW") return false;
+          const exStart = toMin(existing.start_time);
+          const exEnd = existing.end_time ? toMin(existing.end_time) : exStart + 30;
+          return newStartMin < exEnd && newEndMin > exStart;
+        });
+
+        if (activeClash) {
+          throw new Error("DOUBLE_BOOKING_CONFLICT");
+        }
+
+        const prevSeq = lockSnap.exists ? Number(lockSnap.data()?.seq || 0) : 0;
+        tx.set(lockRef, {
+          business_id: businessId,
+          appointment_date: newDate,
+          seq: prevSeq + 1,
+          updated_at: nowIso,
+        });
+
+        tx.update(apptDoc.ref, {
+          appointment_date: newDate,
+          start_time: startTimeClean,
+          end_time: endTimeClean,
+          rescheduled_at: nowIso,
+          updated_at: nowIso,
+          status: "CONFIRMED",
+        });
+      });
+    } catch (txErr: any) {
+      if (txErr.message === "DOUBLE_BOOKING_CONFLICT") {
+        return NextResponse.json(
+          { error: "SLOT_UNAVAILABLE", message: "This slot overlaps an existing booking. Please select another time." },
+          { status: 409 }
+        );
+      }
+      throw txErr;
+    }
 
     // 5. Send Rescheduled Notification
     try {

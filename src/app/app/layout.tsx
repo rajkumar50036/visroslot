@@ -9,7 +9,8 @@ import { Menu, LayoutDashboard, CalendarCheck2, CalendarDays, Layers, MoreHorizo
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { RealtimeAppointmentAlerts } from "@/components/dashboard/RealtimeAppointmentAlerts";
 import { getFirebaseClient } from "@/lib/firebase/client";
-import { collection, query, where, getDocs } from "firebase/firestore";
+import { authFetch, syncServerSessionCookie } from "@/lib/auth/clientAuthFetch";
+import { collection, query, where, getDocs, doc, getDoc } from "firebase/firestore";
 import { getUserPersonalBusiness } from "@/lib/auth/userBusiness";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -22,6 +23,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (!isConfigured || !db) return;
 
     const unsubscribe = auth?.onAuthStateChanged(async (user) => {
+      if (user) {
+        await syncServerSessionCookie(user);
+      }
       const uid =
         user?.uid ||
         (typeof document !== "undefined"
@@ -40,6 +44,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           );
           if (!busSnap.empty) {
             setBusinessId(busSnap.docs[0].id);
+          } else {
+            const resumeRes = await authFetch("/api/onboarding/resume", { cache: "no-store" }).catch(() => null);
+            if (resumeRes?.ok) {
+              const resumeData = await resumeRes.json().catch(() => null);
+              if (resumeData?.businessId) {
+                setBusinessId(resumeData.businessId);
+              }
+            }
           }
         }
       } catch (e) {
@@ -81,7 +93,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <VisroSlotSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       {/* Main App Content Area: 100% full screen on mobile, offset by lg:ml-64 on desktop */}
-      <main className="w-full lg:ml-64 flex-1 min-h-[calc(100vh-53px)] lg:min-h-screen p-3.5 sm:p-6 lg:p-10 pb-24 lg:pb-10 bg-slate-50/60 dark:bg-navy-950/95 overflow-x-hidden transition-colors duration-200">
+      <main className="w-full lg:ml-64 flex-1 min-h-[calc(100vh-53px)] lg:min-h-screen p-4 sm:p-6 lg:p-10 pb-24 lg:pb-10 bg-[#F8FAF8] dark:bg-navy-950/95 overflow-x-hidden transition-colors duration-200">
         <div className="max-w-7xl mx-auto w-full">{children}</div>
       </main>
 

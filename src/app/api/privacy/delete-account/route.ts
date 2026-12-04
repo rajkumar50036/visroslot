@@ -1,108 +1,85 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { setDocumentRest, getDocumentRest } from "@/lib/firebase/firestoreRest";
+import { executeDataErasure } from "@/lib/privacy/dpdpEngine";
+import { clearUserSessionCookies, resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
+import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 
 export async function POST(req: NextRequest) {
   try {
-    const sessionUserId =
-      req.cookies.get("visroslot_session")?.value ||
-      req.cookies.get("slotora_session")?.value;
-
-    let targetUserId = sessionUserId;
-
-    try {
-      const body = await req.json();
-      if (body.userId && (!targetUserId || body.userId === targetUserId)) {
-        targetUserId = body.userId;
-      }
-    } catch {
-      // Body is optional
+    const rl = await checkDistributedRateLimit({
+      prefix: "privacy_delete",
+      req,
+      limit: 5,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "RATE_LIMITED", message: "Too many account deletion requests. Please wait a minute." },
+        { status: 429 }
+      );
     }
 
-    if (!targetUserId) {
+    const { db } = getFirebaseAdmin();
+    if (!db) {
+      return NextResponse.json({ error: "Database service unavailable." }, { status: 503 });
+    }
+
+    const authUser = await resolveAuthenticatedUser(req, db);
+    if (!authUser) {
       return NextResponse.json(
         { error: "Authentication required to request account deletion." },
         { status: 401 }
       );
     }
 
-    const { db, isConfigured } = getFirebaseAdmin();
+    const targetUserId = authUser.uid;
+    const body = await req.json().catch(() => ({}));
+    if (body?.userId && body.userId !== targetUserId) {
+      return NextResponse.json(
+        { error: "Forbidden: You can only delete your own account." },
+        { status: 403 }
+      );
+    }
+
     const timestamp = new Date().toISOString();
+    const uData = authUser.userData || {};
+
+    const erasureSummary = await executeDataErasure({
+      db,
+      userId: targetUserId,
+      email: uData.email || authUser.email || null,
+      phone: uData.phone || uData.mobile || null,
+    });
 
     const deletionAudit = {
       user_id: targetUserId,
       deleted_at: timestamp,
       status: "ANONYMIZED",
       dpdp_erasure_requested: true,
-      legal_tax_retention_retained: true,
-      role: "CUSTOMER",
+      legal_tax_retention_retained: erasureSummary.statutoryFinancialRecordsRetained > 0,
+      summary: erasureSummary,
+      role: uData.role || "CUSTOMER",
     };
 
-    if (db && isConfigured) {
-      try {
-        const userRef = db.collection("users").doc(targetUserId);
-        const userSnap = await userRef.get();
-        if (userSnap.exists) {
-          const uData = userSnap.data() || {};
-          deletionAudit.role = uData.role || "CUSTOMER";
-
-          await userRef.update({
-            fullName: "Deleted User (DPDP Anonymized)",
-            phone: "+91 0000000000",
-            email: `deleted_${targetUserId.slice(0, 8)}@visroslot.anonymized`,
-            customerPhotoURL: "",
-            photoURL: "",
-            avatar_url: "",
-            status: "DELETED",
-            deleted: true,
-            deleted_at: timestamp,
-            anonymized_at: timestamp,
-          });
-
-          // If owner, pause linked businesses to prevent new bookings
-          if (uData.role === "OWNER" || uData.business_id) {
-            const bizQuery = await db
-              .collection("businesses")
-              .where("owner_id", "==", targetUserId)
-              .get();
-
-            for (const bDoc of bizQuery.docs) {
-              await bDoc.ref.update({
-                publicBookingStatus: "PAUSED",
-                status: "SUSPENDED",
-                paused_reason: "OWNER_ACCOUNT_DELETED",
-                updated_at: timestamp,
-              });
-            }
-          }
-        }
-
-        // Record deletion request audit log
-        await db.collection("privacy_deletions").doc(`del_${targetUserId}_${Date.now()}`).set(deletionAudit);
-      } catch (adminErr) {
-        console.warn("Direct Firestore deletion update failed, attempting REST update:", adminErr);
-        await setDocumentRest("privacy_deletions", `del_${targetUserId}_${Date.now()}`, deletionAudit);
-      }
-    } else {
-      await setDocumentRest("privacy_deletions", `del_${targetUserId}_${Date.now()}`, deletionAudit);
-    }
+    await db
+      .collection("privacy_deletions")
+      .doc(`del_${targetUserId}_${Date.now()}`)
+      .set(deletionAudit);
 
     const response = NextResponse.json({
       success: true,
       message:
-        "Your account has been deactivated and your personal details have been anonymized in accordance with Section 12 of the DPDP Act 2023.",
+        "Your account has been deactivated and your personal details have been anonymized while retaining only statutorily required tax/payment records.",
       anonymizedAt: timestamp,
+      summary: erasureSummary,
     });
 
-    // Clear session cookies
-    response.cookies.delete("visroslot_session");
-    response.cookies.delete("slotora_session");
-
+    clearUserSessionCookies(response);
     return response;
-  } catch (error: any) {
-    console.error("Account deletion handler error:", error);
+  } catch (err: any) {
+    console.error("Delete account error:", err);
     return NextResponse.json(
-      { error: error.message || "Failed to process account deletion request." },
+      { error: err.message || "Failed to execute account deletion." },
       { status: 500 }
     );
   }

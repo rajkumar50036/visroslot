@@ -286,7 +286,7 @@ export default function SettingsPage() {
 
             <div>
               <label className="block text-xs font-mono font-bold uppercase tracking-wider text-[#77736D] mb-1">
-                Business Name *
+                Business Name
               </label>
               <input
                 type="text"
@@ -304,7 +304,7 @@ export default function SettingsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-mono font-bold uppercase tracking-wider text-[#77736D] mb-1">
-                  Category *
+                  Category
                 </label>
                 <input
                   type="text"
@@ -318,7 +318,7 @@ export default function SettingsPage() {
 
               <div>
                 <label className="block text-xs font-mono font-bold uppercase tracking-wider text-[#77736D] mb-1">
-                  City *
+                  City
                 </label>
                 <input
                   type="text"
@@ -334,7 +334,7 @@ export default function SettingsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-mono font-bold uppercase tracking-wider text-[#77736D] mb-1">
-                  Official Contact Email *
+                  Official Contact Email
                 </label>
                 <input
                   type="email"
@@ -348,7 +348,7 @@ export default function SettingsPage() {
 
               <div>
                 <label className="block text-xs font-mono font-bold uppercase tracking-wider text-[#77736D] mb-1">
-                  Contact Phone Number *
+                  Contact Phone Number
                 </label>
                 <input
                   type="tel"

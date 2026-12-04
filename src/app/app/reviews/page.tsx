@@ -24,6 +24,7 @@ import {
   Filter,
 } from "lucide-react";
 import { Review } from "@/types/database";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 
 export default function OwnerReviewsPage() {
   const [reviews, setReviews] = useState<any[]>([]);
@@ -72,7 +73,7 @@ export default function OwnerReviewsPage() {
       if (filterStatus !== "ALL") params.set("status", filterStatus);
       if (searchQuery.trim()) params.set("search", searchQuery.trim());
 
-      const res = await fetch(`/api/reviews/owner?${params.toString()}`);
+      const res = await authFetch(`/api/reviews/owner?${params.toString()}`);
       const data = await res.json();
 
       if (!res.ok) {
@@ -108,7 +109,7 @@ export default function OwnerReviewsPage() {
 
     setSavingResponse(true);
     try {
-      const res = await fetch(`/api/reviews/owner/${reviewId}`, {
+      const res = await authFetch(`/api/reviews/owner/${reviewId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -138,7 +139,7 @@ export default function OwnerReviewsPage() {
     if (!confirm("Are you sure you want to remove your response?")) return;
 
     try {
-      const res = await fetch(`/api/reviews/owner/${reviewId}`, {
+      const res = await authFetch(`/api/reviews/owner/${reviewId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "delete_response" }),
@@ -165,7 +166,7 @@ export default function OwnerReviewsPage() {
 
     setSubmittingReport(true);
     try {
-      const res = await fetch(`/api/reviews/owner/${reviewId}`, {
+      const res = await authFetch(`/api/reviews/owner/${reviewId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

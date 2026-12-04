@@ -132,14 +132,32 @@ export async function checkBusinessBookingQuota(
   const busDoc = await db.collection("businesses").doc(businessId).get();
   const busData = busDoc.data() || {};
 
-  // 2. Fetch Subscription
+  // 2. Fetch Subscription (scan all matching rows to pick active/latest instead of limit(1))
   const subQuery = await db
     .collection("subscriptions")
     .where("business_id", "==", businessId)
-    .limit(1)
     .get();
 
-  const subData = !subQuery.empty ? subQuery.docs[0].data() : null;
+  const sortedSubs = [...(subQuery.docs || [])].sort((a: any, b: any) => {
+    const score = (x: any) => {
+      const st = String(x.subscriptionStatus || x.status || "").toUpperCase();
+      if (st === "ACTIVE") return 5;
+      if (st === "TRIALING" || st === "TRIAL") return 4;
+      if (
+        (st === "CANCELLED" || st === "EXPIRED" || st === "HALTED") &&
+        (x.trialEndAt || x.trial_end_at || x.paid_through_date || x.razorpay_subscription_id)
+      ) {
+        return 3;
+      }
+      if (st === "CANCELLED" || st === "EXPIRED" || st === "HALTED") return 2;
+      return 1;
+    };
+    const da = a.data() || {};
+    const dbData = b.data() || {};
+    return score(dbData) - score(da) || String(dbData.updated_at || dbData.created_at || "").localeCompare(String(da.updated_at || da.created_at || ""));
+  });
+
+  const subData = sortedSubs.length > 0 ? sortedSubs[0].data() : null;
 
   // Determine centralized subscription status
   const rawStatus = (
@@ -272,14 +290,19 @@ export async function checkBusinessBookingQuota(
     };
   }
 
-  // 1.5 Legacy / Onboarded Business Access Check
+  // 1.5 Explicit Legacy Internal Test Grant Only (do NOT bypass for regular onboarded or trial stores)
+  const hasCommercialOrTrialRecord = Boolean(
+    subData &&
+      ["TRIALING", "TRIAL", "ACTIVE", "EXPIRED", "CANCELLED", "SUSPENDED", "HALTED"].includes(
+        String(subData.subscriptionStatus || subData.status || "").toUpperCase()
+      )
+  );
   const isTestAccess =
-    (busData.paymentVerified === true && busData.profileCompleted === true) ||
-    busData.sharingLinkUnlocked === true ||
-    busData.plan === "test-access" ||
-    busData.plan === "VISROSLOT TEST ACCESS" ||
-    subData?.plan === "VISROSLOT TEST ACCESS" ||
-    subData?.plan_id === "test-access";
+    !hasCommercialOrTrialRecord &&
+    (busData.plan === "test-access" ||
+      busData.plan === "VISROSLOT TEST ACCESS" ||
+      subData?.plan === "VISROSLOT TEST ACCESS" ||
+      subData?.plan_id === "test-access");
 
   if (isTestAccess) {
     return {
@@ -301,8 +324,18 @@ export async function checkBusinessBookingQuota(
     };
   }
 
-  // 2. 7-DAY FREE TRIAL: Max 10 successful appointments total, max 1 staff
-  if (status === "TRIALING") {
+  // 2. 7-DAY FREE TRIAL: Never pause booking link for AutoPay/expiry during the 7-day trial window
+  const hasTrialRecord = Boolean(
+    status === "TRIALING" ||
+      (status !== "ACTIVE" &&
+        (subData?.is_trial === true ||
+          busData?.is_trial === true ||
+          subData?.trialEndAt ||
+          subData?.trial_end_at ||
+          busData?.trial_ends_at))
+  );
+
+  if (hasTrialRecord) {
     const trialStartIso =
       subData?.trialStartAt ||
       subData?.trial_start_at ||
@@ -331,14 +364,50 @@ export async function checkBusinessBookingQuota(
     });
 
     const trialLimit = 10;
-    const isTrialQuotaReached = trialAppointmentsUsed >= trialLimit;
     const trialDaysRemaining = Math.max(0, Math.ceil((trialEndDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
+    const isTrialQuotaReached = trialAppointmentsUsed >= trialLimit;
+
+    if (!isTrialExpired) {
+      return {
+        businessId,
+        plan: targetPlan,
+        status: "TRIALING",
+        isUnlimited: false,
+        isLifetimeFree: false,
+        quota: trialLimit,
+        currentUsage: trialAppointmentsUsed,
+        remainingSlots: Math.max(0, trialLimit - trialAppointmentsUsed),
+        isQuotaReached: isTrialQuotaReached,
+        canAcceptBooking: !isTrialQuotaReached,
+        isPaused: isTrialQuotaReached,
+        isExpired: false,
+        isTrial: true,
+        trialAppointmentsUsed,
+        trialAppointmentLimit: trialLimit,
+        trialEndAt: trialEndIso,
+        firstPaymentScheduledAt,
+        paidThrough: trialEndIso,
+        nextRenewalAt,
+        mandateStatus,
+        cancellationStatus,
+        publicBookingStatus: isTrialQuotaReached ? "PAUSED" : "ACTIVE",
+        publicBookingPauseReason: isTrialQuotaReached ? "TRIAL_QUOTA_REACHED" : null,
+        periodStart: trialStartIso,
+        periodEnd: trialEndIso,
+        daysActive,
+        daysRemaining: trialDaysRemaining,
+        totalCycleDays: 7,
+        upgradeMessage: isTrialQuotaReached
+          ? "Your 7-day free trial limit of 10 appointments has been reached. Activate your plan to continue accepting appointments."
+          : undefined,
+      };
+    }
 
     if (isTrialExpired) {
       return {
         businessId,
         plan: targetPlan,
-        status: "EXPIRED",
+        status: status === "CANCELLED" ? "CANCELLED" : "EXPIRED",
         isUnlimited: false,
         isLifetimeFree: false,
         quota: trialLimit,
@@ -365,73 +434,9 @@ export async function checkBusinessBookingQuota(
         daysRemaining: 0,
         totalCycleDays: 7,
         upgradeMessage:
-          "Your 7-day free trial has ended and your public booking link is paused. Please purchase a subscription to continue accepting appointments.",
+          "Your 7-day free trial has ended and your public booking link is paused. Please renew or choose a plan to continue accepting appointments.",
       };
     }
-
-    if (isTrialQuotaReached) {
-      return {
-        businessId,
-        plan: targetPlan,
-        status: "TRIALING",
-        isUnlimited: false,
-        isLifetimeFree: false,
-        quota: trialLimit,
-        currentUsage: trialAppointmentsUsed,
-        remainingSlots: 0,
-        isQuotaReached: true,
-        canAcceptBooking: false,
-        isExpired: false,
-        isPaused: true,
-        isTrial: true,
-        trialAppointmentsUsed,
-        trialAppointmentLimit: trialLimit,
-        trialEndAt: trialEndIso,
-        firstPaymentScheduledAt,
-        paidThrough: trialEndIso,
-        nextRenewalAt,
-        mandateStatus,
-        cancellationStatus,
-        publicBookingStatus: "PAUSED",
-        publicBookingPauseReason: "QUOTA_EXCEEDED",
-        periodStart: trialStartIso,
-        periodEnd: trialEndIso,
-        daysActive,
-        daysRemaining: trialDaysRemaining,
-        totalCycleDays: 7,
-        upgradeMessage:
-          "You have reached your 7-day free trial limit of 10 appointments. Upgrade to an active subscription to accept more bookings.",
-      };
-    }
-
-    return {
-      businessId,
-      plan: targetPlan,
-      status: "TRIALING",
-      isUnlimited: false,
-      isLifetimeFree: false,
-      quota: trialLimit,
-      currentUsage: trialAppointmentsUsed,
-      remainingSlots: Math.max(0, trialLimit - trialAppointmentsUsed),
-      isQuotaReached: false,
-      canAcceptBooking: true,
-      isTrial: true,
-      trialAppointmentsUsed,
-      trialAppointmentLimit: trialLimit,
-      trialEndAt: trialEndIso,
-      firstPaymentScheduledAt,
-      paidThrough: trialEndIso,
-      nextRenewalAt,
-      mandateStatus,
-      cancellationStatus,
-      publicBookingStatus: "ACTIVE",
-      publicBookingPauseReason: null,
-      periodStart: trialStartIso,
-      periodEnd: trialEndIso,
-      daysActive,
-      daysRemaining: trialDaysRemaining,
-      totalCycleDays: 7,
-    };
   }
 
   // 3. Check if plan has expired

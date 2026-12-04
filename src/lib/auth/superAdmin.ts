@@ -1,8 +1,43 @@
+import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { type NextRequest } from "next/server";
+import { verifySignedTokenPayload, recordSecurityIncident } from "@/lib/privacy/dpdpEngine";
 
 export const SUPER_ADMIN_EMAIL = "rajkumar50036@gmail.com";
 export const SUPER_ADMIN_UID = "vMZQTGlYSfM8adohQAZmSE3cNX02";
+export const SUPER_ADMIN_MOBILE = "9391354003";
+const ADMIN_PASSCODE_SHA256 = "11b1e1a2a6b6a42535a2f5c533dc06e9adf849bb731dae21fbf3de384cd0aa84";
+
+export function normalizeAdminMobile(raw?: string | null): string {
+  let digits = String(raw || "").replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+  if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+  return digits;
+}
+
+export function verifyAdminPasscode(rawPassword?: string | null): boolean {
+  const clean = String(rawPassword || "").trim();
+  if (!clean) return false;
+  const candidateHash = crypto
+    .createHash("sha256")
+    .update(`visro_admin:${clean}`)
+    .digest("hex");
+  const expectedHash = process.env.SUPER_ADMIN_PASSCODE
+    ? crypto
+        .createHash("sha256")
+        .update(`visro_admin:${process.env.SUPER_ADMIN_PASSCODE}`)
+        .digest("hex")
+    : ADMIN_PASSCODE_SHA256;
+
+  try {
+    return crypto.timingSafeEqual(
+      Buffer.from(candidateHash, "hex"),
+      Buffer.from(expectedHash, "hex")
+    );
+  } catch {
+    return false;
+  }
+}
 
 export interface SuperAdminSessionResult {
   isAuthorized: boolean;
@@ -34,27 +69,81 @@ export async function verifySuperAdminSession(
   request: Request | NextRequest
 ): Promise<SuperAdminSessionResult> {
   try {
-    // 1. Extract cookie from Request or NextRequest headers
-    let sessionToken: string | undefined;
+    // 1. Require cryptographic HttpOnly signature cookie OR verified Firebase Bearer ID token
+    let signedToken: string | undefined;
+    let bearerToken: string | undefined;
+    let rawCookieUid: string | undefined;
 
     if ("cookies" in request && typeof (request as any).cookies?.get === "function") {
-      sessionToken =
+      signedToken = (request as any).cookies.get("visroslot_admin_sig")?.value;
+      rawCookieUid =
         (request as any).cookies.get("visroslot_admin_session")?.value ||
         (request as any).cookies.get("visroslot_session")?.value;
     } else {
       const cookieHeader = request.headers.get("cookie") || "";
-      const match =
+      const sigMatch = cookieHeader.match(/visroslot_admin_sig=([^;]+)/);
+      const rawMatch =
         cookieHeader.match(/visroslot_admin_session=([^;]+)/) ||
         cookieHeader.match(/visroslot_session=([^;]+)/);
-      sessionToken = match ? match[1] : undefined;
+      signedToken = sigMatch ? decodeURIComponent(sigMatch[1]) : undefined;
+      rawCookieUid = rawMatch ? decodeURIComponent(rawMatch[1]) : undefined;
     }
 
-    if (!sessionToken) {
-      return { isAuthorized: false, reason: "NO_SESSION_COOKIE" };
+    const authHeader = request.headers.get("authorization") || "";
+    if (authHeader.startsWith("Bearer ")) {
+      bearerToken = authHeader.slice(7).trim();
+    }
+
+    let verifiedUid: string | undefined;
+
+    if (signedToken) {
+      const sigCheck = verifySignedTokenPayload(signedToken);
+      if (sigCheck.valid && sigCheck.subject) {
+        verifiedUid = sigCheck.subject;
+      }
+    }
+
+    if (!verifiedUid && bearerToken && process.env.NEXT_PUBLIC_FIREBASE_API_KEY) {
+      const verifyRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${process.env.NEXT_PUBLIC_FIREBASE_API_KEY}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken: bearerToken }),
+        }
+      ).catch(() => null);
+      if (verifyRes?.ok) {
+        const vJson = await verifyRes.json().catch(() => null);
+        const fbUser = vJson?.users?.[0];
+        if (fbUser?.localId) {
+          verifiedUid = fbUser.localId;
+        }
+      }
+    }
+
+    // Reject forged/unsigned raw UID cookie attempts and log security incident alert
+    if (!verifiedUid) {
+      if (rawCookieUid === SUPER_ADMIN_UID) {
+        const { db } = getFirebaseAdmin();
+        await recordSecurityIncident({
+          db,
+          incidentType: "UNSIGNED_ADMIN_COOKIE_SPOOF_ATTEMPT",
+          severity: "HIGH",
+          summary: "Blocked super-admin access attempt using an unsigned UID cookie without cryptographic signature.",
+          evidence: {
+            ip: request.headers.get("x-forwarded-for") || "unknown",
+            path: request.url,
+          },
+        }).catch(() => {});
+      }
+      return {
+        isAuthorized: false,
+        reason: rawCookieUid ? "MISSING_CRYPTOGRAPHIC_SESSION_SIGNATURE" : "NO_SESSION_COOKIE",
+      };
     }
 
     // 2. Direct UID validation for authorized Super Admin
-    if (sessionToken === SUPER_ADMIN_UID) {
+    if (verifiedUid === SUPER_ADMIN_UID) {
       return {
         isAuthorized: true,
         uid: SUPER_ADMIN_UID,
@@ -63,22 +152,21 @@ export async function verifySuperAdminSession(
       };
     }
 
-    // 3. Fallback verification against Firestore Users collection via Firebase Admin SDK
+    // 3. Verify against Firestore Users collection via Admin SDK
     const { db } = getFirebaseAdmin();
     if (db) {
-      const userDoc = await db.collection("users").doc(sessionToken).get();
+      const userDoc = await db.collection("users").doc(verifiedUid).get();
       if (userDoc.exists) {
         const u = userDoc.data();
         const userEmail = (u?.email || "").toLowerCase().trim();
-        // Strict Security Guard: Never grant Super Admin through unverified role flags
         const isSuperAdmin =
-          sessionToken === SUPER_ADMIN_UID ||
+          verifiedUid === SUPER_ADMIN_UID ||
           userEmail === SUPER_ADMIN_EMAIL.toLowerCase();
 
         if (isSuperAdmin) {
           return {
             isAuthorized: true,
-            uid: sessionToken,
+            uid: verifiedUid,
             email: userEmail || SUPER_ADMIN_EMAIL,
             role: "SUPER_ADMIN",
           };

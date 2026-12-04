@@ -1,20 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
 import {
   getRazorpayServerConfig,
   fetchRazorpaySubscription,
   callRazorpayApi,
   refundRazorpayPayment,
 } from "@/lib/subscription/razorpayServer";
+import { verifyPostTrialDeductionAndEnforcePause } from "@/lib/subscription/autopayLifecycle";
 
 /**
  * Real-time Mandate Synchronization API
- * Allows business owners to verify or synchronize their UPI AutoPay mandate or Direct UPI QR status
- * directly against Razorpay's live servers.
+ * Allows authenticated business owners to synchronize their UPI AutoPay mandate
+ * or Direct UPI QR status directly against Razorpay's live servers.
  */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const { db } = getFirebaseAdmin();
+    if (!db) {
+      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+    }
+
+    const authUser = await resolveAuthenticatedUser(req, db);
+    if (!authUser) {
+      return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+    }
+
+    const body = await req.json().catch(() => null);
+    if (!body) {
+      return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+    }
     const { businessId, userId, qrCodeId, plan = "professional", cycle = "monthly", isTrial = true } = body;
 
     if (!businessId && !userId && !qrCodeId) {
@@ -24,12 +39,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { db } = getFirebaseAdmin();
-    if (!db) {
-      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+    const requestedUid = userId || (businessId?.startsWith("pending_") ? businessId.replace(/^pending_/, "") : null);
+    if (requestedUid && requestedUid !== authUser.uid && !authUser.isPlatformOwner) {
+      return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
     }
 
-    const targetUid = userId || (businessId?.startsWith("pending_") ? businessId.replace(/^pending_/, "") : null);
+    if (businessId && !businessId.startsWith("pending_")) {
+      const busDoc = await db.collection("businesses").doc(businessId).get();
+      if (busDoc.exists) {
+        const bData = busDoc.data() || {};
+        const ownsBiz =
+          authUser.isPlatformOwner ||
+          bData.owner_id === authUser.uid ||
+          bData.ownerUid === authUser.uid ||
+          (authUser.email && bData.owner_email && String(bData.owner_email).toLowerCase().trim() === authUser.email);
+        if (!ownsBiz) {
+          return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+        }
+      }
+    }
+
+    const targetUid = authUser.uid;
 
     // 0A. If a Direct Razorpay QR Code ID is provided, check live QR payments first
     if (qrCodeId && typeof qrCodeId === "string" && qrCodeId.startsWith("qr_")) {
@@ -90,11 +120,23 @@ export async function POST(req: NextRequest) {
               );
             }
 
-            // Refund ₹2 verification token automatically if trial
-            if (isTrial && Number(paidItem.amount) === 200 && paidItem.id) {
+            // Instant ₹2 refund ONLY if AutoPay trial verification token (never on paid plans)
+            if (
+              isTrial &&
+              Number(paidItem.amount) === 200 &&
+              paidItem.id &&
+              (Boolean(paidItem.subscription_id) ||
+                Boolean(paidItem.notes?.subscriptionId) ||
+                paidItem.notes?.isTrial === "true")
+            ) {
               try {
-                await refundRazorpayPayment(paidItem.id, 200, {
-                  reason: "VISROSLOT QR Verification Token Reversal",
+                await refundRazorpayPayment({
+                  paymentId: paidItem.id,
+                  amountInPaise: 200,
+                  autopayVerificationOnly: true,
+                  notes: {
+                    reason: "VISROSLOT AutoPay Verification Token Instant Reversal",
+                  },
                 });
               } catch (refErr: any) {
                 console.warn("QR token auto-refund notice:", refErr.message);
@@ -136,7 +178,44 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 1. Fetch Subscription from Firestore
+    // 1. Run unified post-trial deduction check & pause enforcement first when businessId is present
+    if (businessId) {
+      const checkResult = await verifyPostTrialDeductionAndEnforcePause({
+        db,
+        businessId,
+        syncWithRazorpay: true,
+        forceRazorpaySync: true,
+      });
+
+      if (checkResult.status !== "NOT_FOUND") {
+        return NextResponse.json({
+          success: true,
+          businessId,
+          liveStatus: checkResult.razorpayLiveStatus || checkResult.status.toLowerCase(),
+          mandateStatus: checkResult.paused
+            ? "REVOKED_OR_UNPAID"
+            : checkResult.pauseReason === null && !checkResult.deducted
+            ? (checkResult.razorpayLiveStatus === "cancelled" ? "REVOKED_VIA_UPI_APP" : "AUTHORIZED")
+            : "AUTHORIZED",
+          subscriptionStatus: checkResult.status,
+          publicBookingStatus: checkResult.paused ? "PAUSED" : "ACTIVE",
+          paused: checkResult.paused,
+          deducted: checkResult.deducted,
+          pauseReason: checkResult.pauseReason,
+          alertAction: checkResult.alertAction,
+          dataPreserved: true,
+          message: checkResult.paused
+            ? "Your 7-day trial ended and AutoPay is off or deduction could not be verified. Your public booking link is paused while all customer data remains preserved. Renew or choose a plan to unpause immediately."
+            : checkResult.deducted
+            ? "Subscription payment verified with Razorpay. Your plan and booking link are active."
+            : checkResult.status === "TRIALING"
+            ? "Your 7-day free trial is active and your booking link stays open throughout the trial."
+            : `Mandate status synced (${checkResult.status}).`,
+        });
+      }
+    }
+
+    // 2. Fallback: Fetch Subscription from Firestore by businessId or userId
     let subSnap = await db
       .collection("subscriptions")
       .where("business_id", "==", businessId || "")
@@ -173,6 +252,14 @@ export async function POST(req: NextRequest) {
     const subData = subDoc.data();
     const razorpaySubId =
       subData.razorpaySubscriptionId || subData.razorpay_subscription_id;
+    const trialEndIso =
+      subData.trialEndAt || subData.trial_end_at || subData.trial_ends_at || subData.expires_at;
+    const isStillWithin7DayTrial = Boolean(
+      (subData.is_trial === true ||
+        String(subData.subscriptionStatus || subData.status || "").toUpperCase() === "TRIALING") &&
+        trialEndIso &&
+        new Date(trialEndIso) > new Date()
+    );
 
     if (!razorpaySubId || !razorpaySubId.startsWith("sub_")) {
       return NextResponse.json({
@@ -208,16 +295,16 @@ export async function POST(req: NextRequest) {
     // Razorpay statuses: created, authenticated, active, pending, halted, cancelled, completed, expired
     if (liveStatus === "cancelled") {
       mandateStatus = "REVOKED_VIA_UPI_APP";
-      subscriptionStatus = "CANCELLED";
+      subscriptionStatus = isStillWithin7DayTrial ? "TRIALING" : "CANCELLED";
       autoDebitEnabled = false;
-      publicBookingStatus = "PAUSED";
-      publicBookingPauseReason = "MANDATE_REVOKED_VIA_UPI_APP";
+      publicBookingStatus = isStillWithin7DayTrial ? "ACTIVE" : "PAUSED";
+      publicBookingPauseReason = isStillWithin7DayTrial ? null : "MANDATE_REVOKED_VIA_UPI_APP";
     } else if (liveStatus === "halted") {
       mandateStatus = "HALTED";
-      subscriptionStatus = "HALTED";
+      subscriptionStatus = isStillWithin7DayTrial ? "TRIALING" : "HALTED";
       autoDebitEnabled = false;
-      publicBookingStatus = "PAUSED";
-      publicBookingPauseReason = "RENEWAL_HALTED";
+      publicBookingStatus = isStillWithin7DayTrial ? "ACTIVE" : "PAUSED";
+      publicBookingPauseReason = isStillWithin7DayTrial ? null : "RENEWAL_HALTED";
     } else if (liveStatus === "completed" || liveStatus === "expired") {
       mandateStatus = "EXPIRED";
       subscriptionStatus = "EXPIRED";
@@ -226,7 +313,7 @@ export async function POST(req: NextRequest) {
       publicBookingPauseReason = "SUBSCRIPTION_EXPIRED";
     } else if (liveStatus === "active" || liveStatus === "authenticated") {
       mandateStatus = "AUTHORIZED";
-      subscriptionStatus = subData.is_trial ? "TRIALING" : "ACTIVE";
+      subscriptionStatus = isStillWithin7DayTrial ? "TRIALING" : "ACTIVE";
       autoDebitEnabled = true;
       publicBookingStatus = "ACTIVE";
       publicBookingPauseReason = null;

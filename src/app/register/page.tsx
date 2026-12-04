@@ -3,6 +3,9 @@
 import React, { useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { getFirebaseClient } from "@/lib/firebase/client";
+import { syncServerSessionCookie } from "@/lib/auth/clientAuthFetch";
+import { resolveFlowDestination } from "@/lib/auth/resolveFlowDestination";
 import FlowEntryGate from "@/components/auth/FlowEntryGate";
 
 function RegisterGateWrapper() {
@@ -16,9 +19,30 @@ function RegisterGateWrapper() {
     const stepParam = searchParams.get("step");
     if (autoParam === "true" || stepParam === "plan") {
       router.replace(
-        `/login?next=${encodeURIComponent(`/checkout?plan=${planParam}&cycle=${cycleParam}`)}`
+        `/login?next=${encodeURIComponent(`/pricing?plan=${planParam}&cycle=${cycleParam}`)}`
       );
+      return;
     }
+
+    const { auth, db, isConfigured } = getFirebaseClient();
+    if (!isConfigured || !auth || !db) return;
+
+    let isMounted = true;
+    const unsub = auth.onAuthStateChanged(async (user) => {
+      if (!isMounted || !user) return;
+      try {
+        await syncServerSessionCookie(user);
+        const res = await resolveFlowDestination(db, user.uid, user.email || "", "owner", null);
+        if (isMounted && res.hasPlan) {
+          router.replace(res.destination);
+        }
+      } catch {}
+    });
+
+    return () => {
+      isMounted = false;
+      unsub();
+    };
   }, [searchParams, planParam, cycleParam, router]);
 
   return <FlowEntryGate initialMode="signup" />;

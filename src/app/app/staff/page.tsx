@@ -16,6 +16,7 @@ import {
   Shield,
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 import {
   collection,
   query,
@@ -142,13 +143,13 @@ export default function StaffManagementPage() {
 
       let res: Response;
       if (editingStaff?.id) {
-        res = await fetch(`/api/staff/${editingStaff.id}`, {
+        res = await authFetch(`/api/staff/${editingStaff.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
       } else {
-        res = await fetch("/api/staff", {
+        res = await authFetch("/api/staff", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
@@ -172,7 +173,7 @@ export default function StaffManagementPage() {
   const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to remove this staff member?")) return;
     try {
-      const res = await fetch(`/api/staff/${id}`, { method: "DELETE" });
+      const res = await authFetch(`/api/staff/${id}`, { method: "DELETE" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Failed to delete staff member.");
       setStaffList((prev) => prev.filter((s) => s.id !== id));
@@ -184,7 +185,7 @@ export default function StaffManagementPage() {
   const handleToggleActive = async (s: Staff) => {
     try {
       const nextActive = !s.is_active;
-      const res = await fetch(`/api/staff/${s.id}`, {
+      const res = await authFetch(`/api/staff/${s.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: nextActive }),
@@ -350,7 +351,7 @@ export default function StaffManagementPage() {
             <form onSubmit={handleSave} className="space-y-4">
               <div>
                 <label className="block text-xs font-mono uppercase tracking-wider text-navy-600 mb-1">
-                  Full Name *
+                  Full Name
                 </label>
                 <input
                   type="text"

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { resolveAuthorizedBusiness } from "@/lib/auth/serverAuth";
 import { cancelRazorpaySubscription } from "@/lib/subscription/razorpayServer";
 
 /**
@@ -9,32 +10,24 @@ import { cancelRazorpaySubscription } from "@/lib/subscription/razorpayServer";
  */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { businessId, cancelImmediately = false, reason = "Customer requested cancellation" } = body;
-
-    if (!businessId) {
-      return NextResponse.json({ error: "Missing businessId parameter." }, { status: 400 });
-    }
-
     const { db } = getFirebaseAdmin();
     if (!db) {
       return NextResponse.json({ error: "Database service unavailable." }, { status: 503 });
     }
 
-    // Identify user session
-    const authCookie =
-      req.cookies.get("visroslot_session")?.value ||
-      req.cookies.get("slotora_session")?.value;
-
-    // Verify business ownership
-    const busDoc = await db.collection("businesses").doc(businessId).get();
-    if (!busDoc.exists) {
-      return NextResponse.json({ error: "Business not found." }, { status: 404 });
+    const body = await req.json().catch(() => null);
+    if (!body || !body.businessId) {
+      const preAuth = await resolveAuthorizedBusiness(req, db, { businessId: "__missing__" });
+      if (!preAuth.authorized && preAuth.status === 401) {
+        return NextResponse.json({ error: preAuth.error }, { status: 401 });
+      }
+      return NextResponse.json({ error: "Missing businessId parameter." }, { status: 400 });
     }
+    const { businessId, cancelImmediately = false, reason = "Customer requested cancellation" } = body;
 
-    const busData = busDoc.data();
-    if (authCookie && busData?.owner_id && busData.owner_id !== authCookie) {
-      return NextResponse.json({ error: "Unauthorized to cancel subscription." }, { status: 403 });
+    const authCheck = await resolveAuthorizedBusiness(req, db, { businessId });
+    if (!authCheck.authorized) {
+      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
     }
 
     // Locate active subscription

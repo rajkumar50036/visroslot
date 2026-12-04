@@ -4,6 +4,7 @@ import React, { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { syncServerSessionCookie } from "@/lib/auth/clientAuthFetch";
 import { resolveFlowDestination } from "@/lib/auth/resolveFlowDestination";
 import FlowEntryGate from "@/components/auth/FlowEntryGate";
 
@@ -24,6 +25,7 @@ function LoginGateWrapper() {
     const unsub = auth.onAuthStateChanged(async (user) => {
       if (!isMounted || !user) return;
       setChecking(true);
+      await syncServerSessionCookie(user);
       if (typeof document !== "undefined") {
         document.cookie = `visroslot_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
         document.cookie = `slotora_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;

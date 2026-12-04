@@ -77,7 +77,7 @@ export default function Navbar() {
 
               let isPaid = isOwner;
               let hasBusiness = false;
-              let businessSlug = isOwner ? "rajkumar-hq" : "";
+              let businessSlug = isOwner ? "visroslot-hq" : "";
 
               if (db) {
                 try {
@@ -199,8 +199,8 @@ export default function Navbar() {
     <header
       className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-200 border-b ${
         isScrolled
-          ? "bg-[#FFFFFF] dark:bg-[#0E1513] border-[#E6EBE5] dark:border-[#22322D]"
-          : "bg-[#FAF9F6] dark:bg-[#0E1513] border-[#E6EBE5]/80 dark:border-[#22322D]"
+          ? "bg-[#FFFFFF] dark:bg-[#0E1513] border-[#E8EDE9] dark:border-[#22322D]"
+          : "bg-[#F8FAF8] dark:bg-[#0E1513] border-[#E8EDE9]/80 dark:border-[#22322D]"
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -216,7 +216,7 @@ export default function Navbar() {
               <Link
                 key={link.label}
                 href={link.href}
-                className="text-sm font-medium text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] dark:hover:text-[#F2F4F2] transition-colors duration-150 py-1"
+                className="text-sm font-medium text-[#66736A] dark:text-[#A6B5AD] hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors duration-150 py-1"
               >
                 {link.label}
               </Link>
@@ -227,10 +227,10 @@ export default function Navbar() {
           <div className="hidden lg:flex items-center gap-3">
             <a
               href={VISRO_PHONE_TEL}
-              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm font-medium text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#123C30] dark:hover:text-[#F2F4F2] transition-colors duration-150 tabular-nums"
+              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm font-medium text-[#66736A] dark:text-[#A6B5AD] hover:text-[#046A38] dark:hover:text-[#F2F4F2] transition-colors duration-150 tabular-nums"
               title="Call VISROSLOT Support"
             >
-              <Phone className="w-3.5 h-3.5 text-[#123C30] dark:text-[#C6A15B]" />
+              <Phone className="w-3.5 h-3.5 text-[#046A38] dark:text-[#C6A15B]" />
               <span>{VISRO_PHONE}</span>
             </a>
 
@@ -241,7 +241,7 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-                  className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-lg bg-[#FFFFFF] hover:bg-[#FAF9F6] dark:bg-[#141F1C] dark:hover:bg-[#1B2A26] border border-[#E6EBE5] dark:border-[#22322D] transition-colors duration-150 text-left cursor-pointer"
+                  className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-lg bg-[#FFFFFF] hover:bg-[#F8FAF8] dark:bg-[#141F1C] dark:hover:bg-[#1B2A26] border border-[#E8EDE9] dark:border-[#22322D] transition-colors duration-150 text-left cursor-pointer"
                 >
                   {userSession.photoURL ? (
                     <img
@@ -250,23 +250,23 @@ export default function Navbar() {
                       className="w-6 h-6 rounded-md object-cover"
                     />
                   ) : (
-                    <div className="w-6 h-6 rounded-md bg-[#123C30] text-[#FFFFFF] font-semibold text-xs flex items-center justify-center">
+                    <div className="w-6 h-6 rounded-md bg-[#046A38] text-[#FFFFFF] font-semibold text-xs flex items-center justify-center">
                       {userSession.displayName.charAt(0).toUpperCase()}
                     </div>
                   )}
-                  <span className="text-sm font-medium text-[#161B18] dark:text-[#F2F4F2] max-w-[120px] truncate">
+                  <span className="text-sm font-medium text-[#202923] dark:text-[#F2F4F2] max-w-[120px] truncate">
                     {userSession.displayName}
                   </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#4B5751] dark:text-[#A6B5AD]" />
+                  <ChevronDown className="w-3.5 h-3.5 text-[#66736A] dark:text-[#A6B5AD]" />
                 </button>
 
                 {profileDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-60 rounded-xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] shadow-lg py-2 z-50 text-sm">
-                    <div className="px-4 py-2.5 border-b border-[#E6EBE5] dark:border-[#22322D]">
-                      <p className="font-semibold text-[#161B18] dark:text-[#F2F4F2] truncate">
+                  <div className="absolute right-0 mt-2 w-60 rounded-xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E8EDE9] dark:border-[#22322D] shadow-lg py-2 z-50 text-sm">
+                    <div className="px-4 py-2.5 border-b border-[#E8EDE9] dark:border-[#22322D]">
+                      <p className="font-semibold text-[#202923] dark:text-[#F2F4F2] truncate">
                         {userSession.displayName}
                       </p>
-                      <p className="text-xs text-[#4B5751] dark:text-[#A6B5AD] truncate mt-0.5">
+                      <p className="text-xs text-[#66736A] dark:text-[#A6B5AD] truncate mt-0.5">
                         {userSession.email}
                       </p>
                     </div>
@@ -276,18 +276,18 @@ export default function Navbar() {
                         <Link
                           href="/app/overview"
                           onClick={() => setProfileDropdownOpen(false)}
-                          className="flex items-center gap-2.5 px-4 py-2 text-[#161B18] dark:text-[#F2F4F2] hover:bg-[#FAF9F6] dark:hover:bg-[#1B2A26] transition-colors"
+                          className="flex items-center gap-2.5 px-4 py-2 text-[#202923] dark:text-[#F2F4F2] hover:bg-[#F8FAF8] dark:hover:bg-[#1B2A26] transition-colors"
                         >
-                          <Building2 className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B]" />
+                          <Building2 className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B]" />
                           <span>Owner Dashboard</span>
                         </Link>
                       ) : (
                         <Link
                           href="/#pricing"
                           onClick={() => setProfileDropdownOpen(false)}
-                          className="flex items-center gap-2.5 px-4 py-2 text-[#161B18] dark:text-[#F2F4F2] hover:bg-[#FAF9F6] dark:hover:bg-[#1B2A26] transition-colors"
+                          className="flex items-center gap-2.5 px-4 py-2 text-[#202923] dark:text-[#F2F4F2] hover:bg-[#F8FAF8] dark:hover:bg-[#1B2A26] transition-colors"
                         >
-                          <Building2 className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B]" />
+                          <Building2 className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B]" />
                           <span>Choose Your Plan</span>
                         </Link>
                       )}
@@ -295,14 +295,14 @@ export default function Navbar() {
                       <Link
                         href="/profile"
                         onClick={() => setProfileDropdownOpen(false)}
-                        className="flex items-center gap-2.5 px-4 py-2 text-[#161B18] dark:text-[#F2F4F2] hover:bg-[#FAF9F6] dark:hover:bg-[#1B2A26] transition-colors"
+                        className="flex items-center gap-2.5 px-4 py-2 text-[#202923] dark:text-[#F2F4F2] hover:bg-[#F8FAF8] dark:hover:bg-[#1B2A26] transition-colors"
                       >
-                        <UserCheck className="w-4 h-4 text-[#4B5751] dark:text-[#A6B5AD]" />
+                        <UserCheck className="w-4 h-4 text-[#66736A] dark:text-[#A6B5AD]" />
                         <span>Profile &amp; Appointments</span>
                       </Link>
                     </div>
 
-                    <div className="pt-1 border-t border-[#E6EBE5] dark:border-[#22322D]">
+                    <div className="pt-1 border-t border-[#E8EDE9] dark:border-[#22322D]">
                       <button
                         type="button"
                         onClick={handleSignOut}
@@ -319,13 +319,13 @@ export default function Navbar() {
               <div className="flex items-center gap-2.5">
                 <Link
                   href="/login"
-                  className="text-sm font-medium text-[#161B18] dark:text-[#F2F4F2] hover:text-[#123C30] dark:hover:text-[#C6A15B] px-3 py-2 rounded-lg transition-colors duration-150"
+                  className="text-sm font-medium text-[#202923] dark:text-[#F2F4F2] hover:text-[#046A38] dark:hover:text-[#C6A15B] px-3 py-2 rounded-lg transition-colors duration-150"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#123C30] hover:bg-[#0D2E25] dark:bg-[#FFFFFF] dark:hover:bg-[#FAF9F6] text-[#FFFFFF] dark:text-[#161B18] text-sm font-medium transition-colors duration-150"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#046A38] hover:bg-[#034D2B] dark:bg-[#FFFFFF] dark:hover:bg-[#F8FAF8] text-[#FFFFFF] dark:text-[#202923] text-sm font-medium transition-colors duration-150"
                 >
                   <span>Get Started</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -341,7 +341,7 @@ export default function Navbar() {
             {userSession ? (
               <Link
                 href={userSession.hasBusiness ? "/app/overview" : "/profile"}
-                className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D]"
+                className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E8EDE9] dark:border-[#22322D]"
                 title="My Profile"
               >
                 {userSession.photoURL ? (
@@ -351,18 +351,18 @@ export default function Navbar() {
                     className="w-5 h-5 rounded object-cover"
                   />
                 ) : (
-                  <div className="w-5 h-5 rounded bg-[#123C30] text-white font-semibold text-[11px] flex items-center justify-center">
+                  <div className="w-5 h-5 rounded bg-[#046A38] text-white font-semibold text-[11px] flex items-center justify-center">
                     {userSession.displayName.charAt(0).toUpperCase()}
                   </div>
                 )}
-                <span className="text-xs font-medium text-[#161B18] dark:text-[#F2F4F2] max-w-[70px] truncate">
+                <span className="text-xs font-medium text-[#202923] dark:text-[#F2F4F2] max-w-[70px] truncate">
                   Account
                 </span>
               </Link>
             ) : (
               <Link
                 href="/login"
-                className="px-3 py-1.5 rounded-lg bg-[#123C30] text-[#FFFFFF] text-xs font-medium hover:bg-[#0D2E25] transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-[#046A38] text-[#FFFFFF] text-xs font-medium hover:bg-[#034D2B] transition-colors"
               >
                 Sign in
               </Link>
@@ -371,7 +371,7 @@ export default function Navbar() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg text-[#161B18] dark:text-[#F2F4F2] hover:bg-[#E6EBE5]/60 dark:hover:bg-[#141F1C] transition-colors cursor-pointer"
+              className="p-2 rounded-lg text-[#202923] dark:text-[#F2F4F2] hover:bg-[#E8EDE9]/60 dark:hover:bg-[#141F1C] transition-colors cursor-pointer"
               aria-label="Toggle Menu"
             >
               {mobileMenuOpen ? (
@@ -386,26 +386,26 @@ export default function Navbar() {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-[#FFFFFF] dark:bg-[#0E1513] border-b border-[#E6EBE5] dark:border-[#22322D] px-4 pt-3 pb-6 space-y-4">
+        <div className="lg:hidden bg-[#FFFFFF] dark:bg-[#0E1513] border-b border-[#E8EDE9] dark:border-[#22322D] px-4 pt-3 pb-6 space-y-4">
           <nav className="flex flex-col space-y-1">
             {navLinks.map((link) => (
               <Link
                 key={link.label}
                 href={link.href}
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2.5 rounded-lg text-sm font-medium text-[#161B18] dark:text-[#F2F4F2] hover:bg-[#FAF9F6] dark:hover:bg-[#141F1C]"
+                className="px-3 py-2.5 rounded-lg text-sm font-medium text-[#202923] dark:text-[#F2F4F2] hover:bg-[#F8FAF8] dark:hover:bg-[#141F1C]"
               >
                 {link.label}
               </Link>
             ))}
           </nav>
 
-          <div className="pt-3 border-t border-[#E6EBE5] dark:border-[#22322D] space-y-3">
+          <div className="pt-3 border-t border-[#E8EDE9] dark:border-[#22322D] space-y-3">
             <a
               href={VISRO_PHONE_TEL}
-              className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-[#4B5751] dark:text-[#A6B5AD] tabular-nums"
+              className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-[#66736A] dark:text-[#A6B5AD] tabular-nums"
             >
-              <Phone className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B]" />
+              <Phone className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B]" />
               <span>{VISRO_PHONE}</span>
             </a>
 
@@ -414,7 +414,7 @@ export default function Navbar() {
                 <Link
                   href={userSession.hasBusiness ? "/app/overview" : "/#pricing"}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#123C30] text-[#FFFFFF] text-sm font-medium"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#046A38] text-[#FFFFFF] text-sm font-medium"
                 >
                   <Building2 className="w-4 h-4" />
                   <span>
@@ -426,7 +426,7 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-rose-700 dark:text-rose-400 border border-[#E6EBE5] dark:border-[#22322D] text-sm font-medium cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-rose-700 dark:text-rose-400 border border-[#E8EDE9] dark:border-[#22322D] text-sm font-medium cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Sign Out</span>
@@ -437,14 +437,14 @@ export default function Navbar() {
                 <Link
                   href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-center px-4 py-2.5 rounded-lg border border-[#E6EBE5] dark:border-[#22322D] text-[#161B18] dark:text-[#F2F4F2] text-sm font-medium"
+                  className="flex items-center justify-center px-4 py-2.5 rounded-lg border border-[#E8EDE9] dark:border-[#22322D] text-[#202923] dark:text-[#F2F4F2] text-sm font-medium"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#123C30] text-[#FFFFFF] text-sm font-medium"
+                  className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#046A38] text-[#FFFFFF] text-sm font-medium"
                 >
                   <span>Get Started</span>
                   <ArrowRight className="w-3.5 h-3.5" />

@@ -54,6 +54,8 @@ export interface Business {
   country: string;
   latitude?: number | null;
   longitude?: number | null;
+  google_maps_url?: string | null;
+  googleMapsUrl?: string | null;
   website?: string | null;
   timezone: string;
   currency: string;

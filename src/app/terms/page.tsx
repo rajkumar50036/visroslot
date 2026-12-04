@@ -79,16 +79,12 @@ export default function TermsPage() {
                 For questions regarding these terms, please contact:
               </p>
               <div className="p-4 rounded-lg bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 space-y-1 text-xs">
-                <div><strong>Grievance Officer:</strong> Raj Kumar Sharma</div>
+                <div><strong>Grievance Desk:</strong> VISROSLOT Data Protection Office</div>
                 <div><strong>Email:</strong> privacy@visroslot.com</div>
-                <div><strong>Phone:</strong> +91 93913 54003</div>
+                <div><strong>Rights Portal:</strong> /privacy/requests</div>
                 <div><strong>Resolution SLA:</strong> 48-hour acknowledgment, 30-day resolution.</div>
               </div>
             </section>
-          </div>
-
-          <div className="pt-8 border-t border-[#D8DED8] dark:border-[#D8DED8]/20">
-            <VisroContactPhone showIcon={true} />
           </div>
         </div>
       </main>

@@ -1,5 +1,6 @@
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { getPlatformBaseUrl } from "@/lib/config/domain";
+import { createUnsubscribeToken } from "@/lib/privacy/dpdpEngine";
 
 export interface AppointmentNotificationData {
   appointmentId: string;
@@ -231,8 +232,11 @@ function buildAppointmentEmailHtml(
           <p style="margin: 0 0 6px 0;">
             ${data.businessName} &bull; Powered by VISROSLOT
           </p>
-          <p style="margin: 0; opacity: 0.8;">
-            <a href="${baseUrl}" class="footer-link">VISROSLOT Platform</a>
+          <p style="margin: 0; opacity: 0.85;">
+            <a href="${baseUrl}" class="footer-link">VISROSLOT Platform</a> &bull;
+            <a href="${baseUrl}/api/notifications/unsubscribe?token=${encodeURIComponent(
+              createUnsubscribeToken({ email: data.customerEmail, businessId: data.businessId })
+            )}" class="footer-link">Unsubscribe from optional emails</a>
           </p>
         </td>
       </tr>

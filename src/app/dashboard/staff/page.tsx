@@ -260,7 +260,7 @@ export default function StaffPage() {
             <form onSubmit={handleSave} className="p-6 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Full Name *
+                  Full Name
                 </label>
                 <input
                   type="text"
@@ -274,7 +274,7 @@ export default function StaffPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Role Title *
+                  Role Title
                 </label>
                 <input
                   type="text"

@@ -3,9 +3,16 @@ import { z } from "zod";
 import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { checkBusinessBookingQuota } from "@/lib/subscription/quota";
+import { verifyPostTrialDeductionAndEnforcePause } from "@/lib/subscription/autopayLifecycle";
 import { sendBookingPushNotification } from "@/lib/push/webPushServer";
 import { sendAppointmentNotification } from "@/lib/notifications/appointmentNotifications";
 import { setDocumentRest } from "@/lib/firebase/firestoreRest";
+import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
+import {
+  evaluateChildDataSafeguard,
+  recordConsentEvent,
+  stripDangerousMarkup,
+} from "@/lib/privacy/dpdpEngine";
 
 const BookingSchema = z.object({
   businessId: z.string().min(1, "Business identifier is required"),
@@ -16,11 +23,22 @@ const BookingSchema = z.object({
   endTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, "Invalid end time format"),
   customerName: z.string().min(2, "Customer name must be at least 2 characters"),
   customerEmail: z.string().email("Invalid customer email address"),
-  customerPhone: z.string().min(8, "Phone number is too short"),
+  customerPhone: z
+    .string()
+    .refine((val) => {
+      const digits = (val || "").replace(/\D/g, "");
+      if (digits.length === 10) return /^[6-9]\d{9}$/.test(digits);
+      if (digits.length === 12 && digits.startsWith("91")) return /^[6-9]\d{9}$/.test(digits.slice(2));
+      return digits.length >= 10 && digits.length <= 15;
+    }, "Please enter a valid 10-digit Indian mobile number (starts with 6-9) or international phone number"),
   customerNotes: z.string().optional(),
   dpdpConsent: z.boolean().optional(),
   marketingConsent: z.boolean().optional(),
   consentTimestamp: z.string().optional(),
+  isMinor: z.boolean().optional(),
+  customerAge: z.number().int().min(1).max(120).optional().nullable(),
+  parentalConsentVerified: z.boolean().optional(),
+  guardianEmail: z.string().email().optional().nullable(),
 });
 
 function generateBookingReference(): string {
@@ -35,16 +53,51 @@ function generateBookingReference(): string {
 
 export async function POST(request: Request) {
   try {
+    const rl = await checkDistributedRateLimit({
+      prefix: "book_appt",
+      req: request,
+      limit: 20,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "RATE_LIMITED", message: "Too many booking attempts. Please wait a moment." },
+        { status: 429 }
+      );
+    }
+
     const rawBody = await request.json();
     const validated = BookingSchema.parse(rawBody);
+
+    if (validated.dpdpConsent === false) {
+      return NextResponse.json(
+        { error: "CONSENT_REQUIRED", message: "Consent for booking processing is required to confirm your appointment." },
+        { status: 400 }
+      );
+    }
+
+    const childGuard = evaluateChildDataSafeguard({
+      isMinor: validated.isMinor,
+      age: validated.customerAge,
+      parentalConsentVerified: validated.parentalConsentVerified,
+      guardianEmail: validated.guardianEmail,
+      marketingConsent: validated.marketingConsent,
+    });
+    if (!childGuard.allowed) {
+      return NextResponse.json(
+        { error: "PARENTAL_CONSENT_REQUIRED", message: childGuard.reason },
+        { status: 400 }
+      );
+    }
 
     const bookingReference = generateBookingReference();
     const managementToken = crypto.randomBytes(24).toString("hex");
     const startTimeClean = validated.startTime.length === 5 ? `${validated.startTime}:00` : validated.startTime;
     const endTimeClean = validated.endTime.length === 5 ? `${validated.endTime}:00` : validated.endTime;
-    const cleanPhone = validated.customerPhone.trim();
+    const cleanPhone = validated.customerPhone.replace(/\D/g, "").slice(-10) || validated.customerPhone.trim();
     const cleanEmail = validated.customerEmail.toLowerCase().trim();
-    const customerFullName = validated.customerName.trim();
+    const customerFullName = stripDangerousMarkup(validated.customerName, 120);
+    const safeNotes = validated.customerNotes ? stripDangerousMarkup(validated.customerNotes, 500) : "";
 
     const { db, isConfigured } = getFirebaseAdmin();
 
@@ -96,26 +149,40 @@ export async function POST(request: Request) {
       });
     }
 
-    // 0. Enforce Professional Plan 300 Booking Limit / Business Plan Unlimited
-    try {
-      const quotaResult = await checkBusinessBookingQuota(db, validated.businessId);
-      if (!quotaResult.canAcceptBooking) {
-        return NextResponse.json(
-          {
-            error: "QUOTA_EXCEEDED",
-            message:
-              quotaResult.upgradeMessage ||
-              "This business has reached its monthly booking quota of 300 appointments. New appointments cannot be accepted at this time.",
-            quota: quotaResult.quota,
-            currentUsage: quotaResult.currentUsage,
-            plan: quotaResult.plan,
-            upgradeRequired: true,
-          },
-          { status: 422 }
-        );
-      }
-    } catch (quotaErr) {
-      console.warn("Booking quota check error:", quotaErr);
+    // 0. Enforce Post-Trial Deduction Check & Plan Booking Limit (fail closed)
+    const enforcement = await verifyPostTrialDeductionAndEnforcePause({
+      db,
+      businessId: validated.businessId,
+      syncWithRazorpay: true,
+    });
+    if (enforcement.paused) {
+      return NextResponse.json(
+        {
+          error: "BOOKINGS_PAUSED",
+          message:
+            "This business's booking link is currently paused pending plan renewal.",
+          isPaused: true,
+          reason: enforcement.pauseReason || "RENEWAL_PENDING",
+        },
+        { status: 403 }
+      );
+    }
+
+    const quotaResult = await checkBusinessBookingQuota(db, validated.businessId);
+    if (!quotaResult.canAcceptBooking) {
+      return NextResponse.json(
+        {
+          error: "QUOTA_EXCEEDED",
+          message:
+            quotaResult.upgradeMessage ||
+            "This business has reached its booking limit. New appointments cannot be accepted at this time.",
+          quota: quotaResult.quota,
+          currentUsage: quotaResult.currentUsage,
+          plan: quotaResult.plan,
+          upgradeRequired: true,
+        },
+        { status: 422 }
+      );
     }
 
     // 1. Fetch Service metadata for snapshotting
@@ -151,78 +218,34 @@ export async function POST(request: Request) {
       console.warn("Could not query staff collection:", e);
     }
 
-    // 3. Identify or Create Customer Profile in CRM (customers collection)
-    let customerId = "";
-    try {
-      const custQueryByPhone = await db
-        .collection("customers")
-        .where("business_id", "==", validated.businessId)
-        .where("phone", "==", cleanPhone)
-        .limit(1)
-        .get();
+    // 3. Reserve Customer ID up front (persisted to CRM only AFTER atomic slot commit succeeds)
+    const provisionalCustomerRef = db.collection("customers").doc();
+    let customerId = provisionalCustomerRef.id;
 
-      let matchedCustDoc = custQueryByPhone.empty ? null : custQueryByPhone.docs[0];
-
-      if (!matchedCustDoc && cleanEmail) {
-        const custQueryByEmail = await db
-          .collection("customers")
-          .where("business_id", "==", validated.businessId)
-          .where("email", "==", cleanEmail)
-          .limit(1)
-          .get();
-        if (!custQueryByEmail.empty) {
-          matchedCustDoc = custQueryByEmail.docs[0];
-        }
-      }
-
-      const nowIso = new Date().toISOString();
-      const visitTimestamp = `${validated.appointmentDate}T${startTimeClean}Z`;
-
-      if (matchedCustDoc) {
-        customerId = matchedCustDoc.id;
-        const existingData = matchedCustDoc.data();
-        const currentBookings = Number(existingData.total_bookings) || 1;
-
-        await matchedCustDoc.ref.update({
-          full_name: customerFullName || existingData.full_name,
-          email: cleanEmail || existingData.email,
-          total_bookings: currentBookings + 1,
-          last_visit_at: visitTimestamp,
-          updated_at: nowIso,
-        });
-      } else {
-        const newCustRef = db.collection("customers").doc();
-        customerId = newCustRef.id;
-        await newCustRef.set({
-          id: customerId,
-          business_id: validated.businessId,
-          full_name: customerFullName,
-          email: cleanEmail,
-          phone: cleanPhone,
-          notes: validated.customerNotes || null,
-          total_bookings: 1,
-          last_visit_at: visitTimestamp,
-          dpdp_consent: true,
-          marketing_consent: Boolean(validated.marketingConsent),
-          consent_timestamp: validated.consentTimestamp || nowIso,
-          created_at: nowIso,
-          updated_at: nowIso,
-        });
-      }
-    } catch (crmErr) {
-      console.error("CRM Customer sync error:", crmErr);
-      customerId = `cust-${Date.now()}`;
-    }
-
-    // 4. Atomic Cloud Firestore Transaction: Automated Staff Assignment & Zero-Collision Lock & Trial Quota
+    // 4. Atomic Cloud Firestore Transaction: Serialized Slot-Lock Guard, Staff Assignment & Quota
     let newAppointmentId = "";
     let assignedStaffId: string | null = null;
     let assignedStaffName = "Assigned Team Member";
     let businessName = "VISROSLOT Business";
 
+    const toMinutes = (t: string) => {
+      const [h, m] = (t || "09:00").split(":").map(Number);
+      return (h || 0) * 60 + (m || 0);
+    };
+    const reqStartMin = toMinutes(startTimeClean);
+    const reqEndMin = toMinutes(endTimeClean);
+
     try {
       await db.runTransaction(async (transaction: any) => {
-        // A. Verify subscription & trial appointment quota inside transaction
+        const nowIso = new Date().toISOString();
+
+        // A. Acquire serialized slot-lock version for (businessId, appointmentDate)
+        const lockRef = db
+          .collection("slot_locks")
+          .doc(`${validated.businessId}_${validated.appointmentDate}`);
+        const lockSnap = await transaction.get(lockRef);
+
+        // B. Verify subscription & trial appointment quota inside transaction
         const busRef = db.collection("businesses").doc(validated.businessId);
         const busSnap = await transaction.get(busRef);
         const busData = busSnap.data() || {};
@@ -231,10 +254,15 @@ export async function POST(request: Request) {
         const subQuery = await db
           .collection("subscriptions")
           .where("business_id", "==", validated.businessId)
-          .limit(1)
+          .limit(5)
           .get();
 
-        const subDoc = !subQuery.empty ? subQuery.docs[0] : null;
+        const subDoc =
+          subQuery.docs.find((d: any) =>
+            ["ACTIVE", "TRIALING", "TRIAL"].includes(
+              String(d.data()?.subscriptionStatus || d.data()?.status || "").toUpperCase()
+            )
+          ) || (!subQuery.empty ? subQuery.docs[0] : null);
         const subData = subDoc ? subDoc.data() : null;
 
         const rawStatus = (
@@ -251,40 +279,42 @@ export async function POST(request: Request) {
             throw new Error("TRIAL_EXPIRED");
           }
           const used = Number(
-            subData?.trialAppointmentsUsed ||
-              subData?.trial_appointments_used ||
-              busData.trial_appointments_used ||
+            subData?.trialAppointmentsUsed ??
+              subData?.trial_appointments_used ??
+              busData.trial_appointments_used ??
               0
           );
           if (used >= 10) {
             throw new Error("TRIAL_LIMIT_REACHED");
           }
 
-          // Atomically increment trial appointment count
           if (subDoc) {
             transaction.update(subDoc.ref, {
               trialAppointmentsUsed: used + 1,
               trial_appointments_used: used + 1,
-              updated_at: new Date().toISOString(),
+              updated_at: nowIso,
             });
           }
           transaction.update(busRef, {
             trial_appointments_used: used + 1,
-            updated_at: new Date().toISOString(),
+            updated_at: nowIso,
           });
         }
 
-        // B. Query overlapping appointments for this business and date
-        const conflictQuery = await db
-          .collection("appointments")
-          .where("business_id", "==", validated.businessId)
-          .where("appointment_date", "==", validated.appointmentDate)
-          .where("status", "in", ["CONFIRMED", "PENDING"])
-          .get();
+        // C. Query overlapping appointments for this business and date inside transaction
+        const conflictQuery = await transaction.get(
+          db
+            .collection("appointments")
+            .where("business_id", "==", validated.businessId)
+            .where("appointment_date", "==", validated.appointmentDate)
+            .where("status", "in", ["CONFIRMED", "PENDING"])
+        );
 
         const overlappingDocs = conflictQuery.docs.filter((doc: any) => {
           const data = doc.data();
-          return startTimeClean < data.end_time && endTimeClean > data.start_time;
+          const exStart = toMinutes(data.start_time);
+          const exEnd = data.end_time ? toMinutes(data.end_time) : exStart + 30;
+          return reqStartMin < exEnd && reqEndMin > exStart;
         });
 
         const busyStaffIds = new Set(overlappingDocs.map((d: any) => d.data().staff_id).filter(Boolean));
@@ -298,28 +328,32 @@ export async function POST(request: Request) {
           assignedStaffId = validated.staffId;
           assignedStaffName = matched ? matched.name : "Specialist";
         } else if (availableStaffList.length > 0) {
-          // Find an active staff member who is NOT busy at this slot
           const freeStaff = availableStaffList.filter((s) => !busyStaffIds.has(s.id));
           if (freeStaff.length === 0) {
             throw new Error("DOUBLE_BOOKING_CONFLICT");
           }
-          // Assign the first free staff member (or random / least load)
           const chosenStaff = freeStaff[0];
           assignedStaffId = chosenStaff.id;
           assignedStaffName = chosenStaff.name;
         } else {
-          // If no staff explicitly registered in the collection, fallback to single business capacity
           if (overlappingDocs.length > 0) {
             throw new Error("DOUBLE_BOOKING_CONFLICT");
           }
         }
 
-        // Create new appointment doc inside transaction
+        // D. Bump slot lock guard + create appointment exclusively inside the same atomic :commit
+        const prevSeq = lockSnap.exists ? Number(lockSnap.data()?.seq || 0) : 0;
+        transaction.set(lockRef, {
+          business_id: validated.businessId,
+          appointment_date: validated.appointmentDate,
+          seq: prevSeq + 1,
+          updated_at: nowIso,
+        });
+
         const apptRef = db.collection("appointments").doc();
         newAppointmentId = apptRef.id;
-        const nowIso = new Date().toISOString();
 
-        transaction.set(apptRef, {
+        const apptPayload = {
           id: apptRef.id,
           business_id: validated.businessId,
           service_id: validated.serviceId,
@@ -338,7 +372,9 @@ export async function POST(request: Request) {
           start_time: startTimeClean,
           end_time: endTimeClean,
           status: "CONFIRMED",
-          customer_notes: validated.customerNotes || null,
+          customer_notes: safeNotes || null,
+          is_minor: childGuard.isChild,
+          parental_consent_verified: childGuard.isChild ? true : false,
           customer: {
             id: customerId,
             name: customerFullName,
@@ -352,11 +388,16 @@ export async function POST(request: Request) {
             price: servicePrice,
           },
           dpdp_consent: true,
-          marketing_consent: Boolean(validated.marketingConsent),
+          marketing_consent: childGuard.effectiveMarketingConsent,
           consent_timestamp: validated.consentTimestamp || nowIso,
           created_at: nowIso,
           updated_at: nowIso,
-        });
+        };
+        if (typeof transaction.create === "function") {
+          transaction.create(apptRef, apptPayload);
+        } else {
+          transaction.set(apptRef, apptPayload);
+        }
       });
     } catch (txErr: any) {
       if (txErr.message === "TRIAL_LIMIT_REACHED") {
@@ -392,6 +433,101 @@ export async function POST(request: Request) {
       }
       throw txErr;
     }
+
+    // 4a. Upsert CRM Customer profile strictly AFTER atomic appointment commit succeeds
+    try {
+      const custQueryByPhone = await db
+        .collection("customers")
+        .where("business_id", "==", validated.businessId)
+        .where("phone", "==", cleanPhone)
+        .limit(1)
+        .get();
+
+      let matchedCustDoc = custQueryByPhone.empty ? null : custQueryByPhone.docs[0];
+      if (!matchedCustDoc && cleanEmail) {
+        const custQueryByEmail = await db
+          .collection("customers")
+          .where("business_id", "==", validated.businessId)
+          .where("email", "==", cleanEmail)
+          .limit(1)
+          .get();
+        if (!custQueryByEmail.empty) {
+          matchedCustDoc = custQueryByEmail.docs[0];
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const visitTimestamp = `${validated.appointmentDate}T${startTimeClean}Z`;
+      if (matchedCustDoc) {
+        customerId = matchedCustDoc.id;
+        const existingData = matchedCustDoc.data();
+        const currentBookings = Number(existingData.total_bookings ?? 0);
+        await matchedCustDoc.ref.update({
+          full_name: customerFullName || existingData.full_name,
+          email: cleanEmail || existingData.email,
+          total_bookings: currentBookings + 1,
+          last_visit_at: visitTimestamp,
+          updated_at: nowIso,
+        });
+        await db.collection("appointments").doc(newAppointmentId).update({
+          customer_id: customerId,
+          customer: {
+            id: customerId,
+            name: customerFullName,
+            full_name: customerFullName,
+            email: cleanEmail,
+            phone: cleanPhone,
+          },
+        }).catch(() => {});
+      } else {
+        await provisionalCustomerRef.set({
+          id: customerId,
+          business_id: validated.businessId,
+          full_name: customerFullName,
+          email: cleanEmail,
+          phone: cleanPhone,
+          notes: validated.customerNotes || null,
+          total_bookings: 1,
+          last_visit_at: visitTimestamp,
+          dpdp_consent: true,
+          marketing_consent: Boolean(validated.marketingConsent),
+          consent_timestamp: validated.consentTimestamp || nowIso,
+          created_at: nowIso,
+          updated_at: nowIso,
+        });
+      }
+    } catch (crmErr) {
+      console.error("CRM Customer sync non-fatal error:", crmErr);
+    }
+
+    // 4b. Persist separate granular DPDP consent records
+    await Promise.all([
+      recordConsentEvent({
+        db,
+        email: cleanEmail,
+        phone: cleanPhone,
+        businessId: validated.businessId,
+        purpose: childGuard.isChild ? "VERIFIABLE_PARENTAL_CONSENT" : "ESSENTIAL_BOOKING",
+        granted: true,
+        consentText: "Essential appointment booking & notification processing",
+        source: "PUBLIC_BOOKING_FORM",
+        guardianEmail: childGuard.isChild ? validated.guardianEmail || null : null,
+      }),
+      ...(childGuard.effectiveMarketingConsent
+        ? [
+            recordConsentEvent({
+              db,
+              email: cleanEmail,
+              phone: cleanPhone,
+              businessId: validated.businessId,
+              purpose: "OPTIONAL_MARKETING",
+              granted: true,
+              consentText: "Optional promotional offers & appointment follow-ups",
+              source: "PUBLIC_BOOKING_FORM",
+            }),
+          ]
+        : []),
+    ]).catch(() => {});
 
     // 5. Send Web Push Notification to business owner's devices
     sendBookingPushNotification(validated.businessId, {

@@ -11,13 +11,13 @@ interface FinalCTAProps {
 
 export default function FinalCTA({ isSignedIn = false }: FinalCTAProps) {
   return (
-    <section className="bg-[#123C30] py-16 sm:py-20 text-[#FFFFFF]">
+    <section className="bg-[#046A38] py-16 sm:py-20 text-[#FFFFFF]">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
         <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-[-0.02em] leading-[1.15]">
           Ready to simplify your booking schedule?
         </h2>
 
-        <p className="text-[15px] sm:text-[17px] text-[#E6EBE5] max-w-2xl mx-auto leading-[1.6]">
+        <p className="text-[15px] sm:text-[17px] text-[#E8EDE9] max-w-2xl mx-auto leading-[1.6]">
           Set up your business profile in minutes and give customers an effortless way to book online.
         </p>
 
@@ -25,7 +25,7 @@ export default function FinalCTA({ isSignedIn = false }: FinalCTAProps) {
           {isSignedIn ? (
             <a
               href="#pricing"
-              className="w-full sm:w-auto px-6 py-3 rounded-[10px] text-sm font-medium text-[#161B18] bg-[#FFFFFF] hover:bg-[#FAF9F6] transition-colors duration-150 inline-flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-6 py-3 rounded-[10px] text-sm font-medium text-[#202923] bg-[#FFFFFF] hover:bg-[#F8FAF8] transition-colors duration-150 inline-flex items-center justify-center gap-2"
             >
               <span>Choose Your Plan</span>
               <ArrowRight className="w-4 h-4" />
@@ -33,7 +33,7 @@ export default function FinalCTA({ isSignedIn = false }: FinalCTAProps) {
           ) : (
             <Link
               href="/login"
-              className="w-full sm:w-auto px-6 py-3 rounded-[10px] text-sm font-medium text-[#161B18] bg-[#FFFFFF] hover:bg-[#FAF9F6] transition-colors duration-150 inline-flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-6 py-3 rounded-[10px] text-sm font-medium text-[#202923] bg-[#FFFFFF] hover:bg-[#F8FAF8] transition-colors duration-150 inline-flex items-center justify-center gap-2"
             >
               <span>Get Started</span>
               <ArrowRight className="w-4 h-4" />

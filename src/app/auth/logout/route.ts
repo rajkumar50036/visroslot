@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { clearUserSessionCookies } from "@/lib/auth/serverAuth";
 
 function getSafeOrigin(request: Request): string {
   const host = request.headers.get("x-forwarded-host") || request.headers.get("host") || "localhost:3000";
@@ -28,19 +29,7 @@ function createLogoutResponse(request: Request) {
     response = NextResponse.redirect(`${origin}/login?logout=true`, { status: 303 });
   }
 
-  const cookieOptions = {
-    path: "/",
-    maxAge: 0,
-    expires: new Date(0),
-    sameSite: "lax" as const,
-  };
-
-  // Expire and delete both modern and legacy session tokens
-  response.cookies.set("visroslot_session", "", cookieOptions);
-  response.cookies.set("slotora_session", "", cookieOptions);
-  response.cookies.delete("visroslot_session");
-  response.cookies.delete("slotora_session");
-
+  clearUserSessionCookies(response);
   return response;
 }
 

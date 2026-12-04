@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { sendAppointmentNotification } from "@/lib/notifications/appointmentNotifications";
+import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,15 @@ function normalizePhone(p: string): string {
 
 export async function POST(req: NextRequest) {
   try {
+    const rl = await checkDistributedRateLimit({
+      prefix: "cust_cancel",
+      req,
+      limit: 15,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "RATE_LIMITED", message: "Too many cancellation attempts." }, { status: 429 });
+    }
     const body = await req.json().catch(() => null);
     if (!body) {
       return NextResponse.json({ error: "BAD_REQUEST", message: "Request payload required." }, { status: 400 });
@@ -70,20 +80,36 @@ export async function POST(req: NextRequest) {
 
     const businessId = apptData.business_id;
 
-    // 3. Check Advance Cancellation Window Policy
+    // 3. Check Advance Cancellation Window Policy (IST UTC+5:30)
     const busDoc = await db.collection("businesses").doc(businessId).get();
     const busData = busDoc.data() || {};
-    const minAdvanceHours = Number(busData.cancellation_buffer_hours || busData.min_advance_hours || 2);
+    const minAdvanceHours = Number(
+      busData.cancellation_notice_hours ||
+        busData.cancellation_buffer_hours ||
+        busData.min_advance_hours ||
+        2
+    );
 
     try {
-      const apptDateTime = new Date(`${apptData.appointment_date}T${(apptData.start_time || "09:00:00").slice(0, 5)}:00`);
+      const apptDateTime = new Date(
+        `${apptData.appointment_date}T${(apptData.start_time || "09:00:00").slice(0, 5)}:00+05:30`
+      );
       const now = new Date();
-      const diffMs = apptDateTime.getTime() - now.getTime();
-      const diffHours = diffMs / (1000 * 60 * 60);
+      const diffHours = (apptDateTime.getTime() - now.getTime()) / (1000 * 60 * 60);
 
       if (diffHours < 0) {
         return NextResponse.json(
           { error: "PAST_APPOINTMENT", message: "Cannot cancel an appointment after its scheduled start time." },
+          { status: 400 }
+        );
+      }
+
+      if (diffHours < minAdvanceHours) {
+        return NextResponse.json(
+          {
+            error: "CANCELLATION_WINDOW_CLOSED",
+            message: `Cancellations must be requested at least ${minAdvanceHours} hours prior to the appointment.`,
+          },
           { status: 400 }
         );
       }
@@ -93,7 +119,7 @@ export async function POST(req: NextRequest) {
 
     // 4. Update Status to CANCELLED
     const nowIso = new Date().toISOString();
-    const cancellationReason = reason?.trim() || "Cancelled by customer through Customer AI";
+    const cancellationReason = reason?.trim() || "Cancelled by customer";
 
     await apptDoc.ref.update({
       status: "CANCELLED",

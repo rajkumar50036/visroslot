@@ -34,7 +34,7 @@ export default function AboutPage() {
           <div className="p-8 sm:p-12 rounded-lg bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 flex flex-col md:flex-row items-center gap-8 shadow-xs">
             <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-full overflow-hidden shrink-0 shadow-md ring-2 ring-[#046A38]/30">
               <Image
-                src="/assets/visroslot-logo.png"
+                src="/assets/visroslot-circle-logo.png"
                 alt="VisroSlot Official Emblem"
                 width={128}
                 height={128}

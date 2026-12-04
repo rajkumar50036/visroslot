@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 import {
   CalendarCheck2,
   Users,
@@ -34,13 +35,24 @@ import {
   IndianRupee,
   Activity,
   Briefcase,
+  Download,
+  MessageCircle,
 } from "lucide-react";
+import QRCode from "qrcode";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { collection, query, where, getDocs, updateDoc, doc, getDoc } from "firebase/firestore";
 import { Appointment, Business } from "@/types/database";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { getUserPersonalBusiness, OWNER_EMAIL } from "@/lib/auth/userBusiness";
 import { BookingAlarmManager } from "@/components/dashboard/BookingAlarmManager";
+import {
+  buildOwnerDashboardGreeting,
+  getMsUntilNextGreetingBoundary,
+  resolveEffectiveTimezone,
+  openWhatsAppShare,
+  triggerBookingShare,
+  downloadStoreQrPng,
+} from "@/lib/utils/ownerGreetingAndShare";
 
 export default function OverviewPage() {
   const router = useRouter();
@@ -52,8 +64,34 @@ export default function OverviewPage() {
   const [isFounder, setIsFounder] = useState(false);
   const [subscription, setSubscription] = useState<any>(null);
   const [userData, setUserData] = useState<any>(null);
+  const [authDisplayName, setAuthDisplayName] = useState<string | null>(null);
   const [hasServices, setHasServices] = useState(false);
   const [hasStaff, setHasStaff] = useState(false);
+  const [storeQrDataUrl, setStoreQrDataUrl] = useState<string>("");
+  const [downloadingQr, setDownloadingQr] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [liveTime, setLiveTime] = useState<Date>(() => new Date());
+
+  // Hydration-safe real-time boundary scheduler (recomputes automatically at 5am, 12pm, 5pm, 9pm, midnight in business timezone)
+  useEffect(() => {
+    setMounted(true);
+    setLiveTime(new Date());
+    let timeoutId: number | null = null;
+
+    const scheduleNextBoundary = () => {
+      const ms = getMsUntilNextGreetingBoundary(new Date(), business?.timezone);
+      timeoutId = window.setTimeout(() => {
+        setLiveTime(new Date());
+        scheduleNextBoundary();
+      }, ms);
+    };
+
+    scheduleNextBoundary();
+    return () => {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+    };
+  }, [business?.timezone]);
 
   useEffect(() => {
     async function loadOverview() {
@@ -74,6 +112,9 @@ export default function OverviewPage() {
               document.cookie.match(/slotora_session=([^;]+)/)?.[1]));
 
         if (uid) {
+          if (auth?.currentUser?.displayName) {
+            setAuthDisplayName(auth.currentUser.displayName);
+          }
           const [userSnap, userCtx] = await Promise.all([
             getDoc(doc(db, "users", uid)),
             getUserPersonalBusiness(db, uid, auth?.currentUser?.email),
@@ -148,11 +189,79 @@ export default function OverviewPage() {
     loadOverview();
   }, [router]);
 
-  // Key Calculations from Firestore Records
-  const now = new Date();
-  const todayStr = now.toISOString().split("T")[0];
+  // Sync live Razorpay AutoPay status (detect if AutoPay is still ON vs turned OFF in UPI app, or deducted after Day 7)
+  const syncCheckedRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    const busId = business?.id;
+    if (!busId || syncCheckedRef.current === busId) return;
+    const subSt = String(subscription?.subscriptionStatus || subscription?.status || (business as any)?.subscription_status || "").toUpperCase();
+    const rzpSubId = String(subscription?.razorpay_subscription_id || subscription?.razorpaySubscriptionId || "");
+    const expStr = subscription?.trialEndAt || subscription?.trial_end_at || subscription?.expires_at || (business as any)?.trial_ends_at || (business as any)?.subscription_expires_at;
+    const expPassed = expStr && new Date(expStr).getTime() < Date.now();
+    const isCurrentlyPaused = (business as any)?.publicBookingStatus === "PAUSED";
+    const hasAutoPayMandate = rzpSubId.startsWith("sub_") || subSt === "TRIALING" || subSt === "TRIAL";
+    if (hasAutoPayMandate || expPassed || isCurrentlyPaused) {
+      syncCheckedRef.current = busId;
+      authFetch("/api/subscription/sync-mandate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ businessId: busId }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.success && d?.subscriptionStatus) {
+            const mandateIsOff =
+              d.mandateStatus === "REVOKED_VIA_UPI_APP" ||
+              d.mandateStatus === "REVOKED_OR_UNPAID" ||
+              d.mandateStatus === "HALTED" ||
+              d.paused === true;
+            setBusiness((prev: any) =>
+              prev
+                ? {
+                    ...prev,
+                    publicBookingStatus: d.paused ? "PAUSED" : "ACTIVE",
+                    publicBookingPauseReason: d.paused ? (d.pauseReason || null) : null,
+                    auto_debit_enabled: !mandateIsOff,
+                    mandateStatus: d.mandateStatus || prev.mandateStatus,
+                    subscription_status: String(d.subscriptionStatus || prev.subscription_status).toLowerCase(),
+                  }
+                : prev
+            );
+            setSubscription((prev: any) =>
+              prev
+                ? {
+                    ...prev,
+                    status: String(d.subscriptionStatus || prev.status).toLowerCase(),
+                    subscriptionStatus: d.subscriptionStatus || prev.subscriptionStatus,
+                    auto_debit_enabled: !mandateIsOff,
+                    mandateStatus: d.mandateStatus || prev.mandateStatus,
+                  }
+                : prev
+            );
+          }
+        })
+        .catch(() => {});
+    }
+  }, [business?.id, subscription?.status, subscription?.subscriptionStatus, subscription?.razorpay_subscription_id]);
+
+  // Key Calculations from Firestore Records (timezone-aware today key)
+  const now = liveTime;
+  const effectiveTimezone = resolveEffectiveTimezone(business?.timezone);
+  const todayStr = (() => {
+    try {
+      return new Intl.DateTimeFormat("en-CA", { timeZone: effectiveTimezone }).format(now);
+    } catch {
+      return now.toISOString().split("T")[0];
+    }
+  })();
 
   const todayAppointments = appointments.filter((a) => a.appointment_date === todayStr);
+  const todayCompletedRevenue = todayAppointments
+    .filter((a) => a.status === "COMPLETED")
+    .reduce((sum, a) => sum + (Number(a.service_price) || 0), 0);
+  const todayBookedRevenue = todayAppointments
+    .filter((a) => a.status !== "CANCELLED")
+    .reduce((sum, a) => sum + (Number(a.service_price) || 0), 0);
   const upcomingAppointments = appointments.filter(
     (a) => a.appointment_date > todayStr && a.status !== "CANCELLED"
   );
@@ -334,8 +443,11 @@ export default function OverviewPage() {
     : now;
 
   const rawExpiresAt =
+    subscription?.trialEndAt ||
+    subscription?.trial_end_at ||
     subscription?.expires_at ||
     subscription?.paid_through_date ||
+    (business as any)?.trial_ends_at ||
     (business as any)?.subscription_expires_at ||
     (business as any)?.paid_through_date;
 
@@ -347,32 +459,76 @@ export default function OverviewPage() {
   const daysRemaining = Math.max(1, Math.ceil((expiresDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
   const totalCycleDays = isTrial ? 7 : subscription?.billing_cycle === "yearly" || (business as any)?.billing_cycle === "yearly" ? 365 : 30;
 
+  const isWithinActiveTrial = Boolean(
+    !isFounder &&
+      !isLifetimeFree &&
+      isTrial &&
+      expiresDate > now &&
+      subStatus !== "active" &&
+      busStatus !== "active"
+  );
+
+  const isTrialEndedUnpaid = Boolean(
+    !isFounder &&
+    !isLifetimeFree &&
+    !isWithinActiveTrial &&
+    isTrial &&
+    rawExpiresAt &&
+    new Date(rawExpiresAt) < now &&
+    subStatus !== "active" &&
+    busStatus !== "active"
+  );
+
   const isPlanExpired =
     !isFounder &&
     !isLifetimeFree &&
-    (subStatus === "expired" || busStatus === "expired") &&
-    rawExpiresAt &&
-    new Date(rawExpiresAt) < now;
+    !isWithinActiveTrial &&
+    (isTrialEndedUnpaid ||
+      ((subStatus === "expired" || busStatus === "expired") &&
+        Boolean(!rawExpiresAt || new Date(rawExpiresAt) < now)));
 
-  // 5-Day Expiry Warning Indicator
-  const isExpiringSoon =
-    !isFounder &&
-    !isLifetimeFree &&
-    !isPlanExpired &&
-    Boolean(rawExpiresAt) &&
-    daysRemaining <= 5 &&
-    daysRemaining > 0;
-
-  // Mandate Revoked via UPI App / Paused Indicator
+  // Mandate Revoked via UPI App / Paused Indicator — NEVER pause booking link during the 7-day trial
   const isMandateCancelled =
     !isFounder &&
     !isLifetimeFree &&
+    !isWithinActiveTrial &&
     (subStatus === "cancelled" ||
       busStatus === "cancelled" ||
       (business as any)?.mandateStatus === "REVOKED_VIA_UPI_APP" ||
       (business as any)?.publicBookingStatus === "PAUSED");
 
-  const isBookingLinkPaused = isPlanExpired || isMandateCancelled;
+  const isBookingLinkPaused = !isWithinActiveTrial && (isPlanExpired || isMandateCancelled);
+
+  // Active AutoPay users renew automatically and should NEVER see pre-expiry renew banners
+  const mandateExplicitlyOff = Boolean(
+    String(subscription?.mandateStatus || (business as any)?.mandateStatus || "").toUpperCase() === "REVOKED_VIA_UPI_APP" ||
+      subscription?.auto_debit_enabled === false ||
+      (business as any)?.auto_debit_enabled === false
+  );
+
+  const isAutoPayActive = Boolean(
+    !isPlanExpired &&
+      !isMandateCancelled &&
+      !mandateExplicitlyOff &&
+      (isTrial ||
+        subscription?.auto_pay === true ||
+        subscription?.auto_debit_enabled === true ||
+        (business as any)?.auto_debit_enabled === true ||
+        String(subscription?.mandateStatus || (business as any)?.mandateStatus || "").toUpperCase() === "AUTHORIZED" ||
+        String(subscription?.razorpay_subscription_id || "").startsWith("sub_"))
+  );
+
+  // Last 2-Day Expiry Renew Alert — ONLY for old/direct-pay (non-AutoPay) users before plan expires
+  const isExpiringSoon =
+    !isFounder &&
+    !isLifetimeFree &&
+    !isPlanExpired &&
+    !isMandateCancelled &&
+    !isTrial &&
+    !isAutoPayActive &&
+    Boolean(rawExpiresAt) &&
+    daysRemaining <= 2 &&
+    daysRemaining > 0;
 
   const isProfileCompleted = Boolean(
     business &&
@@ -399,19 +555,62 @@ export default function OverviewPage() {
       ? `https://visroslot.pages.dev/book/${business.slug}`
       : "";
 
+  useEffect(() => {
+    if (!bookingUrl) {
+      setStoreQrDataUrl("");
+      return;
+    }
+    QRCode.toDataURL(bookingUrl, {
+      width: 300,
+      margin: 2,
+      errorCorrectionLevel: "H",
+      color: { dark: "#123C30", light: "#FFFFFF" },
+    })
+      .then((url) => setStoreQrDataUrl(url))
+      .catch(() => {});
+  }, [bookingUrl]);
+
+  const ownerRawName =
+    userData?.full_name ||
+    userData?.name ||
+    (business as any)?.owner_name ||
+    authDisplayName ||
+    null;
+
+  const greetingDisplay = mounted
+    ? buildOwnerDashboardGreeting({
+        ownerFullName: ownerRawName,
+        businessName: business?.name,
+        date: liveTime,
+        timeZone: business?.timezone,
+      })
+    : {
+        headline: "Welcome back",
+        secondaryLine: business?.name ? `Welcome back to ${business.name}.` : null,
+        dateLabel: "",
+      };
+
   const handleNativeShare = async () => {
     if (!bookingUrl) return;
-    if (typeof navigator !== "undefined" && navigator.share) {
-      try {
-        await navigator.share({
-          title: `${business?.name || "VISROSLOT"} Appointment Booking`,
-          text: `Book your appointment online with ${business?.name || "us"} on VISROSLOT:`,
-          url: bookingUrl,
-        });
-        return;
-      } catch (e) {}
+    await triggerBookingShare({
+      url: bookingUrl,
+      businessName: business?.name,
+      onFallback: () => setShareMenuOpen((prev) => !prev),
+    });
+  };
+
+  const handleDownloadStoreQr = async () => {
+    if (!bookingUrl) return;
+    try {
+      setDownloadingQr(true);
+      await downloadStoreQrPng({
+        url: bookingUrl,
+        businessName: business?.name,
+        slug: business?.slug,
+      });
+    } finally {
+      setDownloadingQr(false);
     }
-    handleCopyLink();
   };
 
   const currentMonthStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1)).toISOString();
@@ -441,7 +640,7 @@ export default function OverviewPage() {
       if (typeof window !== "undefined") {
         window.localStorage.removeItem("visroslot_session");
         window.localStorage.removeItem("slotora_session");
-        window.sessionStorage.clear();
+        window.sessionStorage.removeItem("visroslot_logo_3tap_v1");
       }
     } catch (e) {}
 
@@ -457,7 +656,7 @@ export default function OverviewPage() {
   const handleStatusUpdate = async (id: string, newStatus: string) => {
     setUpdatingId(id);
     try {
-      const res = await fetch(`/api/appointment/${id}`, {
+      const res = await authFetch(`/api/appointment/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "status_update", status: newStatus }),
@@ -497,31 +696,60 @@ export default function OverviewPage() {
   }
 
   return (
-    <div className="space-y-8">
-      {/* Top Banner Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-navy-800">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-xl sm:text-2xl md:text-3xl font-black uppercase text-slate-900 dark:text-white break-words">
-              {business?.name || (isFounder ? "Rajkumar Headquarters" : "Personal Workspace")}
-            </h1>
-            {isFounder ? (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-[#C49A46] text-[#0B1425] shadow-xs">
-                FOUNDER ACCESS
-              </span>
-            ) : isBusiness ? (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-emerald-600 text-white shadow-xs">
-                BUSINESS SUITE • UNLIMITED
-              </span>
-            ) : (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-900 text-gold-400 dark:bg-navy-900">
-                PRO ACTIVE • 300 CAP
-              </span>
+    <div className="space-y-6">
+      {/* Editorial Personalized Dashboard Greeting (Card-free, minimal, timezone-aware) */}
+      <section aria-label="Personalized dashboard greeting" className="pt-1 pb-2 space-y-1.5">
+        <div className="flex items-center gap-3">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="w-6 h-6 shrink-0 text-[#046A38] dark:text-[#C49A46]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+          >
+            <path d="M12 2.5v4.5M12 17v4.5M2.5 12H7M17 12h4.5M5.3 5.3l3.2 3.2M15.5 15.5l3.2 3.2M18.7 5.3l-3.2 3.2M8.5 15.5l-3.2 3.2" />
+          </svg>
+          <h1 className="font-display text-2xl sm:text-[34px] font-semibold tracking-[-0.02em] leading-tight text-[#202923] dark:text-white">
+            {greetingDisplay.headline}
+          </h1>
+        </div>
+        {(greetingDisplay.secondaryLine || greetingDisplay.dateLabel) && (
+          <div className="pl-9 space-y-0.5">
+            {greetingDisplay.secondaryLine && (
+              <p className="text-sm sm:text-[15px] text-[#66736A] dark:text-navy-300 font-normal">
+                {greetingDisplay.secondaryLine}
+              </p>
+            )}
+            {greetingDisplay.dateLabel && (
+              <p className="text-xs text-[#66736A]/85 dark:text-navy-400">
+                {greetingDisplay.dateLabel}
+              </p>
             )}
           </div>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-navy-400 mt-1">
-            Real-time appointment ledger & Firestore operational analytics • {new Date().toLocaleDateString("en-IN", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}
-          </p>
+        )}
+      </section>
+
+      {/* Workspace Controls & Status Bar */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#E8EDE9] dark:border-navy-800">
+        <div className="min-w-0 flex flex-wrap items-center gap-2">
+          <span className="font-display text-sm sm:text-base font-semibold text-[#202923] dark:text-white truncate">
+            {business?.name || (isFounder ? "Platform Headquarters" : "Workspace Overview")}
+          </span>
+          {isFounder ? (
+            <span className="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-[#DDF3E5] text-[#046A38]">
+              FOUNDER ACCESS
+            </span>
+          ) : isBusiness ? (
+            <span className="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-[#046A38] text-white">
+              BUSINESS • UNLIMITED
+            </span>
+          ) : (
+            <span className="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-[#E8EDE9] text-[#202923] dark:bg-navy-900 dark:text-slate-200">
+              PRO • 300 CAP
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -606,29 +834,36 @@ export default function OverviewPage() {
             </div>
 
             {/* Dynamic QR Code */}
-            <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 shadow-xs shrink-0">
-              <img
-                src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(bookingUrl)}`}
-                alt="VISROSLOT Booking QR Code"
-                className="w-16 h-16 rounded-lg"
-              />
-              <div className="text-left">
-                <div className="text-[10px] font-mono font-bold uppercase text-slate-400">Scan QR Code</div>
+            <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 shadow-xs shrink-0">
+              {storeQrDataUrl ? (
+                <img
+                  src={storeQrDataUrl}
+                  alt="VISROSLOT Booking QR Code"
+                  className="w-16 h-16 rounded-lg bg-white p-0.5 border border-slate-200"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 flex items-center justify-center">
+                  <QrCode className="w-7 h-7 text-slate-400" />
+                </div>
+              )}
+              <div className="text-left space-y-1">
+                <div className="text-[10px] font-mono font-bold uppercase text-slate-400">Store QR Code</div>
                 <div className="text-xs font-bold text-slate-900 dark:text-white">Instant Booking</div>
-                <a
-                  href={`https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=${encodeURIComponent(bookingUrl)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[11px] text-[#C49A46] hover:underline font-semibold"
+                <button
+                  type="button"
+                  onClick={handleDownloadStoreQr}
+                  disabled={downloadingQr}
+                  className="inline-flex items-center gap-1 text-[11px] text-[#046A38] dark:text-[#C49A46] hover:underline font-semibold cursor-pointer disabled:opacity-50"
                 >
-                  Download QR
-                </a>
+                  <Download className="w-3 h-3" />
+                  <span>{downloadingQr ? "Preparing PNG..." : "Download QR (PNG)"}</span>
+                </button>
               </div>
             </div>
           </div>
 
           {/* Sharing URL & Action Buttons */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2">
+          <div className="relative flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2">
             <div className="flex-1 p-3 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 font-mono text-xs text-slate-800 dark:text-white font-semibold truncate select-all">
               {bookingUrl}
             </div>
@@ -640,6 +875,15 @@ export default function OverviewPage() {
             >
               {copied ? <Check className="w-4 h-4 text-emerald-400 dark:text-emerald-600" /> : <Copy className="w-4 h-4" />}
               <span>{copied ? "Link Copied!" : "Copy Link"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openWhatsAppShare(bookingUrl, business?.name)}
+              className="px-4 py-3 rounded-xl bg-[#25D366] hover:brightness-95 text-white font-mono text-xs font-bold flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>WhatsApp</span>
             </button>
 
             <a
@@ -660,6 +904,51 @@ export default function OverviewPage() {
               <Share2 className="w-4 h-4" />
               <span>Share</span>
             </button>
+
+            {shareMenuOpen && (
+              <div className="sm:absolute right-0 top-full mt-2 z-30 w-full sm:w-64 p-2 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 shadow-xl space-y-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    openWhatsAppShare(bookingUrl, business?.name);
+                    setShareMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl text-left font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center gap-2 cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Send on WhatsApp</span>
+                </button>
+                <a
+                  href={`https://t.me/share/url?url=${encodeURIComponent(bookingUrl)}&text=${encodeURIComponent(`Book with ${business?.name || "us"} on VISROSLOT:`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setShareMenuOpen(false)}
+                  className="w-full px-3 py-2 rounded-xl text-left font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 flex items-center gap-2"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>Share on Telegram</span>
+                </a>
+                <a
+                  href={`sms:?body=${encodeURIComponent(`Book your appointment with ${business?.name || "us"}: ${bookingUrl}`)}`}
+                  onClick={() => setShareMenuOpen(false)}
+                  className="w-full px-3 py-2 rounded-xl text-left font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-navy-800 flex items-center gap-2"
+                >
+                  <Phone className="w-4 h-4" />
+                  <span>Send via SMS / Messages</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleCopyLink();
+                    setShareMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl text-left font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-navy-800 flex items-center gap-2 cursor-pointer"
+                >
+                  <Copy className="w-4 h-4" />
+                  <span>Copy Booking URL</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       ) : (
@@ -715,7 +1004,7 @@ export default function OverviewPage() {
         </div>
       )}
 
-      {/* 5 Days Plan Expiry Warning Banner (CRITICAL USER REQUIREMENT) */}
+      {/* Last 2 Days Renew Alert (Only for Old / Non-AutoPay Direct-Pay Users) */}
       {isExpiringSoon && (
         <div className="p-5 rounded-2xl bg-amber-500/10 dark:bg-amber-950/40 border-2 border-amber-500/60 dark:border-amber-500/50 text-amber-950 dark:text-amber-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
           <div className="flex items-start gap-3">
@@ -732,21 +1021,23 @@ export default function OverviewPage() {
                 </span>
               </div>
               <p className="text-xs text-amber-900/90 dark:text-amber-300 mt-1 leading-relaxed">
-                Your subscription plan will expire in {daysRemaining} day{daysRemaining === 1 ? "" : "s"} on {formattedExpiryDate}. Renew your plan now to ensure your public booking link stays active without interruption. All your client appointments, staff schedules, and customer records remain 100% safe.
+                Your plan expires in {daysRemaining} day{daysRemaining === 1 ? "" : "s"} on {formattedExpiryDate}. Renew or upgrade your plan now to keep your public booking link active. All customer appointments and records stay 100% preserved.
               </p>
             </div>
           </div>
-          <Link
-            href="/app/subscription#plans"
-            className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#03522b] text-white font-mono text-xs font-bold uppercase shadow-sm flex items-center gap-2 shrink-0 cursor-pointer transition-all"
-          >
-            <span>Renew Plan ({isBusiness ? "₹999" : "₹499"}) →</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              href="/app/subscription#plans"
+              className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#03522b] text-white font-mono text-xs font-bold uppercase shadow-sm flex items-center gap-2 cursor-pointer transition-all"
+            >
+              <span>Choose Plan</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
         </div>
       )}
 
-      {/* AutoPay Cancelled via UPI App Banner (CRITICAL USER REQUIREMENT) */}
+      {/* Paused / Cancelled / Post-Trial Unpaid Alert Banner */}
       {isMandateCancelled && !isPlanExpired && (
         <div className="p-5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-400 dark:border-rose-600/50 text-rose-950 dark:text-rose-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
           <div className="flex items-start gap-3">
@@ -756,28 +1047,30 @@ export default function OverviewPage() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[10px] font-bold uppercase tracking-wider bg-rose-600 text-white px-2.5 py-0.5 rounded-full">
-                  AUTOPAY CANCELLED
+                  AUTOPAY IS OFF • BOOKING LINK PAUSED
                 </span>
                 <span className="text-xs font-bold uppercase text-rose-900 dark:text-rose-200">
-                  Public Booking Link Paused
+                  Select a Plan to Unpause
                 </span>
               </div>
               <p className="text-xs text-rose-900/80 dark:text-rose-300 mt-1 leading-relaxed">
-                AutoPay was cancelled in your UPI app, and your public booking link is currently paused from taking new client bookings. All your appointments, customer records, staff, and business profile data are safely preserved. Repay your chosen plan below to unpause your link immediately.
+                AutoPay is turned off in your UPI app (or recurring payment did not go through), so your public booking link is paused. All your customer records, appointments, staff, and business data are 100% preserved. Choose a plan manually to unpause immediately.
               </p>
             </div>
           </div>
-          <Link
-            href="/app/subscription#plans"
-            className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#03522b] text-white font-mono text-xs font-bold uppercase shadow-sm flex items-center gap-2 shrink-0 cursor-pointer transition-all"
-          >
-            <span>Repay &amp; Unpause Link →</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              href="/app/subscription#plans"
+              className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#03522b] text-white font-mono text-xs font-bold uppercase shadow-sm flex items-center gap-2 cursor-pointer transition-all"
+            >
+              <span>Choose Plan</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
         </div>
       )}
 
-      {/* Plan Expired Warning Banner */}
+      {/* Plan Expired / Trial Ended Unpaid Warning Banner */}
       {isPlanExpired && (
         <div className="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-400 dark:border-amber-600/50 text-amber-950 dark:text-amber-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
           <div className="flex items-start gap-3">
@@ -787,24 +1080,28 @@ export default function OverviewPage() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[10px] font-bold uppercase tracking-wider bg-amber-200 text-amber-900 px-2.5 py-0.5 rounded-full">
-                  PLAN EXPIRED
+                  {isTrialEndedUnpaid ? "7-DAY TRIAL ENDED • UNPAID" : "PLAN EXPIRED"}
                 </span>
                 <span className="text-xs font-bold uppercase text-amber-900 dark:text-amber-200">
                   Public Booking Link Paused
                 </span>
               </div>
               <p className="text-xs text-amber-900/80 dark:text-amber-300 mt-1 leading-relaxed">
-                Your subscription plan has expired. Your public booking link is paused until you reactivate your plan. Existing appointments, staff rosters, and customer records remain safe and preserved.
+                {isTrialEndedUnpaid
+                  ? "Your 7-day trial ended and the subscription deduction could not be verified. Your public booking link is paused while all customer records, appointments, and staff data remain 100% preserved. Select a plan manually to unpause immediately."
+                  : "Your subscription plan has expired. Your public booking link is paused until you select and pay for a plan. All appointments, staff rosters, and customer records remain 100% safe."}
               </p>
             </div>
           </div>
-          <Link
-            href="/app/subscription#plans"
-            className="px-5 py-2.5 rounded-xl bg-navy-950 hover:bg-navy-900 text-gold-400 font-mono text-xs font-bold uppercase shadow-sm flex items-center gap-2 shrink-0 cursor-pointer"
-          >
-            <span>Reactivate Plan via Razorpay</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              href="/app/subscription#plans"
+              className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#03522b] text-white font-mono text-xs font-bold uppercase shadow-sm flex items-center gap-2 cursor-pointer transition-all"
+            >
+              <span>Choose Plan</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
         </div>
       )}
 
@@ -855,186 +1152,185 @@ export default function OverviewPage() {
 
         {/* 8 Metric Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Card 1: Today's Appointments */}
-          <div className="p-5 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 shadow-sm space-y-3">
-            <div className="flex items-center justify-between text-slate-500 dark:text-navy-400 text-xs font-mono uppercase tracking-wider">
+          {/* Card 1: Today's Appointments & Today's Revenue */}
+          <div className="p-4 sm:p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-2.5">
+            <div className="flex items-center justify-between text-[#66736A] dark:text-navy-400 text-xs font-medium">
               <span>Today&apos;s Appointments</span>
-              <div className="p-2 rounded-xl bg-amber-50 dark:bg-gold-950/40 text-amber-700 dark:text-[#C49A46]">
-                <Clock className="w-4 h-4" />
-              </div>
+              <Clock className="w-4 h-4 text-[#046A38]" />
             </div>
             <div className="flex items-baseline justify-between">
-              <span className="font-display text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
+              <span className="font-display text-2xl sm:text-3xl font-bold text-[#202923] dark:text-white tabular-nums">
                 {todayAppointments.length}
               </span>
-              <span className="text-xs font-mono font-bold text-slate-800 bg-slate-100 dark:bg-navy-800 dark:text-navy-200 px-2 py-0.5 rounded-full">
-                Today
+              <span className="text-xs font-mono font-semibold text-[#046A38] dark:text-emerald-400 tabular-nums">
+                ₹{todayCompletedRevenue.toLocaleString("en-IN")} rev
               </span>
             </div>
-            <div className="text-[11px] text-slate-400 dark:text-navy-400 font-mono flex items-center gap-1.5">
-              <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+            <div className="text-[11px] text-[#66736A] dark:text-navy-400 font-mono flex items-center gap-1.5">
+              <span className="text-[#046A38] dark:text-emerald-400 font-semibold">
                 {todayAppointments.filter((a) => a.status === "COMPLETED").length} completed
               </span>
               <span>•</span>
               <span>
-                {todayAppointments.filter((a) => a.status === "CONFIRMED" || a.status === "PENDING").length} queued
+                {todayAppointments.filter((a) => a.status === "CONFIRMED" || a.status === "PENDING").length} queued (₹{todayBookedRevenue.toLocaleString("en-IN")})
               </span>
             </div>
           </div>
 
           {/* Card 2: Upcoming Appointments */}
-          <div className="p-5 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 shadow-sm space-y-3">
-            <div className="flex items-center justify-between text-slate-500 dark:text-navy-400 text-xs font-mono uppercase tracking-wider">
+          {/* Card 2: Upcoming Future Appointments */}
+          <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-2.5">
+            <div className="flex items-center justify-between text-[#66736A] dark:text-navy-400 text-[11px] font-medium uppercase tracking-wider">
               <span>Upcoming Bookings</span>
-              <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+              <div className="p-1.5 rounded-lg bg-[#F8FAF8] border border-[#E8EDE9] dark:border-transparent dark:bg-blue-950/40 text-blue-700 dark:text-blue-400">
                 <CalendarDays className="w-4 h-4" />
               </div>
             </div>
             <div className="flex items-baseline justify-between">
-              <span className="font-display text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
+              <span className="font-display text-2xl sm:text-3xl font-semibold text-[#202923] dark:text-white tabular-nums">
                 {upcomingAppointments.length}
               </span>
-              <span className="text-xs font-mono font-bold text-blue-700 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-300 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-medium text-blue-700 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-300 px-2 py-0.5 rounded-md">
                 Future
               </span>
             </div>
-            <div className="text-[11px] text-slate-400 dark:text-navy-400 font-mono">
-              Scheduled after today across all specialists
+            <div className="text-xs text-[#66736A] dark:text-navy-400">
+              Scheduled after today across specialists
             </div>
           </div>
 
           {/* Card 3: Completed Appointments */}
-          <div className="p-5 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 shadow-sm space-y-3">
-            <div className="flex items-center justify-between text-slate-500 dark:text-navy-400 text-xs font-mono uppercase tracking-wider">
+          <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-2.5">
+            <div className="flex items-center justify-between text-[#66736A] dark:text-navy-400 text-[11px] font-medium uppercase tracking-wider">
               <span>Completed Visits</span>
-              <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
+              <div className="p-1.5 rounded-lg bg-[#DDF3E5]/60 dark:bg-emerald-950/40 text-[#046A38] dark:text-emerald-400">
                 <CheckCircle2 className="w-4 h-4" />
               </div>
             </div>
             <div className="flex items-baseline justify-between">
-              <span className="font-display text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
+              <span className="font-display text-2xl sm:text-3xl font-semibold text-[#202923] dark:text-white tabular-nums">
                 {completedAppointments.length}
               </span>
-              <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-400 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-medium text-[#046A38] bg-[#DDF3E5] dark:bg-emerald-950/60 dark:text-emerald-400 px-2 py-0.5 rounded-md">
                 Fulfilled
               </span>
             </div>
-            <div className="text-[11px] text-slate-400 dark:text-navy-400 font-mono">
+            <div className="text-xs text-[#66736A] dark:text-navy-400">
               Lifetime verified fulfilled appointments
             </div>
           </div>
 
           {/* Card 4: Cancelled & No-Shows */}
-          <div className="p-5 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 shadow-sm space-y-3">
-            <div className="flex items-center justify-between text-slate-500 dark:text-navy-400 text-xs font-mono uppercase tracking-wider">
+          <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-2.5">
+            <div className="flex items-center justify-between text-[#66736A] dark:text-navy-400 text-[11px] font-medium uppercase tracking-wider">
               <span>Cancelled / No-Shows</span>
-              <div className="p-2 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400">
+              <div className="p-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400">
                 <UserX className="w-4 h-4" />
               </div>
             </div>
             <div className="flex items-baseline justify-between">
-              <span className="font-display text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
+              <span className="font-display text-2xl sm:text-3xl font-semibold text-[#202923] dark:text-white tabular-nums">
                 {cancelledAppointments.length + noShowAppointments.length}
               </span>
-              <span className="text-xs font-mono font-bold text-red-700 bg-red-50 dark:bg-red-950/60 dark:text-red-400 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-medium text-red-700 bg-red-50 dark:bg-red-950/60 dark:text-red-400 px-2 py-0.5 rounded-md">
                 Dropouts
               </span>
             </div>
-            <div className="text-[11px] text-slate-400 dark:text-navy-400 font-mono flex items-center gap-1.5">
+            <div className="text-xs text-[#66736A] dark:text-navy-400 flex items-center gap-1.5 tabular-nums">
               <span>{cancelledAppointments.length} Cancelled</span>
               <span>•</span>
-              <span className="text-amber-600 dark:text-amber-400">{noShowAppointments.length} No-Shows</span>
+              <span className="text-amber-700 dark:text-amber-400">{noShowAppointments.length} No-Shows</span>
             </div>
           </div>
 
           {/* Card 5: Unique Customers CRM */}
-          <div className="p-5 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 shadow-sm space-y-3">
-            <div className="flex items-center justify-between text-slate-500 dark:text-navy-400 text-xs font-mono uppercase tracking-wider">
+          <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-2.5">
+            <div className="flex items-center justify-between text-[#66736A] dark:text-navy-400 text-[11px] font-medium uppercase tracking-wider">
               <span>Total Unique Clients</span>
-              <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400">
+              <div className="p-1.5 rounded-lg bg-[#DDF3E5]/60 dark:bg-emerald-950/40 text-[#046A38] dark:text-emerald-400">
                 <Users className="w-4 h-4" />
               </div>
             </div>
             <div className="flex items-baseline justify-between">
-              <span className="font-display text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
+              <span className="font-display text-2xl sm:text-3xl font-semibold text-[#202923] dark:text-white tabular-nums">
                 {uniqueClientsCount}
               </span>
-              <span className="text-xs font-mono font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/60 dark:text-purple-300 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-medium text-[#046A38] bg-[#DDF3E5] dark:bg-emerald-950/60 dark:text-emerald-300 px-2 py-0.5 rounded-md">
                 CRM
               </span>
             </div>
-            <div className="text-[11px] text-slate-400 dark:text-navy-400 font-mono">
-              Distinct phone/email records
+            <div className="text-xs text-[#66736A] dark:text-navy-400">
+              Distinct phone & email records
             </div>
           </div>
 
           {/* Card 6: Booked Service Value (Total non-cancelled) */}
-          <div className="p-5 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 shadow-sm space-y-3">
-            <div className="flex items-center justify-between text-slate-500 dark:text-navy-400 text-xs font-mono uppercase tracking-wider">
+          <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-2.5">
+            <div className="flex items-center justify-between text-[#66736A] dark:text-navy-400 text-[11px] font-medium uppercase tracking-wider">
               <span>Booked Service Value</span>
-              <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-[#C49A46]">
+              <div className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400">
                 <IndianRupee className="w-4 h-4" />
               </div>
             </div>
             <div className="flex items-baseline justify-between">
-              <span className="font-display text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
+              <span className="font-display text-2xl sm:text-3xl font-semibold text-[#202923] dark:text-white tabular-nums">
                 ₹{bookedServiceValue.toLocaleString("en-IN")}
               </span>
-              <span className="text-xs font-mono font-bold text-amber-700 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-300 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-medium text-amber-800 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-300 px-2 py-0.5 rounded-md">
                 Pipeline
               </span>
             </div>
-            <div className="text-[11px] text-slate-400 dark:text-navy-400 font-mono">
-              Total gross value of all active bookings
+            <div className="text-xs text-[#66736A] dark:text-navy-400">
+              Gross value of active bookings
             </div>
           </div>
 
           {/* Card 7: Collected Revenue (Completed) */}
-          <div className="p-5 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 shadow-sm space-y-3">
-            <div className="flex items-center justify-between text-slate-500 dark:text-navy-400 text-xs font-mono uppercase tracking-wider">
+          <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-2.5">
+            <div className="flex items-center justify-between text-[#66736A] dark:text-navy-400 text-[11px] font-medium uppercase tracking-wider">
               <span>Collected Revenue</span>
-              <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
+              <div className="p-1.5 rounded-lg bg-[#DDF3E5]/60 dark:bg-emerald-950/40 text-[#046A38] dark:text-emerald-400">
                 <TrendingUp className="w-4 h-4" />
               </div>
             </div>
             <div className="flex items-baseline justify-between">
-              <span className="font-display text-2xl sm:text-3xl font-black text-emerald-700 dark:text-emerald-400">
+              <span className="font-display text-2xl sm:text-3xl font-semibold text-[#046A38] dark:text-emerald-400 tabular-nums">
                 ₹{collectedRevenue.toLocaleString("en-IN")}
               </span>
-              <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-400 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-medium text-[#046A38] bg-[#DDF3E5] dark:bg-emerald-950/60 dark:text-emerald-400 px-2 py-0.5 rounded-md">
                 Realized
               </span>
             </div>
-            <div className="text-[11px] text-slate-400 dark:text-navy-400 font-mono">
+            <div className="text-xs text-[#66736A] dark:text-navy-400">
               Realized from completed appointments
             </div>
           </div>
 
           {/* Card 8: Monthly Usage / Capacity */}
-          <div className="p-5 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 shadow-sm space-y-3">
-            <div className="flex items-center justify-between text-slate-500 dark:text-navy-400 text-xs font-mono uppercase tracking-wider">
+          <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-2.5">
+            <div className="flex items-center justify-between text-[#66736A] dark:text-navy-400 text-[11px] font-medium uppercase tracking-wider">
               <span>Plan Usage</span>
-              <div className="p-2 rounded-xl bg-slate-100 dark:bg-navy-800 text-slate-700 dark:text-navy-200">
+              <div className="p-1.5 rounded-lg bg-[#F8FAF8] border border-[#E8EDE9] dark:border-transparent dark:bg-navy-800 text-[#202923] dark:text-navy-200">
                 <CalendarCheck2 className="w-4 h-4" />
               </div>
             </div>
             <div className="flex items-baseline justify-between">
-              <span className="font-display text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
+              <span className="font-display text-2xl sm:text-3xl font-semibold text-[#202923] dark:text-white tabular-nums">
                 {isBusiness || isFounder ? "Unlimited" : `${monthlyCount}/300`}
               </span>
               <span
-                className={`text-xs font-mono font-bold px-2 py-0.5 rounded-full ${
+                className={`text-[11px] font-medium px-2 py-0.5 rounded-md ${
                   isBusiness || isFounder
-                    ? "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-400"
+                    ? "text-[#046A38] bg-[#DDF3E5] dark:bg-emerald-950/60 dark:text-emerald-400"
                     : isQuotaReached
                     ? "text-red-700 bg-red-50 dark:bg-red-950/60 dark:text-red-400"
-                    : "text-amber-700 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-400"
+                    : "text-amber-800 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-400"
                 }`}
               >
                 {isBusiness || isFounder ? "No Quota" : isQuotaReached ? "Limit Reached" : `${300 - monthlyCount} Left`}
               </span>
             </div>
-            <div className="text-[11px] text-slate-400 dark:text-navy-500 font-mono">
+            <div className="text-xs text-[#66736A] dark:text-navy-500">
               {isBusiness || isFounder ? "Unlimited bookings / month" : "300 bookings / monthly period"}
             </div>
           </div>
@@ -1042,12 +1338,12 @@ export default function OverviewPage() {
       </div>
 
       {/* 7-Day Booking Trends & Performance */}
-      <div className="p-6 sm:p-7 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-sm space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100 dark:border-navy-800">
+      <div className="p-6 sm:p-7 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-[#E8EDE9] dark:border-navy-800">
           <div>
             <div className="flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-[#C49A46]" />
-              <h3 className="font-display text-base sm:text-lg font-black uppercase text-slate-900 dark:text-white">
+              <BarChart3 className="w-4 h-4 text-[#046A38]" />
+              <h3 className="font-display text-base sm:text-lg font-semibold text-[#202923] dark:text-white">
                 7-Day Booking Trends
               </h3>
             </div>
@@ -1118,21 +1414,21 @@ export default function OverviewPage() {
       {/* Service-wise & Staff-wise Analytics Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Service-wise distribution */}
-        <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-navy-800">
+        <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#E8EDE9] dark:border-navy-800">
             <div className="flex items-center gap-2">
-              <Briefcase className="w-4 h-4 text-[#C49A46]" />
-              <h3 className="font-display text-base font-black uppercase text-slate-900 dark:text-white">
+              <Briefcase className="w-4 h-4 text-[#046A38]" />
+              <h3 className="font-display text-base font-semibold text-[#202923] dark:text-white">
                 Service Performance
               </h3>
             </div>
-            <span className="font-mono text-xs text-slate-400 dark:text-navy-400">
+            <span className="font-mono text-xs text-[#66736A] dark:text-navy-400">
               {serviceDistribution.length} Services
             </span>
           </div>
 
           {serviceDistribution.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400 dark:text-navy-500 italic">
+            <div className="py-8 text-center text-xs text-[#66736A] dark:text-navy-500">
               No services booked yet.
             </div>
           ) : (
@@ -1143,16 +1439,16 @@ export default function OverviewPage() {
                 return (
                   <div key={srv.name} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-900 dark:text-white">{srv.name}</span>
-                      <div className="font-mono text-slate-500 dark:text-navy-400 flex items-center gap-2">
+                      <span className="font-semibold text-[#202923] dark:text-white">{srv.name}</span>
+                      <div className="font-mono text-[#66736A] dark:text-navy-400 flex items-center gap-2 tabular-nums">
                         <span>{srv.count} bookings</span>
-                        <span className="text-[#C49A46] font-bold">₹{srv.revenue.toLocaleString("en-IN")}</span>
+                        <span className="text-[#046A38] dark:text-emerald-400 font-semibold">₹{srv.revenue.toLocaleString("en-IN")}</span>
                       </div>
                     </div>
-                    <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-navy-950 overflow-hidden">
+                    <div className="w-full h-2 rounded-full bg-[#E8EDE9] dark:bg-navy-950 overflow-hidden">
                       <div
                         style={{ width: `${percentage}%` }}
-                        className="h-full bg-[#C49A46] rounded-full"
+                        className="h-full bg-[#046A38] rounded-full"
                       />
                     </div>
                   </div>
@@ -1163,21 +1459,21 @@ export default function OverviewPage() {
         </div>
 
         {/* Staff-wise distribution */}
-        <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-navy-800">
+        <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#E8EDE9] dark:border-navy-800">
             <div className="flex items-center gap-2">
-              <UserCheck className="w-4 h-4 text-emerald-500" />
-              <h3 className="font-display text-base font-black uppercase text-slate-900 dark:text-white">
+              <UserCheck className="w-4 h-4 text-[#046A38]" />
+              <h3 className="font-display text-base font-semibold text-[#202923] dark:text-white">
                 Specialist Workload
               </h3>
             </div>
-            <span className="font-mono text-xs text-slate-400 dark:text-navy-400">
+            <span className="font-mono text-xs text-[#66736A] dark:text-navy-400">
               {staffDistribution.length} Specialists
             </span>
           </div>
 
           {staffDistribution.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400 dark:text-navy-500 italic">
+            <div className="py-8 text-center text-xs text-[#66736A] dark:text-navy-500">
               No staff appointments assigned yet.
             </div>
           ) : (
@@ -1188,18 +1484,18 @@ export default function OverviewPage() {
                 return (
                   <div key={stf.name} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-900 dark:text-white">{stf.name}</span>
-                      <div className="font-mono text-slate-500 dark:text-navy-400 flex items-center gap-2">
+                      <span className="font-semibold text-[#202923] dark:text-white">{stf.name}</span>
+                      <div className="font-mono text-[#66736A] dark:text-navy-400 flex items-center gap-2 tabular-nums">
                         <span>{stf.count} assigned</span>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                        <span className="text-[#046A38] dark:text-emerald-400 font-semibold">
                           {stf.completed} completed
                         </span>
                       </div>
                     </div>
-                    <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-navy-950 overflow-hidden">
+                    <div className="w-full h-2 rounded-full bg-[#E8EDE9] dark:bg-navy-950 overflow-hidden">
                       <div
                         style={{ width: `${percentage}%` }}
-                        className="h-full bg-emerald-500 rounded-full"
+                        className="h-full bg-[#046A38] rounded-full"
                       />
                     </div>
                   </div>
@@ -1211,10 +1507,10 @@ export default function OverviewPage() {
       </div>
 
       {/* Today's Live Queue Feed */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 shadow-sm space-y-4">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-navy-800">
+      <div className="p-6 sm:p-7 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-4">
+        <div className="flex items-center justify-between pb-4 border-b border-[#E8EDE9] dark:border-navy-800">
           <div>
-            <h2 className="font-display text-lg font-black uppercase text-slate-900 dark:text-white">
+            <h2 className="font-display text-lg font-semibold text-[#202923] dark:text-white">
               Today&apos;s Live Appointments Queue
             </h2>
             <p className="text-xs text-slate-500 dark:text-navy-400">
@@ -1348,41 +1644,41 @@ export default function OverviewPage() {
       </div>
 
       {/* Quick Action Dock */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Link
           href="/app/appointments"
-          className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 hover:border-[#C49A46]/40 transition-all shadow-sm space-y-2 group"
+          className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 hover:border-[#046A38]/40 transition-all space-y-1.5 group"
         >
           <div className="flex items-center justify-between">
-            <span className="font-mono text-xs uppercase font-bold text-slate-500 dark:text-navy-400">Appointment Ledger</span>
-            <ArrowRight className="w-4 h-4 text-slate-400 group-hover:translate-x-1 transition-transform" />
+            <span className="text-[11px] uppercase font-medium tracking-wider text-[#66736A] dark:text-navy-400">Appointment Ledger</span>
+            <ArrowRight className="w-4 h-4 text-[#66736A] group-hover:text-[#046A38] group-hover:translate-x-1 transition-all" />
           </div>
-          <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">View Full Schedule</h3>
-          <p className="text-xs text-slate-500 dark:text-navy-400">Search by client name, phone number, filter by date, staff, or status.</p>
+          <h3 className="font-display text-base font-semibold text-[#202923] dark:text-white">View Full Schedule</h3>
+          <p className="text-xs text-[#66736A] dark:text-navy-400">Search by client name, phone number, filter by date, staff, or status.</p>
         </Link>
 
         <Link
           href="/app/calendar"
-          className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 hover:border-[#C49A46]/40 transition-all shadow-sm space-y-2 group"
+          className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 hover:border-[#046A38]/40 transition-all space-y-1.5 group"
         >
           <div className="flex items-center justify-between">
-            <span className="font-mono text-xs uppercase font-bold text-slate-500 dark:text-navy-400">Calendar Matrix</span>
-            <CalendarDays className="w-4 h-4 text-slate-400 group-hover:translate-x-1 transition-transform" />
+            <span className="text-[11px] uppercase font-medium tracking-wider text-[#66736A] dark:text-navy-400">Calendar Matrix</span>
+            <CalendarDays className="w-4 h-4 text-[#66736A] group-hover:text-[#046A38] group-hover:translate-x-1 transition-all" />
           </div>
-          <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">Staff Schedule View</h3>
-          <p className="text-xs text-slate-500 dark:text-navy-400">Interactive Day, Week, and Month matrix with specialist filters.</p>
+          <h3 className="font-display text-base font-semibold text-[#202923] dark:text-white">Staff Schedule View</h3>
+          <p className="text-xs text-[#66736A] dark:text-navy-400">Interactive Day, Week, and Month matrix with specialist filters.</p>
         </Link>
 
         <Link
           href="/app/customers"
-          className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 hover:border-[#C49A46]/40 transition-all shadow-sm space-y-2 group"
+          className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 hover:border-[#046A38]/40 transition-all space-y-1.5 group"
         >
           <div className="flex items-center justify-between">
-            <span className="font-mono text-xs uppercase font-bold text-slate-500 dark:text-navy-400">Client CRM</span>
-            <Users className="w-4 h-4 text-slate-400 group-hover:translate-x-1 transition-transform" />
+            <span className="text-[11px] uppercase font-medium tracking-wider text-[#66736A] dark:text-navy-400">Client CRM</span>
+            <Users className="w-4 h-4 text-[#66736A] group-hover:text-[#046A38] group-hover:translate-x-1 transition-all" />
           </div>
-          <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">Customer Directory</h3>
-          <p className="text-xs text-slate-500 dark:text-navy-400">Track client lifetime visit history, appointment ledger, and total spend.</p>
+          <h3 className="font-display text-base font-semibold text-[#202923] dark:text-white">Customer Directory</h3>
+          <p className="text-xs text-[#66736A] dark:text-navy-400">Track client lifetime visit history, appointment ledger, and total spend.</p>
         </Link>
       </div>
     </div>

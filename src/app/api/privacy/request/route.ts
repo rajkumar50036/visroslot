@@ -2,7 +2,16 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { setDocumentRest } from "@/lib/firebase/firestoreRest";
+import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
+import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
+import {
+  executeDataAccess,
+  executeDataCorrection,
+  executeDataErasure,
+  logPrivacyAudit,
+  stripDangerousMarkup,
+  withdrawConsentByPrincipal,
+} from "@/lib/privacy/dpdpEngine";
 
 const PrivacyRequestSchema = z.object({
   requestType: z.enum([
@@ -19,6 +28,9 @@ const PrivacyRequestSchema = z.object({
   identityAffirmed: z.boolean().refine((val) => val === true, {
     message: "You must affirm that you are the data principal or authorized representative.",
   }),
+  verificationCode: z.string().optional(),
+  correctedName: z.string().optional(),
+  correctedPhone: z.string().optional(),
 });
 
 function generateRequestId(): string {
@@ -31,57 +43,258 @@ function generateRequestId(): string {
   return `DPDP-REQ-${dateStr}-${random}`;
 }
 
+export async function GET(request: Request) {
+  try {
+    const rl = await checkDistributedRateLimit({
+      prefix: "privacy_get",
+      req: request,
+      limit: 20,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Too many requests." }, { status: 429 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const requestId = searchParams.get("requestId");
+    const emailParam = searchParams.get("email")?.toLowerCase().trim();
+
+    const { db } = getFirebaseAdmin();
+    if (!db) {
+      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+    }
+
+    const authUser = await resolveAuthenticatedUser(request, db);
+    if (!authUser || !authUser.email) {
+      return NextResponse.json(
+        { error: "Authentication required to view or track privacy requests." },
+        { status: 401 }
+      );
+    }
+
+    const sessionUid = authUser.uid;
+    const verifiedEmail = authUser.email;
+
+    if (requestId) {
+      const doc = await db.collection("privacy_requests").doc(requestId).get();
+      if (!doc.exists) {
+        return NextResponse.json({ error: "Request not found." }, { status: 404 });
+      }
+      const d = doc.data() || {};
+      if (d.email !== verifiedEmail && d.user_id !== sessionUid) {
+        return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+      }
+      return NextResponse.json({ success: true, request: d });
+    }
+
+    const snap = await db
+      .collection("privacy_requests")
+      .where("email", "==", emailParam && emailParam === verifiedEmail ? emailParam : verifiedEmail)
+      .get();
+
+    const list = snap.docs
+      .map((d: any) => d.data())
+      .sort((a: any, b: any) => (b.created_at || "").localeCompare(a.created_at || ""));
+
+    return NextResponse.json({ success: true, requests: list });
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message || "Failed to fetch request status." }, { status: 500 });
+  }
+}
+
 export async function POST(request: Request) {
   try {
-    const rawBody = await request.json();
-    const validated = PrivacyRequestSchema.parse(rawBody);
+    const rl = await checkDistributedRateLimit({
+      prefix: "privacy_post",
+      req: request,
+      limit: 10,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: "RATE_LIMITED", message: "Too many privacy requests. Please try again shortly." },
+        { status: 429 }
+      );
+    }
 
+    const rawBody = await request.json();
+    const { db } = getFirebaseAdmin();
+    if (!db) {
+      return NextResponse.json({ success: false, error: "Database unavailable" }, { status: 503 });
+    }
+
+    // Optional OTP initiation step for unauthenticated Data Principals
+    if (rawBody?.action === "request-verification-code") {
+      const targetEmail = String(rawBody.email || "").toLowerCase().trim();
+      if (!targetEmail || !targetEmail.includes("@")) {
+        return NextResponse.json({ success: false, error: "Valid email required." }, { status: 400 });
+      }
+      const code = String(crypto.randomInt(100000, 999999));
+      const key = crypto.createHash("sha256").update(targetEmail).digest("hex").slice(0, 24);
+      await db
+        .collection("privacy_verification_codes")
+        .doc(key)
+        .set({
+          email: targetEmail,
+          code_hash: crypto.createHash("sha256").update(code).digest("hex"),
+          attempts: 0,
+          expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+          created_at: new Date().toISOString(),
+        });
+
+      const resendApiKey = process.env.RESEND_API_KEY;
+      if (resendApiKey && !resendApiKey.includes("placeholder")) {
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: process.env.EMAIL_FROM || "VISROSLOT <onboarding@resend.dev>",
+            to: [targetEmail],
+            subject: "VISROSLOT Identity Verification Code",
+            html: `<p>Your VISROSLOT verification code is <strong>${code}</strong>. It expires in 10 minutes.</p>`,
+          }),
+        }).catch(() => {});
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: "Verification code dispatched to your registered email address.",
+      });
+    }
+
+    const validated = PrivacyRequestSchema.parse(rawBody);
     const requestId = generateRequestId();
     const cleanEmail = validated.email.toLowerCase().trim();
-    const cleanPhone = validated.phone.trim();
-    const cleanName = validated.fullName.trim();
+    const cleanPhone = validated.phone.replace(/\D/g, "").slice(-10);
+    const cleanName = stripDangerousMarkup(validated.fullName, 120);
+    const cleanDetails = stripDangerousMarkup(validated.details, 1500);
     const timestamp = new Date().toISOString();
+
+    // Check Identity Verification (Cryptographically verified session email match OR verified email OTP)
+    const authUser = await resolveAuthenticatedUser(request, db);
+    let sessionVerified = false;
+    let verifiedUid: string | null = null;
+    if (authUser && authUser.email === cleanEmail) {
+      sessionVerified = true;
+      verifiedUid = authUser.uid;
+    }
+
+    let otpVerified = false;
+    if (!sessionVerified && validated.verificationCode) {
+      const key = crypto.createHash("sha256").update(cleanEmail).digest("hex").slice(0, 24);
+      const otpDoc = await db.collection("privacy_verification_codes").doc(key).get();
+      if (otpDoc.exists) {
+        const od = otpDoc.data() || {};
+        const providedHash = crypto
+          .createHash("sha256")
+          .update(String(validated.verificationCode).trim())
+          .digest("hex");
+        if (
+          Number(od.attempts || 0) < 5 &&
+          new Date(od.expires_at) > new Date() &&
+          od.code_hash === providedHash
+        ) {
+          otpVerified = true;
+          await otpDoc.ref.delete().catch(() => {});
+        } else {
+          await otpDoc.ref.update({ attempts: Number(od.attempts || 0) + 1 }).catch(() => {});
+        }
+      }
+    }
+
+    const identityVerified = sessionVerified || otpVerified;
+    let executionStatus = identityVerified ? "COMPLETED" : "VERIFICATION_REQUIRED";
+    let executionResult: any = null;
+
+    if (identityVerified) {
+      if (!verifiedUid) {
+        const uLookup = await db.collection("users").where("email", "==", cleanEmail).limit(1).get();
+        if (!uLookup.empty) verifiedUid = uLookup.docs[0].id;
+      }
+
+      if (validated.requestType === "ACCESS_DATA") {
+        executionResult = await executeDataAccess({
+          db,
+          userId: verifiedUid,
+          email: cleanEmail,
+          phone: cleanPhone,
+        });
+      } else if (validated.requestType === "CORRECT_DATA") {
+        executionResult = await executeDataCorrection({
+          db,
+          userId: verifiedUid,
+          currentEmail: cleanEmail,
+          updatedName: validated.correctedName || cleanName,
+          updatedPhone: validated.correctedPhone || cleanPhone,
+        });
+      } else if (validated.requestType === "WITHDRAW_CONSENT") {
+        executionResult = await withdrawConsentByPrincipal({
+          db,
+          userId: verifiedUid,
+          email: cleanEmail,
+          phone: cleanPhone,
+          purpose: "ALL_OPTIONAL",
+        });
+      } else if (validated.requestType === "ERASE_DATA") {
+        executionResult = await executeDataErasure({
+          db,
+          userId: verifiedUid,
+          email: cleanEmail,
+          phone: cleanPhone,
+        });
+        executionStatus =
+          executionResult.statutoryFinancialRecordsRetained > 0
+            ? "COMPLETED_STATUTORY_TAX_RETAINED"
+            : "COMPLETED";
+      } else if (validated.requestType === "PRIVACY_GRIEVANCE") {
+        executionStatus = "IN_REVIEW_GRIEVANCE_OFFICER";
+        await logPrivacyAudit(db, {
+          action: "PRIVACY_GRIEVANCE_SUBMITTED",
+          principalUid: verifiedUid,
+          principalEmail: cleanEmail,
+          details: { requestId },
+        });
+      }
+    }
 
     const requestRecord = {
       requestId,
+      user_id: verifiedUid,
       requestType: validated.requestType,
       fullName: cleanName,
       email: cleanEmail,
       phone: cleanPhone,
-      details: validated.details.trim(),
-      status: "SUBMITTED",
+      details: cleanDetails,
+      status: executionStatus,
+      identityVerified,
       identityAffirmed: true,
       created_at: timestamp,
       updated_at: timestamp,
-      grievanceOfficer: "Raj Kumar Sharma (privacy@visroslot.com)",
+      grievanceOfficer: "VISROSLOT Privacy & Grievance Desk (privacy@visroslot.com)",
       acknowledgementSla: "48 Hours",
       resolutionSla: "30 Calendar Days",
     };
 
-    const { db, isConfigured } = getFirebaseAdmin();
-
-    if (db && isConfigured) {
-      try {
-        await db.collection("privacy_requests").doc(requestId).set(requestRecord);
-      } catch (firestoreErr) {
-        console.warn("Firestore Admin direct write failed, falling back to REST:", firestoreErr);
-        await setDocumentRest("privacy_requests", requestId, requestRecord);
-      }
-    } else {
-      await setDocumentRest("privacy_requests", requestId, requestRecord);
-    }
+    await db.collection("privacy_requests").doc(requestId).set(requestRecord);
 
     return NextResponse.json({
       success: true,
       requestId,
       requestType: validated.requestType,
-      message:
-        "Your statutory DPDP request has been recorded. Our Grievance Redressal Officer will acknowledge your request within 48 hours and process it within statutory timelines.",
+      status: executionStatus,
+      identityVerified,
+      executionResult,
+      message: identityVerified
+        ? "Identity verified and your privacy request has been processed."
+        : "Your request has been logged. Sign in with your registered email or verify via email OTP to execute automated data access or erasure.",
       acknowledgment: {
         referenceNumber: requestId,
-        officer: "Raj Kumar Sharma",
+        officer: "VISROSLOT Data Protection Office",
         email: "privacy@visroslot.com",
-        phone: "+91 93913 54003",
+        portal: "/privacy/requests",
         statutoryTimelines: "48h Acknowledgment, 30d Resolution",
       },
     });

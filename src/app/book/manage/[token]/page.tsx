@@ -30,6 +30,18 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
   const [actionSuccess, setActionSuccess] = useState("");
   const [cancelling, setCancelling] = useState(false);
 
+  // Reschedule picker state
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [newDate, setNewDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().split("T")[0];
+  });
+  const [slots, setSlots] = useState<Array<{ startTime: string; endTime: string; formattedTime: string; available: boolean }>>([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState<{ startTime: string; endTime: string; formattedTime: string } | null>(null);
+  const [rescheduling, setRescheduling] = useState(false);
+
   useEffect(() => {
     async function loadAppt() {
       setLoading(true);
@@ -57,6 +69,7 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
     if (!confirm("Are you sure you want to cancel this appointment?")) return;
 
     setCancelling(true);
+    setErrorMsg("");
     try {
       const res = await fetch("/api/book/manage", {
         method: "POST",
@@ -66,11 +79,68 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Cancellation failed");
       setActionSuccess("Your appointment has been cancelled successfully.");
+      setRescheduleOpen(false);
       setAppointment((prev: any) => ({ ...prev, status: "CANCELLED" }));
     } catch (e: any) {
       setErrorMsg(e.message || "Cancellation error");
     } finally {
       setCancelling(false);
+    }
+  };
+
+  useEffect(() => {
+    async function loadSlots() {
+      if (!rescheduleOpen || !appointment?.business_id || !appointment?.service_id || !newDate) return;
+      setLoadingSlots(true);
+      setSelectedSlot(null);
+      try {
+        const staffParam = appointment.staff_id ? `&staffId=${encodeURIComponent(appointment.staff_id)}` : "";
+        const url = `/api/book/slots?businessId=${encodeURIComponent(appointment.business_id)}&serviceId=${encodeURIComponent(
+          appointment.service_id
+        )}&date=${encodeURIComponent(newDate)}&serviceDuration=${appointment.duration_minutes || 30}${staffParam}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        setSlots((data.slots || []).filter((s: any) => s.available !== false));
+      } catch {
+        setSlots([]);
+      } finally {
+        setLoadingSlots(false);
+      }
+    }
+    loadSlots();
+  }, [rescheduleOpen, appointment?.business_id, appointment?.service_id, appointment?.duration_minutes, appointment?.staff_id, newDate]);
+
+  const handleReschedule = async () => {
+    if (!selectedSlot) return;
+    setRescheduling(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch("/api/book/manage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token,
+          action: "reschedule",
+          newDate,
+          newStartTime: selectedSlot.startTime,
+          newEndTime: selectedSlot.endTime,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Reschedule failed");
+      setActionSuccess(`Rescheduled cleanly to ${newDate} at ${selectedSlot.formattedTime}.`);
+      setAppointment((prev: any) => ({
+        ...prev,
+        appointment_date: newDate,
+        start_time: selectedSlot.startTime,
+        end_time: selectedSlot.endTime,
+        status: "CONFIRMED",
+      }));
+      setRescheduleOpen(false);
+    } catch (e: any) {
+      setErrorMsg(e.message || "Reschedule error");
+    } finally {
+      setRescheduling(false);
     }
   };
 
@@ -128,7 +198,7 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
 
         {/* In-App Review Invitation Card for Completed Appointments */}
         {isCompleted && (
-          <div className="p-6 rounded-3xl bg-gradient-to-r from-emerald-500/10 via-[#046A38]/10 to-emerald-500/10 border-2 border-[#046A38]/40 dark:border-[#046A38]/30 shadow-sm space-y-3">
+          <div className="p-6 rounded-3xl bg-emerald-50 dark:bg-[#043D2E] border-2 border-[#046A38]/40 dark:border-[#9EF6B6]/30 shadow-sm space-y-3">
             <div className="flex items-center gap-2 text-[#046A38]">
               <Star className="w-5 h-5 fill-[#046A38]" />
               <span className="font-mono text-xs font-bold uppercase tracking-wider">
@@ -211,16 +281,81 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
             </div>
           </div>
 
-          {/* Cancellation Option (Only permitted before completion or cancellation) */}
+          {/* Reschedule & Cancellation Options (Only permitted before completion or cancellation) */}
           {!isCancelled && !isCompleted && (
-            <div className="pt-2 flex flex-col sm:flex-row gap-3">
-              <button
-                onClick={handleCancel}
-                disabled={cancelling}
-                className="flex-1 py-3 px-4 rounded-xl border border-red-300 dark:border-red-800 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 font-mono text-xs font-bold uppercase transition-all disabled:opacity-50 cursor-pointer"
-              >
-                {cancelling ? "Cancelling..." : "Cancel Appointment"}
-              </button>
+            <div className="space-y-4 pt-2">
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRescheduleOpen((prev) => !prev)}
+                  className="flex-1 py-3 px-4 rounded-xl bg-[#046A38] hover:bg-[#043D2E] text-white font-mono text-xs font-bold uppercase transition-all cursor-pointer inline-flex items-center justify-center gap-2"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{rescheduleOpen ? "Close Reschedule" : "Reschedule Slot"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  disabled={cancelling}
+                  className="flex-1 py-3 px-4 rounded-xl border border-red-300 dark:border-red-800 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 font-mono text-xs font-bold uppercase transition-all disabled:opacity-50 cursor-pointer"
+                >
+                  {cancelling ? "Cancelling..." : "Cancel Appointment"}
+                </button>
+              </div>
+
+              {rescheduleOpen && (
+                <div className="p-4 rounded-2xl bg-[#FAF9F3] dark:bg-[#10251D] border border-slate-200 dark:border-[#D8DED8]/20 space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-mono font-bold uppercase text-slate-500 mb-1">
+                      Select New Date
+                    </label>
+                    <input
+                      type="date"
+                      value={newDate}
+                      min={new Date().toISOString().split("T")[0]}
+                      onChange={(e) => setNewDate(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-white dark:bg-[#043D2E] border border-slate-200 dark:border-[#D8DED8]/20 text-slate-900 dark:text-white"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] font-mono font-bold uppercase text-slate-500 mb-1.5">
+                      Available Time Slots
+                    </div>
+                    {loadingSlots ? (
+                      <div className="py-4 text-center text-xs text-slate-400">Loading available slots...</div>
+                    ) : slots.length === 0 ? (
+                      <div className="py-3 text-xs text-slate-500">No slots open on this date. Please pick another day.</div>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-2 max-h-44 overflow-y-auto">
+                        {slots.map((slot) => (
+                          <button
+                            key={slot.startTime}
+                            type="button"
+                            onClick={() => setSelectedSlot(slot)}
+                            className={`py-2 px-2 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer ${
+                              selectedSlot?.startTime === slot.startTime
+                                ? "bg-[#046A38] text-white border-[#046A38]"
+                                : "bg-white dark:bg-[#043D2E] text-slate-800 dark:text-slate-100 border-slate-200 dark:border-[#D8DED8]/20 hover:border-[#046A38]"
+                            }`}
+                          >
+                            {slot.formattedTime}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!selectedSlot || rescheduling}
+                    onClick={handleReschedule}
+                    className="w-full py-2.5 rounded-xl bg-[#046A38] hover:bg-[#043D2E] text-white font-mono text-xs font-bold uppercase disabled:opacity-50 cursor-pointer"
+                  >
+                    {rescheduling ? "Updating..." : "Confirm New Time Slot"}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

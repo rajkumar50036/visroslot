@@ -1,6 +1,7 @@
 import { Firestore, doc, getDoc } from "firebase/firestore";
 import { OWNER_EMAIL } from "@/lib/auth/userBusiness";
 import { getOnboardingResumeState } from "@/lib/auth/onboardingResume";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 
 export interface FlowDestinationResult {
   destination: string;
@@ -47,6 +48,45 @@ export async function resolveFlowDestination(
     };
   }
 
+  let resume = await getOnboardingResumeState(db, uid, cleanEmail);
+  const rawSubStatus = String(
+    uData?.subscription_status || uData?.subscriptionStatus || ""
+  ).toLowerCase();
+
+  let hasPlan = Boolean(
+    resume.hasSubscription ||
+      resume.onboardingComplete ||
+      uData?.payment_verified === true ||
+      uData?.paymentVerified === true ||
+      uData?.lifetime_free === true ||
+      ["active", "trialing", "authenticated"].includes(rawSubStatus)
+  );
+
+  // Server-side fallback via /api/onboarding/resume in case client Firestore rules limit queries
+  if ((!hasPlan || !resume.hasBusiness) && typeof window !== "undefined") {
+    try {
+      const apiRes = await authFetch("/api/onboarding/resume", { cache: "no-store" });
+      if (apiRes.ok) {
+        const apiData = await apiRes.json();
+        if (apiData?.hasSubscription || apiData?.isSubscriptionActive) {
+          hasPlan = true;
+          if (apiData.hasBusiness) {
+            resume = { ...resume, hasBusiness: true, hasSubscription: true };
+          }
+        }
+      }
+    } catch {}
+  }
+
+  if (hasPlan) {
+    return {
+      destination: "/app/overview",
+      role: "OWNER",
+      hasPlan: true,
+      hasBusiness: resume.hasBusiness,
+    };
+  }
+
   if (preferredAccountType === "customer" || uData?.role === "CUSTOMER") {
     const safeNext = rawNext && rawNext.startsWith("/") ? rawNext : "/profile";
     return {
@@ -57,39 +97,8 @@ export async function resolveFlowDestination(
     };
   }
 
-  const resume = await getOnboardingResumeState(db, uid, cleanEmail);
-  const rawSubStatus = String(
-    uData?.subscription_status || uData?.subscriptionStatus || ""
-  ).toLowerCase();
-
-  const hasPlan = Boolean(
-    resume.hasSubscription ||
-      resume.onboardingComplete ||
-      uData?.payment_verified === true ||
-      uData?.paymentVerified === true ||
-      uData?.lifetime_free === true ||
-      ["active", "trialing", "authenticated"].includes(rawSubStatus)
-  );
-
-  if (hasPlan) {
-    if (resume.hasBusiness) {
-      return {
-        destination: "/app/overview",
-        role: "OWNER",
-        hasPlan: true,
-        hasBusiness: true,
-      };
-    }
-    return {
-      destination: "/create-business-profile",
-      role: "OWNER",
-      hasPlan: true,
-      hasBusiness: false,
-    };
-  }
-
   // Logged in but no active plan yet -> Next page after login (What/Why/Plans/FAQ)
-  if (rawNext && rawNext.startsWith("/checkout")) {
+  if (rawNext && rawNext.startsWith("/pricing")) {
     return {
       destination: rawNext,
       role: "OWNER",

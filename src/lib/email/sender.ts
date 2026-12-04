@@ -88,9 +88,9 @@ export function buildPaymentEmailHtml(params: PaymentEmailParams): string {
       <!-- HEADER -->
       <tr>
         <td class="header" style="text-align: center; padding: 28px 24px;">
-          <img src="${baseUrl}/assets/visroslot-logo.png" alt="VISROSLOT" width="64" height="64" style="border-radius: 50%; display: block; margin: 0 auto 12px; border: 2px solid #C49A46;" />
-          <h1 class="logo-text" style="margin: 0; font-family: 'Manrope', sans-serif; font-size: 26px; font-weight: 900; letter-spacing: 2px; color: #FFFFFF;">VISRO<span class="logo-gold" style="color: #F97316;">SLOT</span></h1>
-          <div class="tagline" style="font-family: monospace; font-size: 10px; color: #C49A46; letter-spacing: 2px; text-transform: uppercase; margin-top: 4px;">EVERY SLOT. SIMPLIFIED.</div>
+          <img src="${baseUrl}/assets/visroslot-circle-logo.png" alt="VISROSLOT" width="64" height="64" style="border-radius: 50%; display: block; margin: 0 auto 12px; border: 2px solid #C49A46;" />
+          <h1 class="logo-text" style="margin: 0; font-family: 'Manrope', sans-serif; font-size: 26px; font-weight: 800; letter-spacing: 2px; color: #FFFFFF;">VISRO<span class="logo-gold" style="color: #C6A15B;">SLOT</span></h1>
+          <div class="tagline" style="font-family: 'Inter', sans-serif; font-size: 10px; color: #C6A15B; letter-spacing: 2px; text-transform: uppercase; margin-top: 4px;">EVERY SLOT. SIMPLIFIED.</div>
         </td>
       </tr>
 
@@ -133,11 +133,11 @@ export function buildPaymentEmailHtml(params: PaymentEmailParams): string {
               </tr>
               <tr class="receipt-row">
                 <td class="label">Payment ID</td>
-                <td class="value" style="font-family: monospace; font-size: 11px;">${params.razorpayPaymentId}</td>
+                <td class="value" style="font-family: 'Inter', sans-serif; font-size: 12px;">${params.razorpayPaymentId}</td>
               </tr>
               ${
                 params.razorpaySubscriptionId
-                  ? `<tr class="receipt-row"><td class="label">Subscription ID</td><td class="value" style="font-family: monospace; font-size: 11px;">${params.razorpaySubscriptionId}</td></tr>`
+                  ? `<tr class="receipt-row"><td class="label">Subscription ID</td><td class="value" style="font-family: 'Inter', sans-serif; font-size: 12px;">${params.razorpaySubscriptionId}</td></tr>`
                   : ""
               }
               <tr class="receipt-row">
@@ -316,6 +316,213 @@ export async function sendPaymentConfirmationEmail(
           createdAt: new Date().toISOString(),
         });
       } catch (e) {}
+    }
+    return { success: false, error: err.message };
+  }
+}
+
+export type LifecycleEventType =
+  | "TRIAL_ACTIVATED"
+  | "REFUND_INITIATED"
+  | "REFUND_COMPLETED"
+  | "REFUND_FAILED"
+  | "RECURRING_PAYMENT_FAILED"
+  | "SUBSCRIPTION_CANCELLED";
+
+export interface LifecycleNotificationParams {
+  eventType: LifecycleEventType;
+  customerEmail: string;
+  customerName?: string;
+  businessName?: string;
+  planName?: string;
+  billingCycle?: string;
+  amountRupees?: number;
+  nextBillingDate?: string;
+  paymentId?: string;
+  refundId?: string;
+  subscriptionId?: string;
+  customerUid?: string;
+  reason?: string;
+  dedupKey?: string;
+}
+
+/**
+ * Dispatches deduplicated transactional billing & AutoPay lifecycle notifications
+ * using configured email provider (Resend or Brevo) with Firestore idempotency.
+ */
+export async function sendLifecycleNotificationEmail(
+  params: LifecycleNotificationParams
+): Promise<{ success: boolean; alreadySent?: boolean; messageId?: string; error?: string }> {
+  const { db } = getFirebaseAdmin();
+  const keyBase = params.dedupKey || params.paymentId || params.refundId || params.subscriptionId || params.customerEmail;
+  const idempotencyKey = `lifecycle_${params.eventType}_${String(keyBase).replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+
+  if (db) {
+    try {
+      const existing = await db.collection("email_notifications").doc(idempotencyKey).get();
+      if (existing.exists && existing.data()?.deliveryStatus === "SENT") {
+        return {
+          success: true,
+          alreadySent: true,
+          messageId: existing.data()?.providerMessageId,
+        };
+      }
+    } catch {}
+  }
+
+  const baseUrl = getPlatformBaseUrl();
+  const displayHost = getPlatformDisplayHost();
+  const name = params.customerName || "Business Owner";
+  const nextDateFormatted = params.nextBillingDate
+    ? new Date(params.nextBillingDate).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "Day 8";
+
+  const copyMap: Record<LifecycleEventType, { subject: string; badge: string; heading: string; body: string }> = {
+    TRIAL_ACTIVATED: {
+      subject: "7-Day Trial Active & AutoPay Authorized – VISROSLOT",
+      badge: "7-Day Trial Active",
+      heading: "Your 7-day trial is ready",
+      body: `AutoPay is authorized for <strong>${params.planName || "VISROSLOT"}</strong>. Your ₹2 verification payment (${params.paymentId || "verified"}) is automatically queued for refund to your original payment source. Your first scheduled charge of ₹${params.amountRupees || 499}/${params.billingCycle || "monthly"} is on <strong>${nextDateFormatted}</strong> unless cancelled.`,
+    },
+    REFUND_INITIATED: {
+      subject: "₹2 Verification Refund Initiated – VISROSLOT",
+      badge: "Refund Initiated",
+      heading: "Your ₹2 verification refund is on the way",
+      body: `We have initiated a full ₹2 refund (${params.refundId || "processing"}) back to your original UPI/bank account for payment ${params.paymentId || ""}.`,
+    },
+    REFUND_COMPLETED: {
+      subject: "₹2 Verification Refund Completed – VISROSLOT",
+      badge: "Refund Completed",
+      heading: "Your ₹2 verification refund is completed",
+      body: `Your ₹2 verification refund (${params.refundId || "completed"}) has been settled to your original payment source. Your 7-day trial continues without interruption.`,
+    },
+    REFUND_FAILED: {
+      subject: "Action Notice: ₹2 Verification Refund Retry Scheduled – VISROSLOT",
+      badge: "Refund Unsuccessful",
+      heading: "We are retrying your ₹2 refund",
+      body: `Our automated refund attempt for ₹2 (payment ${params.paymentId || ""}) could not be completed automatically${params.reason ? ` (${params.reason})` : ""}. Our support team has been alerted to resolve it immediately.`,
+    },
+    RECURRING_PAYMENT_FAILED: {
+      subject: "Subscription Payment Unsuccessful – VISROSLOT",
+      badge: "Payment Failed",
+      heading: "Automatic subscription payment failed",
+      body: `Your scheduled subscription renewal${params.amountRupees ? ` of ₹${params.amountRupees}` : ""} was unsuccessful${params.reason ? `: ${params.reason}` : ""}. Please visit your Subscription Settings to retry or update your UPI AutoPay mandate.`,
+    },
+    SUBSCRIPTION_CANCELLED: {
+      subject: "AutoPay Subscription Cancelled – VISROSLOT",
+      badge: "Cancelled",
+      heading: "Your recurring AutoPay has been cancelled",
+      body: `Your VISROSLOT AutoPay subscription has been cancelled. Your workspace data remains safely preserved and you can reactivate anytime from your billing dashboard.`,
+    },
+  };
+
+  const copy = copyMap[params.eventType];
+  const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8" /><title>${copy.subject}</title></head>
+<body style="margin:0;padding:32px;background:#FAF9F6;font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;color:#161B18;">
+  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E6EBE5;border-radius:12px;overflow:hidden;">
+    <div style="background:#123C30;padding:24px 32px;color:#FFFFFF;">
+      <div style="font-weight:700;font-size:18px;letter-spacing:1px;">VISROSLOT</div>
+      <div style="font-size:11px;color:#C6A15B;margin-top:4px;">${copy.badge}</div>
+    </div>
+    <div style="padding:28px 32px;">
+      <h2 style="margin:0 0 12px 0;font-size:20px;color:#161B18;">${copy.heading}</h2>
+      <p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#374151;">Hi ${name},</p>
+      <p style="margin:0 0 24px 0;font-size:15px;line-height:1.6;color:#374151;">${copy.body}</p>
+      <a href="${baseUrl}/app/subscription" style="display:inline-block;background:#123C30;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;">Manage Subscription</a>
+    </div>
+    <div style="padding:16px 32px;border-top:1px solid #E6EBE5;font-size:12px;color:#6B7280;">
+      VISROSLOT • <a href="${baseUrl}" style="color:#123C30;text-decoration:none;">${displayHost}</a>
+    </div>
+  </div>
+</body></html>`;
+
+  const resendApiKey = process.env.RESEND_API_KEY;
+  const brevoApiKey = process.env.BREVO_API_KEY;
+  const fromEmail = process.env.EMAIL_FROM || "VISROSLOT <onboarding@resend.dev>";
+
+  try {
+    let providerMessageId: string | undefined;
+    if (resendApiKey && !resendApiKey.includes("placeholder")) {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: [params.customerEmail],
+          subject: copy.subject,
+          html,
+        }),
+      });
+      const resData = await response.json();
+      if (!response.ok) throw new Error(resData?.message || "Resend error");
+      providerMessageId = resData.id;
+    } else if (brevoApiKey && !brevoApiKey.includes("placeholder")) {
+      const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": brevoApiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sender: { name: "VISROSLOT", email: process.env.BREVO_FROM_EMAIL || "noreply@visroslot.com" },
+          to: [{ email: params.customerEmail, name }],
+          subject: copy.subject,
+          htmlContent: html,
+        }),
+      });
+      const resData = await response.json();
+      if (!response.ok) throw new Error(resData?.message || "Brevo error");
+      providerMessageId = resData.messageId;
+    } else {
+      if (db) {
+        await db.collection("email_notifications").doc(idempotencyKey).set({
+          eventType: params.eventType,
+          customerUid: params.customerUid || null,
+          customerEmail: params.customerEmail,
+          deliveryStatus: "PENDING_CONFIG",
+          createdAt: new Date().toISOString(),
+        });
+      }
+      return { success: true, error: "No email provider API key configured; notification logged." };
+    }
+
+    if (db) {
+      await db.collection("email_notifications").doc(idempotencyKey).set({
+        eventType: params.eventType,
+        customerUid: params.customerUid || null,
+        customerEmail: params.customerEmail,
+        deliveryStatus: "SENT",
+        providerMessageId: providerMessageId || null,
+        sentAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      });
+    }
+
+    return { success: true, messageId: providerMessageId };
+  } catch (err: any) {
+    if (db) {
+      await db
+        .collection("email_notifications")
+        .doc(idempotencyKey)
+        .set(
+          {
+            eventType: params.eventType,
+            customerEmail: params.customerEmail,
+            deliveryStatus: "FAILED",
+            error: err.message,
+            createdAt: new Date().toISOString(),
+          },
+          { merge: true }
+        )
+        .catch(() => {});
     }
     return { success: false, error: err.message };
   }

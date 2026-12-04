@@ -2,9 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
-import { VisroContactPhone } from "@/components/brand/VisroSlotLogo";
 import {
   ShieldCheck,
   UserCheck,
@@ -100,7 +100,7 @@ export default function PrivacyRequestsPage() {
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/privacy/request", {
+      const res = await authFetch("/api/privacy/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -276,7 +276,7 @@ export default function PrivacyRequestsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-[#10251D] dark:text-white mb-1">
-                      Full Legal Name *
+                      Full Legal Name
                     </label>
                     <input
                       type="text"
@@ -289,7 +289,7 @@ export default function PrivacyRequestsPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#10251D] dark:text-white mb-1">
-                      Registered Email Address *
+                      Registered Email Address
                     </label>
                     <input
                       type="email"
@@ -302,7 +302,7 @@ export default function PrivacyRequestsPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#10251D] dark:text-white mb-1">
-                      Registered Phone Number *
+                      Registered Phone Number
                     </label>
                     <input
                       type="tel"
@@ -317,7 +317,7 @@ export default function PrivacyRequestsPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-[#10251D] dark:text-white mb-1">
-                    Details of Your Request *
+                    Details of Your Request
                   </label>
                   <textarea
                     rows={4}
@@ -382,19 +382,15 @@ export default function PrivacyRequestsPage() {
           <div className="p-5 rounded-xl bg-[#FFFFFF] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="font-bold text-xs uppercase tracking-wider text-[#046A38] dark:text-[#9EF6B6]">
-                Designated Grievance Redressal Officer
+                Designated Grievance Redressal Desk
               </div>
               <div className="text-xs text-[#10251D] dark:text-white font-semibold">
-                Raj Kumar Sharma • Data Protection Officer, VISROSLOT
+                VISROSLOT Data Protection Office
               </div>
               <div className="text-xs text-[#707974] dark:text-[#A7B9AA] flex flex-wrap gap-4 pt-0.5">
                 <span className="flex items-center gap-1">
                   <Mail className="w-3.5 h-3.5 text-[#046A38] dark:text-[#9EF6B6]" />
                   <span>privacy@visroslot.com</span>
-                </span>
-                <span className="flex items-center gap-1">
-                  <Phone className="w-3.5 h-3.5 text-[#046A38] dark:text-[#9EF6B6]" />
-                  <span>+91 93913 54003</span>
                 </span>
               </div>
             </div>
@@ -404,10 +400,6 @@ export default function PrivacyRequestsPage() {
             >
               View Full Notice →
             </Link>
-          </div>
-
-          <div className="pt-4 border-t border-[#D8DED8] dark:border-[#D8DED8]/20">
-            <VisroContactPhone showIcon={true} />
           </div>
         </div>
       </main>

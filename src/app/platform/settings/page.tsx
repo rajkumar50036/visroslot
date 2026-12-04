@@ -32,7 +32,7 @@ export default function PlatformSettingsPage() {
           <div className="space-y-2 text-xs font-mono">
             <div className="flex items-center justify-between text-navy-300">
               <span>PLATFORM OWNER:</span>
-              <span className="text-white font-bold">rajkumar50036@gmail.com</span>
+              <span className="text-white font-bold">Platform Owner Account</span>
             </div>
             <div className="flex items-center justify-between text-navy-300">
               <span>OWNER UID:</span>

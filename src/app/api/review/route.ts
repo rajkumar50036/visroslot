@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
+import { FirestoreConflictError } from "@/lib/firebase/firestoreRest";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +53,25 @@ async function updateBusinessRatingAggregate(db: any, businessId: string) {
 
 export async function POST(req: NextRequest) {
   try {
+    const rl = await checkDistributedRateLimit({
+      prefix: "review_submit",
+      req,
+      limit: 10,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "RATE_LIMITED", message: "Too many review attempts. Please try again shortly." },
+        {
+          status: 429,
+          headers: {
+            "X-RateLimit-Remaining": "0",
+            "X-RateLimit-Backend": rl.backend,
+          },
+        }
+      );
+    }
+
     const body = await req.json().catch(() => null);
     if (!body) {
       return NextResponse.json({ error: "INVALID_JSON", message: "Request body required." }, { status: 400 });
@@ -149,19 +170,37 @@ export async function POST(req: NextRequest) {
       reported_by: null,
     };
 
-    // 5. Atomic Batch Write: Create Review & Flag Appointment as Reviewed
+    // 5. Atomic Precondition Write: Fail-closed create (`exists: false`) prevents concurrent duplicates
     const batch = db.batch();
-    batch.set(db.collection("reviews").doc(reviewDocId), reviewData);
+    const reviewRef = db.collection("reviews").doc(reviewDocId);
+    if (typeof batch.create === "function") {
+      batch.create(reviewRef, reviewData);
+    } else {
+      batch.set(reviewRef, reviewData);
+    }
     batch.update(apptDoc.ref, {
       is_reviewed: true,
       review_id: reviewDocId,
       reviewed_at: nowIso,
       updated_at: nowIso,
     });
-    await batch.commit();
+    try {
+      await batch.commit();
+    } catch (commitErr: any) {
+      if (commitErr instanceof FirestoreConflictError || commitErr?.isConflict || commitErr?.code === 6) {
+        return NextResponse.json(
+          {
+            error: "ALREADY_REVIEWED",
+            message: "A review has already been submitted for this appointment.",
+          },
+          { status: 409 }
+        );
+      }
+      throw commitErr;
+    }
 
-    // 6. Asynchronously update business aggregate rating counters
-    updateBusinessRatingAggregate(db, appt.business_id);
+    // 6. Synchronously update business aggregate rating counters from PUBLISHED reviews only
+    await updateBusinessRatingAggregate(db, appt.business_id);
 
     return NextResponse.json({
       success: true,

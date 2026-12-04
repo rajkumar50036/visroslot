@@ -359,7 +359,7 @@ export default function PlatformLeadsPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-mono uppercase text-navy-400 mb-1">
-                    Lead Source *
+                    Lead Source
                   </label>
                   <select
                     value={formSource}
@@ -392,7 +392,7 @@ export default function PlatformLeadsPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-mono uppercase text-navy-400 mb-1">
-                    Business Name *
+                    Business Name
                   </label>
                   <input
                     type="text"
@@ -421,7 +421,7 @@ export default function PlatformLeadsPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-mono uppercase text-navy-400 mb-1">
-                    Phone / WhatsApp *
+                    Phone / WhatsApp
                   </label>
                   <input
                     type="tel"

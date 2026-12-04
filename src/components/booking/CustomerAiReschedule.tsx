@@ -39,8 +39,9 @@ export function CustomerAiReschedule({
     initialAppointment || null
   );
 
-  // If no initial appointment passed, prompt phone lookup first
+  // If no initial appointment passed, prompt phone + booking reference lookup first
   const [phone, setPhone] = useState("");
+  const [bookingReference, setBookingReference] = useState("");
   const [eligibleAppts, setEligibleAppts] = useState<CustomerAppointmentSummary[]>([]);
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
@@ -75,6 +76,10 @@ export function CustomerAiReschedule({
       setLookupError("Please enter a valid 10-digit mobile number.");
       return;
     }
+    if (!bookingReference || bookingReference.trim().length < 6) {
+      setLookupError("Please enter your Booking Reference (e.g. VISRO-1234-ABCD).");
+      return;
+    }
 
     setLookingUp(true);
     setLookupError(null);
@@ -83,7 +88,11 @@ export function CustomerAiReschedule({
       const res = await fetch("/api/book/customer-lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ businessId: business.id, phone: phone.trim() }),
+        body: JSON.stringify({
+          businessId: business.id,
+          phone: phone.trim(),
+          bookingReference: bookingReference.trim().toUpperCase(),
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || "Lookup failed.");
@@ -213,6 +222,17 @@ export function CustomerAiReschedule({
               />
             </div>
 
+            <div>
+              <input
+                type="text"
+                required
+                placeholder="Booking Reference (e.g. VISRO-1234-ABCD)"
+                value={bookingReference}
+                onChange={(e) => setBookingReference(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono uppercase text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#046A38]"
+              />
+            </div>
+
             <button
               type="submit"
               disabled={lookingUp}
@@ -272,7 +292,7 @@ export function CustomerAiReschedule({
           {/* New Date Picker */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              Select New Date *
+              Select New Date
             </label>
             <input
               type="date"

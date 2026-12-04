@@ -22,6 +22,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { doc, getDoc, updateDoc, collection, query, where, getDocs } from "firebase/firestore";
 import { uploadImageWithProgress } from "@/lib/storage/uploadHelper";
 
@@ -361,7 +362,7 @@ export default function CustomerProfilePage() {
 
               <div>
                 <label className="block text-xs font-mono uppercase tracking-wider text-[#10251D] dark:text-[#FFFFFF] font-bold mb-1.5">
-                  Full Name *
+                  Full Name
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#707974]" />
@@ -550,7 +551,7 @@ export default function CustomerProfilePage() {
 
                     try {
                       setSaving(true);
-                      const res = await fetch("/api/privacy/delete-account", {
+                      const res = await authFetch("/api/privacy/delete-account", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ userId }),

@@ -1,34 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { OWNER_EMAIL } from "@/lib/auth/userBusiness";
+import { verifySuperAdminSession } from "@/lib/auth/superAdmin";
 
 export const dynamic = "force-dynamic";
 
-async function verifySuperAdmin(req: NextRequest, db: any) {
-  const authCookie =
-    req.cookies.get("visroslot_session")?.value ||
-    req.cookies.get("slotora_session")?.value ||
-    req.headers.get("authorization")?.replace("Bearer ", "").trim();
-
-  if (!authCookie) {
-    return { authorized: false, error: "UNAUTHORIZED", status: 401 };
+async function verifySuperAdmin(req: NextRequest) {
+  const result = await verifySuperAdminSession(req);
+  if (!result.isAuthorized) {
+    const status = result.reason === "FORBIDDEN_NOT_SUPER_ADMIN" ? 403 : 401;
+    return { authorized: false as const, error: result.reason || "UNAUTHORIZED", status };
   }
-
-  const userId = authCookie;
-  const userDoc = await db.collection("users").doc(userId).get();
-  const userData = userDoc.exists ? userDoc.data() : null;
-  const userEmail = (userData?.email || "").toLowerCase().trim();
-
-  const isPlatformOwner =
-    userEmail === OWNER_EMAIL ||
-    userId === "vMZQTGlYSfM8adohQAZmSE3cNX02" ||
-    (userData?.role === "ADMIN" || userData?.role === "SUPER_ADMIN");
-
-  if (!isPlatformOwner) {
-    return { authorized: false, error: "FORBIDDEN", status: 403 };
-  }
-
-  return { authorized: true, userEmail, userId };
+  return {
+    authorized: true as const,
+    userEmail: result.email || "super_admin",
+    userId: result.uid || "super_admin",
+  };
 }
 
 /**
@@ -73,7 +59,7 @@ export async function GET(req: NextRequest) {
     const { db } = getFirebaseAdmin();
     if (!db) return NextResponse.json({ error: "DB_UNAVAILABLE" }, { status: 500 });
 
-    const authCheck = await verifySuperAdmin(req, db);
+    const authCheck = await verifySuperAdmin(req);
     if (!authCheck.authorized) {
       return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
     }
@@ -102,7 +88,7 @@ export async function PATCH(req: NextRequest) {
     const { db } = getFirebaseAdmin();
     if (!db) return NextResponse.json({ error: "DB_UNAVAILABLE" }, { status: 500 });
 
-    const authCheck = await verifySuperAdmin(req, db);
+    const authCheck = await verifySuperAdmin(req);
     if (!authCheck.authorized) {
       return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
     }

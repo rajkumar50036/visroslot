@@ -59,8 +59,8 @@ export default function SuperAdminSubscriptionsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "EXTEND_SUBSCRIPTION",
-          subscriptionId: subId,
-          days: 30,
+          targetId: subId,
+          data: { days: 30 },
         }),
       });
       const data = await res.json();

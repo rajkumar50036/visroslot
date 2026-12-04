@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { resolveFlowDestination } from "@/lib/auth/resolveFlowDestination";
+import { VisroSlotLogo } from "@/components/brand/VisroSlotLogo";
 
 function OnboardingRedirectContent() {
   const router = useRouter();
@@ -15,7 +16,7 @@ function OnboardingRedirectContent() {
 
   useEffect(() => {
     if (step === "plan") {
-      router.replace(`/checkout?plan=${plan}&cycle=${cycle}`);
+      router.replace(`/pricing?plan=${plan}&cycle=${cycle}`);
       return;
     }
     if (step === "profile") {
@@ -58,8 +59,9 @@ function OnboardingRedirectContent() {
   }, [router, step, plan, cycle]);
 
   return (
-    <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex flex-col items-center justify-center gap-3">
-      <Loader2 className="w-8 h-8 animate-spin text-[#046A38]" />
+    <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex flex-col items-center justify-center gap-4">
+      <VisroSlotLogo variant="full" size="xs" href={null} priority />
+      <Loader2 className="w-7 h-7 animate-spin text-[#046A38]" />
       <span className="font-mono text-xs text-[#404944] dark:text-[#D8DED8]">
         Opening your next step...
       </span>

@@ -1,7 +1,7 @@
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const workerHost = "visroslot.rajkumar50036.workers.dev";
+    const workerHost = "app.visroslot.workers.dev";
     
     // Rewrite target hostname to the Cloudflare Worker
     url.hostname = workerHost;
@@ -32,8 +32,10 @@ export default {
       responseHeaders.set("location", loc.replaceAll(workerHost, "visroslot.pages.dev"));
     }
     
-    if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/assets/")) {
+    if (url.pathname.startsWith("/_next/static/")) {
       responseHeaders.set("Cache-Control", "public, max-age=31536000, immutable");
+    } else if (url.pathname.startsWith("/assets/")) {
+      responseHeaders.set("Cache-Control", "public, max-age=3600, must-revalidate");
     } else {
       // Ensure HTML and dynamic routes are never cached stale by browsers
       responseHeaders.set("Cache-Control", "no-cache, no-store, max-age=0, must-revalidate");

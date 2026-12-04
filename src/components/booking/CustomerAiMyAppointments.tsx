@@ -165,7 +165,7 @@ export function CustomerAiMyAppointments({
           <form onSubmit={handleLookup} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Mobile Number *
+                Mobile Number
               </label>
               <div className="relative">
                 <Phone className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />

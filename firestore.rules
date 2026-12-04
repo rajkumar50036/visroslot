@@ -150,16 +150,24 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
-    // Appointments collection
+    // Appointments collection (Strict Multi-Tenant + Customer Isolation; public lookup runs via server OTP routes)
     match /appointments/{appointmentId} {
-      // Public can read single appointment if token/booking_reference matches
-      allow read: if true;
-      // Server routes handle creation and business owner handles update
+      allow read: if isSuperAdmin() || (
+        isAuthenticated() && (
+          resource.data.user_id == request.auth.uid ||
+          (resource.data.business_id != null && isBusinessOwnerById(resource.data.business_id))
+        )
+      );
       allow write: if isSuperAdmin() || (
         isAuthenticated() &&
         resource.data.business_id != null &&
         isBusinessOwnerById(resource.data.business_id)
       );
+    }
+
+    // Atomic Concurrent Slot Lock Guards (Server-side REST/Admin commits only)
+    match /slot_locks/{lockId} {
+      allow read, write: if isSuperAdmin();
     }
 
     // Subscriptions & Plans & Payment Transactions (Server-side write only via Admin SDK or Super Admin)
@@ -252,6 +260,11 @@ service cloud.firestore {
       allow read, update, delete: if isSuperAdmin();
     }
 
+    // Contact Us Messages Inbox (Written via validated server API, strictly readable/manageable by Super Admin)
+    match /contact_messages/{messageId} {
+      allow read, write: if isSuperAdmin();
+    }
+
     // Support Tickets
     match /support_tickets/{ticketId} {
       allow create: if true;
@@ -327,6 +340,62 @@ service cloud.firestore {
     match /ai_usage_logs/{logId} {
       allow create: if true; // Append-only metrics
       allow read, update, delete: if isSuperAdmin();
+    }
+
+    // DPDP Compliance, Consent, Retention & Security Incident Collections (Admin SDK / Authorized Access Only)
+    match /consent_records/{recordId} {
+      allow read: if isSuperAdmin() || (
+        isAuthenticated() && (
+          resource.data.user_id == request.auth.uid ||
+          resource.data.principal_email == request.auth.token.email
+        )
+      );
+      allow write: if isSuperAdmin();
+    }
+    match /billing_consents/{consentId} {
+      allow read: if isSuperAdmin() || (isAuthenticated() && resource.data.user_id == request.auth.uid);
+      allow write: if isSuperAdmin();
+    }
+    match /privacy_requests/{requestId} {
+      allow read: if isSuperAdmin() || (
+        isAuthenticated() && (
+          resource.data.user_id == request.auth.uid ||
+          resource.data.email == request.auth.token.email
+        )
+      );
+      allow write: if isSuperAdmin();
+    }
+    match /privacy_verification_codes/{codeId} {
+      allow read, write: if isSuperAdmin();
+    }
+    match /privacy_deletions/{delId} {
+      allow read, write: if isSuperAdmin();
+    }
+    match /privacy_audit_logs/{logId} {
+      allow read: if isSuperAdmin();
+      allow write: if false; // Server Admin SDK append-only
+    }
+    match /security_incidents/{incidentId} {
+      allow read, write: if isSuperAdmin();
+    }
+    match /refund_transactions/{txId} {
+      allow read: if isSuperAdmin() || (
+        isAuthenticated() && (
+          resource.data.user_id == request.auth.uid ||
+          (resource.data.business_id != null && isBusinessOwnerById(resource.data.business_id))
+        )
+      );
+      allow write: if isSuperAdmin();
+    }
+    match /trial_eligibility/{fpId} {
+      allow read, write: if isSuperAdmin();
+    }
+    match /checkout_sessions/{sid} {
+      allow read: if isSuperAdmin() || (isAuthenticated() && resource.data.user_id == request.auth.uid);
+      allow write: if isSuperAdmin();
+    }
+    match /email_notifications/{nid} {
+      allow read, write: if isSuperAdmin();
     }
   }
 }

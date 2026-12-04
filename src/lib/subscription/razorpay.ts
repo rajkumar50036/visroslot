@@ -1,6 +1,7 @@
 /**
  * Optional Razorpay Client Integration
  */
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 
 declare global {
   interface Window {
@@ -81,7 +82,7 @@ export async function initiateRazorpayCheckout(opts: CheckoutOptions): Promise<v
       : undefined);
 
   // Step 1: Create Subscription/Order via server API
-  const orderRes = await fetch("/api/subscription/create-order", {
+  const orderRes = await authFetch("/api/subscription/create-order", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -146,7 +147,7 @@ export async function initiateRazorpayCheckout(opts: CheckoutOptions): Promise<v
         key: keyId || RAZORPAY_KEY_ID,
         name: "VISROSLOT",
         description: descText,
-        image: "/assets/visroslot-logo.png",
+        image: "/assets/visroslot-circle-logo.png",
         prefill: {
           name: opts.userName || opts.businessName || "VisroSlot Business Owner",
           email: opts.userEmail || "",
@@ -172,7 +173,7 @@ export async function initiateRazorpayCheckout(opts: CheckoutOptions): Promise<v
         handler: async function (response: any) {
           try {
             // Step 2: Cryptographic Server-side Verification & Activation
-            const verifyRes = await fetch("/api/subscription/verify", {
+            const verifyRes = await authFetch("/api/subscription/verify", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({

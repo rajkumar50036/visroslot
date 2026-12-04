@@ -18,11 +18,11 @@ import {
 import { VisroSlotLogo, VisroContactPhone } from "@/components/brand/VisroSlotLogo";
 
 const RATING_LABELS: Record<number, { label: string; desc: string }> = {
-  1: { label: "Poor", desc: "Did not meet expectations" },
-  2: { label: "Fair", desc: "Could have been better" },
-  3: { label: "Good", desc: "Met expectations" },
-  4: { label: "Very Good", desc: "Really enjoyed the service" },
-  5: { label: "Excellent", desc: "Outstanding experience!" },
+  1: { label: "Very Poor", desc: "Did not meet expectations" },
+  2: { label: "Poor", desc: "Could have been better" },
+  3: { label: "Average", desc: "Met basic expectations" },
+  4: { label: "Good", desc: "Enjoyed the service" },
+  5: { label: "Excellent", desc: "Outstanding experience" },
 };
 
 export default function ReviewPage({ params }: { params: { token: string } }) {
@@ -360,7 +360,7 @@ export default function ReviewPage({ params }: { params: { token: string } }) {
             {/* Interactive Star Rating */}
             <div className="space-y-2 text-center">
               <label className="block text-xs font-mono font-bold uppercase tracking-wider text-slate-600 dark:text-navy-300">
-                Your Overall Rating <span className="text-[#046A38]">*</span>
+                Your Overall Rating
               </label>
 
               <div className="flex justify-center items-center gap-2 py-2">

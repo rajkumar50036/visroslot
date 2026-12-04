@@ -132,9 +132,6 @@ export default function SuperAdminOverviewPage() {
               Live server-side tracking of Razorpay subscription payments, profile completions, and unlocked booking pages.
             </p>
           </div>
-          <span className="text-[11px] font-mono text-slate-400">
-            Realtime Firestore Sync
-          </span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2">
@@ -266,7 +263,7 @@ export default function SuperAdminOverviewPage() {
         <div className="p-5 rounded-3xl bg-white dark:bg-[#101A2B] border border-slate-200/80 dark:border-navy-800 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-3">
             <span className="font-medium">Active Subscriptions</span>
-            <div className="w-8 h-8 rounded-full bg-purple-50 dark:bg-purple-950 flex items-center justify-center text-purple-600 dark:text-purple-400">
+            <div className="w-8 h-8 rounded-full bg-emerald-50 flex items-center justify-center text-[#046A38]">
               <CreditCard className="w-4 h-4" />
             </div>
           </div>

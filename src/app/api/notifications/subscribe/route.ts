@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { resolveAuthorizedBusiness } from "@/lib/auth/serverAuth";
 import { VAPID_PUBLIC_KEY } from "@/lib/push/webPushServer";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { subscription, businessId, userId } = body;
+    const { subscription, businessId } = body;
     const { endpoint, keys } = subscription;
 
     if (!endpoint || !keys?.p256dh || !keys?.auth) {
@@ -45,6 +46,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const authCheck = await resolveAuthorizedBusiness(req, db, { businessId });
+    if (!authCheck.authorized) {
+      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+    }
+
     // Upsert subscription by endpoint hash / identifier
     const endpointHash = Buffer.from(endpoint).toString("base64url").slice(0, 40);
     const subDocId = `sub_${businessId}_${endpointHash}`;
@@ -53,7 +59,7 @@ export async function POST(req: NextRequest) {
       {
         id: subDocId,
         business_id: businessId,
-        user_id: userId || null,
+        user_id: authCheck.user.uid,
         subscription,
         endpoint,
         user_agent: req.headers.get("user-agent") || "unknown",

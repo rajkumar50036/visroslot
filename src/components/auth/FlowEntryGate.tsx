@@ -28,6 +28,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { syncServerSessionCookie, clearServerSessionCookie } from "@/lib/auth/clientAuthFetch";
 import { getUserPersonalBusiness, OWNER_EMAIL } from "@/lib/auth/userBusiness";
 import { resolveFlowDestination } from "@/lib/auth/resolveFlowDestination";
 import {
@@ -81,6 +82,7 @@ export default function FlowEntryGate({
         document.cookie =
           "slotora_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
       }
+      clearServerSessionCookie();
       try {
         const { auth } = getFirebaseClient();
         if (auth) {
@@ -106,7 +108,7 @@ export default function FlowEntryGate({
       rawNext
     );
 
-    if (!res.hasPlan && res.role === "OWNER" && !rawNext?.startsWith("/checkout")) {
+    if (!res.hasPlan && res.role === "OWNER" && !rawNext?.startsWith("/pricing")) {
       if (onAuthenticatedUnpaid) {
         onAuthenticatedUnpaid();
         return;
@@ -165,6 +167,7 @@ export default function FlowEntryGate({
       const cleanEmail = (user.email || "").toLowerCase();
 
       setSessionCookies(user.uid);
+      await syncServerSessionCookie(user, true);
 
       if (db) {
         const userRef = doc(db, "users", user.uid);
@@ -275,6 +278,7 @@ export default function FlowEntryGate({
       if (authMode === "signin") {
         const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
         setSessionCookies(cred.user.uid);
+        await syncServerSessionCookie(cred.user, true);
         if (db) {
           await setDoc(
             doc(db, "users", cred.user.uid),
@@ -291,6 +295,7 @@ export default function FlowEntryGate({
         await updateProfile(cred.user, { displayName: fullName.trim() }).catch(() => {});
         await sendEmailVerification(cred.user).catch(() => {});
         setSessionCookies(cred.user.uid);
+        await syncServerSessionCookie(cred.user, true);
 
         const isOwnerEmail = cleanEmail === OWNER_EMAIL;
         if (db) {
@@ -357,31 +362,6 @@ export default function FlowEntryGate({
           <p className="text-[15px] sm:text-[16px] text-[#E6EBE5] leading-[1.6]">
             Manage appointments, organize your team and let customers book anytime — all from one workspace.
           </p>
-
-          {/* Compact Real Schedule Preview Card */}
-          <div className="p-4 rounded-[12px] bg-[#0D2E25] border border-[#FFFFFF]/15 space-y-3">
-            <div className="flex items-center justify-between text-xs text-[#E6EBE5]">
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                <Calendar className="w-3.5 h-3.5 text-[#C6A15B]" />
-                <span>Next steps after sign in</span>
-              </span>
-              <span className="text-[#C6A15B] font-medium">4 steps</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs text-[#E6EBE5]">
-              <div className="p-2.5 rounded-lg bg-[#123C30] border border-[#FFFFFF]/10">
-                1. Sign in
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#123C30] border border-[#FFFFFF]/10">
-                2. Choose plan
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#123C30] border border-[#FFFFFF]/10">
-                3. Confirm payment
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#123C30] border border-[#FFFFFF]/10">
-                4. Launch booking page
-              </div>
-            </div>
-          </div>
         </div>
 
         <div className="text-xs text-[#A6B5AD]">
@@ -411,34 +391,6 @@ export default function FlowEntryGate({
               <p className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
                 Your booking workspace, all in one place.
               </p>
-            </div>
-
-            {/* Account Role Switcher */}
-            <div className="inline-flex items-center p-0.5 rounded-lg bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] text-xs">
-              <button
-                type="button"
-                onClick={() => setAccountType("owner")}
-                className={`px-3.5 py-1.5 rounded-md transition-colors duration-150 inline-flex items-center gap-1.5 cursor-pointer ${
-                  accountType === "owner"
-                    ? "bg-[#123C30] text-[#FFFFFF] font-medium"
-                    : "text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] dark:hover:text-[#F2F4F2]"
-                }`}
-              >
-                <Building2 className="w-3.5 h-3.5" />
-                <span>Business</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setAccountType("customer")}
-                className={`px-3.5 py-1.5 rounded-md transition-colors duration-150 inline-flex items-center gap-1.5 cursor-pointer ${
-                  accountType === "customer"
-                    ? "bg-[#123C30] text-[#FFFFFF] font-medium"
-                    : "text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] dark:hover:text-[#F2F4F2]"
-                }`}
-              >
-                <User className="w-3.5 h-3.5" />
-                <span>Customer</span>
-              </button>
             </div>
           </div>
 

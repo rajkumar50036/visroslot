@@ -94,7 +94,7 @@ export default function ForgotPasswordPage() {
 
               <div>
                 <label className="block text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300 font-bold mb-1.5">
-                  Account Email Address *
+                  Account Email Address
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-navy-500" />

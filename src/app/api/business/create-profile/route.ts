@@ -1,12 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
+import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 import { OWNER_EMAIL } from "@/lib/auth/userBusiness";
 import {
   getDocumentRest,
   setDocumentRest,
   fetchCollectionRest,
 } from "@/lib/firebase/firestoreRest";
+import {
+  extractPlaceHintFromGoogleMapsUrl,
+  normalizeGoogleMapsUrl,
+  parseGoogleMapsCoords,
+} from "@/lib/location/googleMaps";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +32,10 @@ const CreateProfileSchema = z.object({
       message: "Business phone number must be exactly 10 digits (e.g. 9876543210)",
     }),
   email: z.string().email().optional().or(z.literal("")),
-  address: z.string().min(3, "Address is required").max(300),
+  address: z.string().max(300).optional().default(""),
+  googleMapsUrl: z.string().max(1000).optional().nullable(),
+  latitude: z.number().min(-90).max(90).optional().nullable(),
+  longitude: z.number().min(-180).max(180).optional().nullable(),
   city: z.string().optional(),
   state: z.string().optional(),
   country: z.string().default("India"),
@@ -38,41 +48,69 @@ const CreateProfileSchema = z.object({
     .string()
     .min(2, "Slug must be at least 2 characters")
     .regex(/^[a-z0-9-]+$/, "Slug must contain only lowercase letters, numbers, and hyphens"),
+}).superRefine((val, ctx) => {
+  const rawMap = val.googleMapsUrl?.trim() || "";
+  if (rawMap && !normalizeGoogleMapsUrl(rawMap)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["googleMapsUrl"],
+      message: "Please provide a valid Google Maps URL",
+    });
+  }
+  const hasAddress = (val.address?.trim() || "").length >= 3 || (val.city?.trim() || "").length >= 2;
+  if (!hasAddress && !normalizeGoogleMapsUrl(rawMap)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["address"],
+      message: "Address/city or Google Maps link is required",
+    });
+  }
 });
 
 export async function POST(req: NextRequest) {
   try {
-    const rawBody = await req.json().catch(() => ({}));
-    const authCookie =
-      req.cookies.get("visroslot_session")?.value ||
-      req.cookies.get("slotora_session")?.value ||
-      rawBody?.userId;
+    const rl = await checkDistributedRateLimit({
+      prefix: "create_profile",
+      req,
+      limit: 15,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "RATE_LIMITED", message: "Too many profile requests. Please wait a moment." },
+        { status: 429 }
+      );
+    }
 
-    if (!authCookie) {
+    const rawBody = await req.json().catch(() => ({}));
+    const { db } = getFirebaseAdmin();
+    const authUser = await resolveAuthenticatedUser(req, db);
+
+    if (!authUser) {
       return NextResponse.json(
         { error: "UNAUTHENTICATED", message: "Please sign in to create your business profile." },
         { status: 401 }
       );
     }
 
-    const userId = authCookie;
-    const { db } = getFirebaseAdmin();
-
-    let userData: any = {};
-    if (db) {
-      try {
-        const userDoc = await db.collection("users").doc(userId).get();
-        userData = userDoc.data() || {};
-      } catch (uErr) {
-        console.warn("Admin user fetch warning, falling back to REST:", uErr);
+    const userId = authUser.uid;
+    let userData: any = authUser.userData || {};
+    if (!Object.keys(userData).length) {
+      if (db) {
+        try {
+          const userDoc = await db.collection("users").doc(userId).get();
+          userData = userDoc.data() || {};
+        } catch (uErr) {
+          console.warn("Admin user fetch warning, falling back to REST:", uErr);
+          userData = (await getDocumentRest("users", userId)) || {};
+        }
+      } else {
         userData = (await getDocumentRest("users", userId)) || {};
       }
-    } else {
-      userData = (await getDocumentRest("users", userId)) || {};
     }
 
-    const userEmail = (userData.email || "").toLowerCase().trim();
-    const isOwner = userEmail === OWNER_EMAIL;
+    const userEmail = (userData.email || authUser.email || "").toLowerCase().trim();
+    const isOwner = authUser.isPlatformOwner || userEmail === OWNER_EMAIL;
 
     // 1. Subscription & Plan Verification:
     // User must have selected a plan or started trial
@@ -189,6 +227,15 @@ export async function POST(req: NextRequest) {
       (isOwner ? "ACTIVE" : "TRIALING");
     const isUnlimited = activePlan === "business" || subData?.is_unlimited === true;
 
+    const normalizedMapUrl = normalizeGoogleMapsUrl(validated.googleMapsUrl);
+    const parsedCoords = normalizedMapUrl ? parseGoogleMapsCoords(normalizedMapUrl) : null;
+    const placeHint = normalizedMapUrl ? extractPlaceHintFromGoogleMapsUrl(normalizedMapUrl) : null;
+    const finalAddress =
+      validated.address?.trim() ||
+      placeHint ||
+      validated.city?.trim() ||
+      (normalizedMapUrl ? "View on Google Maps" : "India");
+
     // Check if user already has an existing business doc to update or create new
     let businessId = "";
     const businessData: any = {
@@ -200,10 +247,22 @@ export async function POST(req: NextRequest) {
       category: validated.category,
       phone: validated.phone.trim(),
       email: validated.email ? validated.email.trim() : userEmail,
-      address: validated.address.trim(),
+      address: finalAddress,
       city: validated.city?.trim() || "",
       state: validated.state?.trim() || "",
       country: validated.country?.trim() || "India",
+      google_maps_url: normalizedMapUrl,
+      googleMapsUrl: normalizedMapUrl,
+      ...(validated.latitude !== null && validated.latitude !== undefined
+        ? { latitude: validated.latitude }
+        : parsedCoords
+        ? { latitude: parsedCoords.latitude }
+        : {}),
+      ...(validated.longitude !== null && validated.longitude !== undefined
+        ? { longitude: validated.longitude }
+        : parsedCoords
+        ? { longitude: parsedCoords.longitude }
+        : {}),
       website: validated.website?.trim() || "",
       description: validated.description.trim(),
       logo_url: validated.logoUrl || null,
@@ -212,11 +271,11 @@ export async function POST(req: NextRequest) {
       slug: cleanSlug,
       bookingSlug: cleanSlug,
       bookingUrl: bookingUrl,
-      paymentVerified: true,
+      paymentVerified: Boolean(hasSubRecord || isOwner),
       profileCompleted: true,
       sharingLinkUnlocked: true,
-      publicBookingStatus: "ACTIVE",
-      publicBookingPauseReason: null,
+      publicBookingStatus: hasSubRecord || isOwner ? "ACTIVE" : "PAUSED",
+      publicBookingPauseReason: hasSubRecord || isOwner ? null : "SUBSCRIPTION_REQUIRED",
       plan: activePlan,
       subscription_status: activeStatus,
       subscriptionStatus: activeStatus,

@@ -85,7 +85,7 @@ export function InAppBrowserBreakout() {
           {isAndroid && chromeIntentUrl ? (
             <a
               href={chromeIntentUrl}
-              className="px-3.5 py-1.5 text-xs font-mono font-bold rounded-xl bg-gradient-to-r from-gold-400 via-gold-300 to-gold-500 text-navy-950 flex items-center gap-1.5 shadow-md hover:brightness-105 active:scale-95 transition-all"
+              className="px-3.5 py-1.5 text-xs font-mono font-bold rounded-xl bg-[#C49A46] hover:bg-[#D9B66E] text-navy-950 flex items-center gap-1.5 shadow-md active:scale-95 transition-all"
             >
               <span>Open in Google Chrome</span>
               <ExternalLink className="w-3.5 h-3.5" />

@@ -58,10 +58,10 @@ export async function GET(req: NextRequest) {
       .where("status", "==", "PUBLISHED")
       .get();
 
-    const rawList = reviewsSnap.docs.map((d) => d.data());
+    const rawList = reviewsSnap.docs.map((d: any) => d.data());
 
     // Sort by created_at descending
-    rawList.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
+    rawList.sort((a: any, b: any) => (b.created_at || "").localeCompare(a.created_at || ""));
 
     // Calculate genuine aggregate statistics from real records (zero fake stats)
     const totalReviews = rawList.length;
@@ -69,7 +69,7 @@ export async function GET(req: NextRequest) {
     const ratingBreakdown: Record<string, number> = { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 };
 
     // Format reviews for public view, stripping sensitive private client contact info
-    const publicReviews = rawList.map((r) => {
+    const publicReviews = rawList.map((r: any) => {
       const rating = Number(r.rating) || 5;
       ratingSum += rating;
       ratingBreakdown[String(rating)] = (ratingBreakdown[String(rating)] || 0) + 1;

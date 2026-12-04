@@ -26,6 +26,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { Appointment, Business, Staff, Service } from "@/types/database";
 
@@ -183,7 +184,7 @@ export default function CalendarMatrixPage() {
     setActionLoading(true);
     setActionFeedback(null);
     try {
-      const res = await fetch(`/api/appointment/${appointmentId}`, {
+      const res = await authFetch(`/api/appointment/${appointmentId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "status_update", status: newStatus }),
@@ -214,7 +215,7 @@ export default function CalendarMatrixPage() {
     setActionFeedback(null);
 
     try {
-      const res = await fetch(`/api/appointment/${activeAppt.id}`, {
+      const res = await authFetch(`/api/appointment/${activeAppt.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -273,7 +274,7 @@ export default function CalendarMatrixPage() {
     setManualError(null);
 
     try {
-      const res = await fetch("/api/appointment", {
+      const res = await authFetch("/api/appointment", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -868,7 +869,7 @@ export default function CalendarMatrixPage() {
               <form onSubmit={handleSaveReschedule} className="space-y-4">
                 <div>
                   <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    New Date *
+                    New Date
                   </label>
                   <input
                     type="date"
@@ -882,7 +883,7 @@ export default function CalendarMatrixPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Start Time *
+                      Start Time
                     </label>
                     <input
                       type="time"
@@ -904,7 +905,7 @@ export default function CalendarMatrixPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      End Time *
+                      End Time
                     </label>
                     <input
                       type="time"
@@ -991,7 +992,7 @@ export default function CalendarMatrixPage() {
             <form onSubmit={handleManualBookingSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Client Full Name *
+                  Client Full Name
                 </label>
                 <input
                   type="text"
@@ -1006,7 +1007,7 @@ export default function CalendarMatrixPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Phone Number *
+                    Phone Number
                   </label>
                   <input
                     type="tel"
@@ -1034,7 +1035,7 @@ export default function CalendarMatrixPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Service *
+                    Service
                   </label>
                   <select
                     required
@@ -1071,7 +1072,7 @@ export default function CalendarMatrixPage() {
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Date *
+                    Date
                   </label>
                   <input
                     type="date"
@@ -1083,7 +1084,7 @@ export default function CalendarMatrixPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Start Time *
+                    Start Time
                   </label>
                   <input
                     type="time"
@@ -1107,7 +1108,7 @@ export default function CalendarMatrixPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    End Time *
+                    End Time
                   </label>
                   <input
                     type="time"

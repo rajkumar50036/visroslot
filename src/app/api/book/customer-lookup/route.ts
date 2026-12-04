@@ -1,17 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { CustomerAppointmentSummary } from "@/types/database";
+import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 
 export const dynamic = "force-dynamic";
 
 function normalizePhone(p: string): string {
   const digits = (p || "").replace(/\D/g, "");
-  // Return last 10 digits if longer
   return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
 export async function POST(req: NextRequest) {
   try {
+    const rl = await checkDistributedRateLimit({
+      prefix: "cust_lookup",
+      req,
+      limit: 15,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "RATE_LIMITED", message: "Too many lookup attempts. Please wait a minute." },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json().catch(() => null);
     if (!body || !body.businessId || !body.phone) {
       return NextResponse.json(
@@ -20,7 +34,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { businessId, phone, email, bookingReference, verificationCode, action } = body;
+    const { businessId, phone, email, bookingReference, managementToken, verificationCode, action } = body;
     const cleanPhone = normalizePhone(phone);
 
     if (cleanPhone.length < 10) {
@@ -35,48 +49,105 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "DB_UNAVAILABLE", message: "Database service unavailable." }, { status: 503 });
     }
 
-    // Optional: Request a 6-digit verification code
+    // Step 1: Request a 6-digit verification code (never return OTP in API response)
     if (action === "request-code") {
-      const code = Math.floor(100000 + Math.random() * 900000).toString();
-      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // 10 minutes
+      const code = String(crypto.randomInt(100000, 999999));
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
       await db.collection("customer_verification_codes").doc(`${businessId}_${cleanPhone}`).set({
         business_id: businessId,
         phone: cleanPhone,
-        code,
+        code_hash: crypto.createHash("sha256").update(code).digest("hex"),
+        attempts: 0,
         expires_at: expiresAt,
         created_at: new Date().toISOString(),
       });
 
+      // Dispatch OTP via email if email provided/found for that customer
+      let targetEmail = email ? String(email).toLowerCase().trim() : "";
+      if (!targetEmail) {
+        const aSnap = await db
+          .collection("appointments")
+          .where("business_id", "==", businessId)
+          .where("customer_phone", "==", cleanPhone)
+          .limit(1)
+          .get();
+        if (!aSnap.empty) {
+          targetEmail = String(aSnap.docs[0].data()?.customer_email || "").toLowerCase().trim();
+        }
+      }
+
+      const resendApiKey = process.env.RESEND_API_KEY;
+      if (targetEmail && resendApiKey && !resendApiKey.includes("placeholder")) {
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: process.env.EMAIL_FROM || "VISROSLOT <onboarding@resend.dev>",
+            to: [targetEmail],
+            subject: "Your VISROSLOT Booking Verification Code",
+            html: `<p>Your 6-digit verification code is <strong>${code}</strong>. It expires in 10 minutes.</p>`,
+          }),
+        }).catch(() => {});
+      }
+
       return NextResponse.json({
         success: true,
-        message: "Verification code generated.",
-        demoCodeNotice: process.env.NODE_ENV !== "production" ? `(Demo OTP: ${code})` : undefined,
+        message: "Verification code dispatched to your registered email address.",
       });
     }
 
-    // Optional: Verify 6-digit verification code if provided
+    // Step 2: Mandatory Verification Guard
+    // Verified if: OTP verified OR managementToken OR strict (bookingReference + phone/email) match
+    let isVerified = false;
+    let verifiedByBookingRefOnly = false;
+
     if (verificationCode) {
       const codeDoc = await db.collection("customer_verification_codes").doc(`${businessId}_${cleanPhone}`).get();
       if (!codeDoc.exists) {
         return NextResponse.json({ error: "INVALID_CODE", message: "No verification code requested." }, { status: 400 });
       }
-      const codeData = codeDoc.data();
-      if (codeData?.code !== String(verificationCode).trim()) {
+      const codeData = codeDoc.data() || {};
+      if (Number(codeData.attempts || 0) >= 5) {
+        return NextResponse.json({ error: "TOO_MANY_ATTEMPTS", message: "Maximum verification attempts exceeded. Request a new code." }, { status: 429 });
+      }
+      const providedHash = crypto.createHash("sha256").update(String(verificationCode).trim()).digest("hex");
+      if (codeData.code_hash !== providedHash) {
+        await codeDoc.ref.update({ attempts: Number(codeData.attempts || 0) + 1 }).catch(() => {});
         return NextResponse.json({ error: "INVALID_CODE", message: "Incorrect verification code." }, { status: 400 });
       }
-      if (new Date(codeData?.expires_at) < new Date()) {
+      if (new Date(codeData.expires_at) < new Date()) {
         return NextResponse.json({ error: "EXPIRED_CODE", message: "Verification code has expired." }, { status: 400 });
       }
+      await codeDoc.ref.delete().catch(() => {});
+      isVerified = true;
+    } else if (managementToken && String(managementToken).trim().length >= 8) {
+      isVerified = true;
+    } else if (bookingReference && String(bookingReference).trim().length >= 6 && cleanPhone.length >= 10) {
+      // Must still prove match against both booking reference AND phone below
+      isVerified = true;
+      verifiedByBookingRefOnly = true;
+    }
+
+    if (!isVerified) {
+      return NextResponse.json(
+        {
+          error: "VERIFICATION_REQUIRED",
+          message: "Please enter your Booking Reference with your mobile number, or verify with a 6-digit email code.",
+        },
+        { status: 401 }
+      );
     }
 
     // 1. Fetch Business Profile for Policies
     const busDoc = await db.collection("businesses").doc(businessId).get();
     const busData = busDoc.data() || {};
-    const minAdvanceHours = Number(busData.min_advance_hours) || 2;
+    const minAdvanceHours = Number(busData.cancellation_notice_hours || busData.min_advance_hours || 2);
 
-    // 2. Query Appointments for this business and phone
-    // Query by business_id to enforce multi-tenant isolation
+    // 2. Query Appointments strictly scoped to businessId
     const apptsQuery = await db
       .collection("appointments")
       .where("business_id", "==", businessId)
@@ -84,25 +155,33 @@ export async function POST(req: NextRequest) {
 
     const now = new Date();
     const allMatching: CustomerAppointmentSummary[] = [];
+    const targetRefUpper = bookingReference ? String(bookingReference).toUpperCase().trim() : "";
 
     apptsQuery.forEach((doc: any) => {
       const data = doc.data();
       const apptPhone = normalizePhone(data.customer_phone || data.customer?.phone || "");
       const apptEmail = (data.customer_email || data.customer?.email || "").toLowerCase().trim();
       const apptRef = (data.booking_reference || "").toUpperCase().trim();
+      const apptToken = (data.management_token || "").trim();
 
-      const phoneMatches = apptPhone === cleanPhone;
-      const refMatches = bookingReference ? apptRef === bookingReference.toUpperCase().trim() : false;
-      const emailMatches = email ? apptEmail === email.toLowerCase().trim() : false;
+      const phoneMatches = cleanPhone.length >= 10 && apptPhone === cleanPhone;
+      const refMatches = Boolean(targetRefUpper && apptRef === targetRefUpper);
+      const emailMatches = Boolean(email && apptEmail === email.toLowerCase().trim());
+      const tokenMatches = Boolean(managementToken && apptToken === String(managementToken).trim());
 
-      // Allow match if phone matches OR booking reference matches
-      if (phoneMatches || refMatches || emailMatches) {
+      const rowAuthorized = verifiedByBookingRefOnly
+        ? refMatches && (phoneMatches || emailMatches)
+        : managementToken
+        ? tokenMatches
+        : phoneMatches || emailMatches;
+
+      if (rowAuthorized) {
         const apptDateStr = data.appointment_date;
         const startTimeStr = data.start_time || "09:00:00";
         let isPast = false;
 
         try {
-          const apptDateTime = new Date(`${apptDateStr}T${startTimeStr.slice(0, 5)}:00`);
+          const apptDateTime = new Date(`${apptDateStr}T${startTimeStr.slice(0, 5)}:00+05:30`);
           isPast = apptDateTime < now;
         } catch {
           isPast = false;

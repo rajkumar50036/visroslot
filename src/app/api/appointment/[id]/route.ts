@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { OWNER_EMAIL } from "@/lib/auth/userBusiness";
+import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
 import {
   sendAppointmentNotification,
   sendReviewInvitation,
@@ -9,20 +9,10 @@ import {
 export const dynamic = "force-dynamic";
 
 async function verifyAppointmentAccess(req: NextRequest, appointmentId: string, db: any) {
-  const authCookie =
-    req.cookies.get("visroslot_session")?.value ||
-    req.cookies.get("slotora_session")?.value ||
-    req.headers.get("authorization")?.replace("Bearer ", "").trim();
-
-  if (!authCookie) {
+  const user = await resolveAuthenticatedUser(req, db);
+  if (!user) {
     return { authorized: false, error: "UNAUTHORIZED", status: 401 };
   }
-
-  const userId = authCookie;
-  const userDoc = await db.collection("users").doc(userId).get();
-  const userData = userDoc.exists ? userDoc.data() : null;
-  const userEmail = (userData?.email || "").toLowerCase().trim();
-  const isPlatformOwner = userEmail === OWNER_EMAIL;
 
   const apptDoc = await db.collection("appointments").doc(appointmentId).get();
   if (!apptDoc.exists) {
@@ -37,15 +27,16 @@ async function verifyAppointmentAccess(req: NextRequest, appointmentId: string, 
 
   const bData = busDoc.data();
   const isOwner =
-    isPlatformOwner ||
-    bData.owner_id === userId ||
-    (bData.owner_email && bData.owner_email.toLowerCase() === userEmail);
+    user.isPlatformOwner ||
+    bData.owner_id === user.uid ||
+    bData.ownerUid === user.uid ||
+    (user.email && bData.owner_email && String(bData.owner_email).toLowerCase().trim() === user.email);
 
   if (!isOwner) {
     return { authorized: false, error: "FORBIDDEN", status: 403 };
   }
 
-  return { authorized: true, apptDoc, apptData, busDoc, bData, userId, userEmail };
+  return { authorized: true, apptDoc, apptData, busDoc, bData, userId: user.uid, userEmail: user.email };
 }
 
 // GET: View full appointment details

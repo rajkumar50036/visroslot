@@ -111,3 +111,82 @@ export async function playBookingChime(options?: {
   synthesizeChime(volume);
   return true;
 }
+
+/**
+ * Unlocks browser Web Audio playback cleanly on explicit user gesture.
+ */
+export async function unlockNotificationAudio(): Promise<boolean> {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return false;
+    if (ctx.state === "suspended") {
+      await ctx.resume();
+    }
+    return ctx.state === "running";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Plays a distinct, short 3-note ascending chime (E5 -> G#5 -> B5, ~0.65s)
+ * dedicated to new Admin Contact Inbox messages (distinct from booking chime).
+ */
+export async function playContactMessageChime(options?: {
+  volume?: number;
+  vibrate?: boolean;
+}): Promise<{ played: boolean; blockedByAutoplay: boolean }> {
+  const volume = options?.volume ?? 0.65;
+
+  if (options?.vibrate !== false && typeof navigator !== "undefined" && "vibrate" in navigator) {
+    try {
+      navigator.vibrate([120, 70, 160]);
+    } catch {}
+  }
+
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) {
+      return { played: false, blockedByAutoplay: false };
+    }
+
+    if (ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {}
+    }
+
+    if (ctx.state !== "running") {
+      return { played: false, blockedByAutoplay: true };
+    }
+
+    const now = ctx.currentTime;
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(Math.min(1, Math.max(0.05, volume)), now);
+    masterGain.connect(ctx.destination);
+
+    // Warm, crisp 3-note major triad chime (E5, G#5, B5)
+    const notes = [
+      { freq: 659.25, start: 0, dur: 0.24, amp: 0.28 },
+      { freq: 830.61, start: 0.11, dur: 0.26, amp: 0.3 },
+      { freq: 987.77, start: 0.22, dur: 0.42, amp: 0.34 },
+    ];
+
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+      gain.gain.setValueAtTime(n.amp, now + n.start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(now + n.start);
+      osc.stop(now + n.start + n.dur);
+    }
+
+    return { played: true, blockedByAutoplay: false };
+  } catch {
+    return { played: false, blockedByAutoplay: true };
+  }
+}

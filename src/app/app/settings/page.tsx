@@ -219,10 +219,19 @@ export default function SettingsPage() {
   // Handle Logo Upload
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !business?.id) return;
+    if (!file) return;
+    if (!business?.id) {
+      e.target.value = "";
+      setFeedback({
+        type: "error",
+        message: "Business profile is not ready yet. Please finish creating your business profile first.",
+      });
+      return;
+    }
 
     setFeedback(null);
     if (file.size > 5 * 1024 * 1024) {
+      e.target.value = "";
       setFeedback({ type: "error", message: "Business logo must be smaller than 5MB." });
       return;
     }
@@ -240,13 +249,19 @@ export default function SettingsPage() {
       });
 
       setBizForm((prev) => ({ ...prev, logo_url: res.url }));
+      setBusiness((prev) => (prev ? { ...prev, logo_url: res.url } : prev));
       setPreviewLogo(null);
       setLogoUploadProgress(null);
-      setFeedback({ type: "success", message: "Business logo updated successfully!" });
+      setFeedback({ type: "success", message: "Business logo uploaded and saved instantly!" });
     } catch (err: any) {
       setPreviewLogo(null);
       setLogoUploadProgress(null);
       setFeedback({ type: "error", message: err.message || "Failed to upload business logo. Existing logo preserved." });
+    } finally {
+      e.target.value = "";
+      try {
+        URL.revokeObjectURL(preview);
+      } catch {}
     }
   };
 
@@ -304,6 +319,11 @@ export default function SettingsPage() {
       setPreviewOwnerPhoto(null);
       setOwnerAvatarProgress(null);
       setFeedback({ type: "error", message: err.message || "Failed to upload owner photo." });
+    } finally {
+      e.target.value = "";
+      try {
+        URL.revokeObjectURL(preview);
+      } catch {}
     }
   };
 
@@ -406,7 +426,7 @@ export default function SettingsPage() {
         website: bizForm.website.trim(),
         timezone: bizForm.timezone,
         logo_url: bizForm.logo_url,
-        logoUrl: bizForm.logo_url,
+        logoUrl: null,
 
         google_maps_url: normalizedMapUrl,
         googleMapsUrl: normalizedMapUrl,
@@ -687,7 +707,7 @@ export default function SettingsPage() {
                   type="file"
                   ref={logoInputRef}
                   onChange={handleLogoUpload}
-                  accept="image/jpeg,image/png,image/webp,image/svg+xml"
+                  accept="image/jpeg,image/png,image/webp"
                   className="hidden"
                 />
 
@@ -727,7 +747,7 @@ export default function SettingsPage() {
                 )}
 
                 <p className="text-[11px] text-slate-400">
-                  Accepts PNG, JPG, WebP, SVG up to 5MB. Square or rectangular aspect ratios supported.
+                  Accepts PNG, JPG, or WebP up to 5MB (auto-optimized and saved instantly).
                 </p>
               </div>
             </div>

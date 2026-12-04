@@ -97,10 +97,17 @@ export async function POST(req: NextRequest) {
       let authorized = isPlatformOwner;
 
       if (businessId) {
+        if (isPlatformOwner) {
+          targetBusinessId = businessId;
+        }
         const busDoc = await db.collection("businesses").doc(businessId).get();
         if (busDoc.exists) {
           const bData = busDoc.data();
-          if (bData?.owner_id === userId || bData?.owner_email?.toLowerCase() === userEmail) {
+          if (
+            bData?.owner_id === userId ||
+            bData?.ownerUid === userId ||
+            (userEmail && bData?.owner_email?.toLowerCase().trim() === userEmail)
+          ) {
             authorized = true;
             targetBusinessId = businessId;
           }
@@ -147,45 +154,58 @@ export async function POST(req: NextRequest) {
 
     let downloadUrl = "";
 
-    // 5. Try Upload via Firebase Admin Storage
-    try {
-      const bucketName = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "visroslot.firebasestorage.app";
-      const bucket = app ? getStorage(app).bucket(bucketName) : getStorage().bucket(bucketName);
-      const storageFile = bucket.file(storagePath);
-
-      await storageFile.save(buffer, {
-        metadata: {
-          contentType: file.type,
-          metadata: {
-            uploadedBy: userId,
-            uploadType,
-            businessId: targetBusinessId || "",
-          },
-        },
-      });
-
-      // Make file public or generate download token
+    // 5. Try Upload via Firebase Admin Storage when Admin SDK App is present
+    if (app) {
       try {
-        await storageFile.makePublic();
-        downloadUrl = `https://storage.googleapis.com/${bucketName}/${storagePath}`;
-      } catch (publicErr) {
-        // Fallback to Firebase Storage firebasestorage.googleapis.com format
-        downloadUrl = `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodeURIComponent(storagePath)}?alt=media`;
+        const bucketName = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "visroslot.firebasestorage.app";
+        const bucket = getStorage(app).bucket(bucketName);
+        const storageFile = bucket.file(storagePath);
+
+        await storageFile.save(buffer, {
+          metadata: {
+            contentType: file.type,
+            metadata: {
+              uploadedBy: userId,
+              uploadType,
+              businessId: targetBusinessId || "",
+            },
+          },
+        });
+
+        // Make file public or generate download token
+        try {
+          await storageFile.makePublic();
+          downloadUrl = `https://storage.googleapis.com/${bucketName}/${storagePath}`;
+        } catch {
+          downloadUrl = `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodeURIComponent(storagePath)}?alt=media`;
+        }
+      } catch (storageErr: any) {
+        console.warn("Storage upload fallback to compact inline data URI:", storageErr.message);
       }
-    } catch (storageErr: any) {
-      console.warn("Storage upload fallback to base64 data URI:", storageErr.message);
-      // Fallback: if Firebase Storage credentials are not fully configured with service account permissions,
-      // create safe inline base64 data URI so user is NEVER blocked!
-      downloadUrl = `data:${file.type};base64,${buffer.toString("base64")}`;
+    }
+
+    if (!downloadUrl) {
+      // Safe inline data URI fallback (kept single-field so Firestore never hits 1MB doc limit)
+      const dataUri = `data:${file.type};base64,${buffer.toString("base64")}`;
+      if (dataUri.length > 750_000) {
+        return NextResponse.json(
+          {
+            error: "IMAGE_TOO_LARGE_FOR_INLINE",
+            message: "Image is still too large after compression. Please use a smaller PNG, JPG, or WebP.",
+          },
+          { status: 413 }
+        );
+      }
+      downloadUrl = dataUri;
     }
 
     const nowIso = new Date().toISOString();
 
-    // 6. Update Firestore Records with centralized image reference
+    // 6. Update Firestore Records (single field per record to avoid duplicating payload size)
     if (uploadType === "business_logo" && targetBusinessId) {
       await db.collection("businesses").doc(targetBusinessId).update({
         logo_url: downloadUrl,
-        logoUrl: downloadUrl,
+        logoUrl: null,
         updated_at: nowIso,
         updatedAt: nowIso,
       });
@@ -193,8 +213,8 @@ export async function POST(req: NextRequest) {
       await db.collection("users").doc(userId).set(
         {
           ownerPhotoURL: downloadUrl,
-          photoURL: downloadUrl,
-          avatar_url: downloadUrl,
+          photoURL: null,
+          avatar_url: null,
           updatedAt: nowIso,
         },
         { merge: true }
@@ -203,8 +223,8 @@ export async function POST(req: NextRequest) {
       await db.collection("users").doc(userId).set(
         {
           customerPhotoURL: downloadUrl,
-          photoURL: downloadUrl,
-          avatar_url: downloadUrl,
+          photoURL: null,
+          avatar_url: null,
           updatedAt: nowIso,
         },
         { merge: true }

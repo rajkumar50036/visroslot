@@ -27,10 +27,64 @@ export const viewport: Viewport = {
   maximumScale: 5,
 };
 
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.pages.dev";
+
 export const metadata: Metadata = {
-  title: "VisroSlot — Appointments Made Simple for Your Business",
+  metadataBase: new URL(APP_URL),
+  title: {
+    default: "VisroSlot — Appointments Made Simple for Your Business",
+    template: "%s | VisroSlot",
+  },
   description:
-    "Let your customers book online while you manage appointments, staff and customer details in one place.",
+    "Online appointment scheduling, store QR booking link, staff management, and customer CRM for salons, clinics, spas, studios, and consultants in India.",
+  keywords: [
+    "VisroSlot",
+    "appointment booking software India",
+    "salon booking software",
+    "clinic appointment booking",
+    "online slot booking QR",
+    "business scheduling platform",
+  ],
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    url: APP_URL,
+    siteName: "VisroSlot",
+    title: "VisroSlot — Appointments Made Simple for Your Business",
+    description:
+      "Let your customers book online while you manage appointments, staff and customer details in one place.",
+    images: [
+      {
+        url: "/assets/visroslot-logo-full.png",
+        width: 1200,
+        height: 630,
+        alt: "VisroSlot — Appointments Made Simple for Your Business",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "VisroSlot — Appointments Made Simple for Your Business",
+    description:
+      "Online appointment booking, store QR codes, and staff management built for Indian service businesses.",
+    images: ["/assets/visroslot-logo-full.png"],
+  },
+  verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
+    : undefined,
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -59,6 +113,36 @@ export default function RootLayout({
         {/* Preconnect critical infrastructure */}
         <link rel="preconnect" href="https://firestore.googleapis.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
+
+        {/* Structured Schema.org JSON-LD for Google Search */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "SoftwareApplication",
+              name: "VisroSlot",
+              applicationCategory: "BusinessApplication",
+              operatingSystem: "Web",
+              url: APP_URL,
+              description:
+                "Appointment scheduling, QR booking links, staff management, and customer CRM for salons, clinics, spas, studios, and consultants in India.",
+              offers: {
+                "@type": "AggregateOffer",
+                priceCurrency: "INR",
+                lowPrice: "499",
+                highPrice: "999",
+                offerCount: "2",
+              },
+              publisher: {
+                "@type": "Organization",
+                name: "VisroSlot",
+                url: APP_URL,
+                logo: `${APP_URL}/assets/visroslot-circle-logo.png`,
+              },
+            }),
+          }}
+        />
 
         {/* Synchronous Default Light Theme Enforcer */}
         <script

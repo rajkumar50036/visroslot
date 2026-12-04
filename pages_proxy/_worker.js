@@ -34,6 +34,18 @@ export default {
     
     if (url.pathname.startsWith("/_next/static/")) {
       responseHeaders.set("Cache-Control", "public, max-age=31536000, immutable");
+    } else if (url.pathname === "/sitemap.xml") {
+      responseHeaders.set("Content-Type", "application/xml; charset=utf-8");
+      responseHeaders.set("Cache-Control", "public, max-age=3600, s-maxage=3600");
+      responseHeaders.delete("Pragma");
+      responseHeaders.delete("Expires");
+      responseHeaders.delete("Vary");
+    } else if (url.pathname === "/robots.txt") {
+      responseHeaders.set("Content-Type", "text/plain; charset=utf-8");
+      responseHeaders.set("Cache-Control", "public, max-age=3600, s-maxage=3600");
+      responseHeaders.delete("Pragma");
+      responseHeaders.delete("Expires");
+      responseHeaders.delete("Vary");
     } else if (url.pathname.startsWith("/assets/")) {
       responseHeaders.set("Cache-Control", "public, max-age=3600, must-revalidate");
     } else {

@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /super-admin/
+Disallow: /app/
+Disallow: /dashboard/
+Disallow: /platform/
+Disallow: /admin/
+Disallow: /checkout
+Disallow: /onboarding
+Disallow: /profile
+Disallow: /reset-password
+Disallow: /forgot-password
+Disallow: /verify-email
+Disallow: /test
+
+Sitemap: https://visroslot.pages.dev/sitemap.xml

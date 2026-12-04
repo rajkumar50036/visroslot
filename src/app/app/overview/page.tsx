@@ -733,7 +733,17 @@ export default function OverviewPage() {
 
       {/* Workspace Controls & Status Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#E8EDE9] dark:border-navy-800">
-        <div className="min-w-0 flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex flex-wrap items-center gap-2.5">
+          {(business?.logo_url || (business as any)?.logoUrl) && (
+            <div className="w-9 h-9 rounded-lg bg-white dark:bg-navy-900 border border-[#D5DDD7] dark:border-navy-700 p-1 flex items-center justify-center overflow-hidden shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={business?.logo_url || (business as any)?.logoUrl}
+                alt={business?.name || "Business Logo"}
+                className="w-full h-full object-contain"
+              />
+            </div>
+          )}
           <span className="font-display text-sm sm:text-base font-semibold text-[#202923] dark:text-white truncate">
             {business?.name || (isFounder ? "Platform Headquarters" : "Workspace Overview")}
           </span>

@@ -562,16 +562,28 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                 </span>
               </div>
 
-              <div>
-                <h1 className="font-display text-2xl sm:text-3xl md:text-4xl font-black text-[#10251D] dark:text-white tracking-tight">
-                  {business.name}
-                </h1>
-                {formattedAddress && (
-                  <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8] flex items-center gap-1.5 mt-1">
-                    <MapPin className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6] shrink-0" />
-                    <span>{formattedAddress}</span>
-                  </p>
+              <div className="flex items-start gap-4">
+                {hasCustomLogo && (
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-white dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/20 p-1.5 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={businessLogo}
+                      alt={business.name}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
                 )}
+                <div className="min-w-0 flex-1">
+                  <h1 className="font-display text-2xl sm:text-3xl md:text-4xl font-black text-[#10251D] dark:text-white tracking-tight">
+                    {business.name}
+                  </h1>
+                  {formattedAddress && (
+                    <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8] flex items-center gap-1.5 mt-1">
+                      <MapPin className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6] shrink-0" />
+                      <span>{formattedAddress}</span>
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Rating & Badges (Verified real reviews only — no fake defaults) */}

@@ -12,7 +12,6 @@ import {
   AlertCircle,
   Save,
   X,
-  Cpu,
   Shield,
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
@@ -231,16 +230,6 @@ export default function StaffManagementPage() {
           <Plus className="w-4 h-4" />
           <span>Add Team Member</span>
         </button>
-      </div>
-
-      {/* Notice Banner: Automated Assignment Engine */}
-      <div className="p-4 rounded-2xl bg-gold-50 border border-gold-300/80 text-navy-950 text-xs flex items-center gap-3">
-        <div className="p-2 rounded-xl bg-gold-400 text-navy-950 shrink-0">
-          <Cpu className="w-4 h-4" />
-        </div>
-        <div className="leading-relaxed">
-          <strong className="font-bold">Autonomous Employee Dispatch Active:</strong> Customers do not pick staff during booking. VisroSlot automatically assigns an active, available team member behind the scenes based on shift availability and current bookings.
-        </div>
       </div>
 
       {/* Staff Grid */}

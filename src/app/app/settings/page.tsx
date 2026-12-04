@@ -30,6 +30,7 @@ import { collection, query, where, getDocs, doc, updateDoc, getDoc } from "fireb
 import { Business } from "@/types/database";
 import { getUserPersonalBusiness, OWNER_EMAIL } from "@/lib/auth/userBusiness";
 import { uploadImageWithProgress } from "@/lib/storage/uploadHelper";
+import CircleLogoCropModal from "@/components/settings/CircleLogoCropModal";
 import {
   extractPlaceHintFromGoogleMapsUrl,
   isValidGoogleMapsUrl,
@@ -68,6 +69,7 @@ export default function SettingsPage() {
     logo_url: "",
   });
   const [previewLogo, setPreviewLogo] = useState<string | null>(null);
+  const [pendingCropLogoFile, setPendingCropLogoFile] = useState<File | null>(null);
 
   // Tab 2: Business Location
   const [locationMode, setLocationMode] = useState<"manual" | "map_link">("manual");
@@ -216,12 +218,12 @@ export default function SettingsPage() {
     loadSettings();
   }, [router]);
 
-  // Handle Logo Upload
-  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Handle Logo File Pick -> Open Circle Cropper
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     if (!business?.id) {
-      e.target.value = "";
       setFeedback({
         type: "error",
         message: "Business profile is not ready yet. Please finish creating your business profile first.",
@@ -231,18 +233,24 @@ export default function SettingsPage() {
 
     setFeedback(null);
     if (file.size > 5 * 1024 * 1024) {
-      e.target.value = "";
       setFeedback({ type: "error", message: "Business logo must be smaller than 5MB." });
       return;
     }
 
-    const preview = URL.createObjectURL(file);
+    setPendingCropLogoFile(file);
+  };
+
+  const handleConfirmCroppedLogo = async (croppedFile: File) => {
+    if (!business?.id) return;
+    setPendingCropLogoFile(null);
+
+    const preview = URL.createObjectURL(croppedFile);
     setPreviewLogo(preview);
 
     try {
       setLogoUploadProgress(15);
       const res = await uploadImageWithProgress({
-        file,
+        file: croppedFile,
         type: "business_logo",
         businessId: business.id,
         onProgress: (p) => setLogoUploadProgress(p),
@@ -252,13 +260,12 @@ export default function SettingsPage() {
       setBusiness((prev) => (prev ? { ...prev, logo_url: res.url } : prev));
       setPreviewLogo(null);
       setLogoUploadProgress(null);
-      setFeedback({ type: "success", message: "Business logo uploaded and saved instantly!" });
+      setFeedback({ type: "success", message: "Circle business logo uploaded and saved instantly!" });
     } catch (err: any) {
       setPreviewLogo(null);
       setLogoUploadProgress(null);
       setFeedback({ type: "error", message: err.message || "Failed to upload business logo. Existing logo preserved." });
     } finally {
-      e.target.value = "";
       try {
         URL.revokeObjectURL(preview);
       } catch {}
@@ -685,13 +692,13 @@ export default function SettingsPage() {
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-6 pt-2">
-              {/* Logo Preview Container */}
-              <div className="w-28 h-28 rounded-2xl bg-[#F7F5F0] dark:bg-navy-950 border-2 border-slate-200 dark:border-navy-700 flex items-center justify-center p-2 shadow-sm overflow-hidden shrink-0">
+              {/* Logo Preview Container (Circle) */}
+              <div className="w-28 h-28 rounded-full bg-[#F7F5F0] dark:bg-navy-950 border-2 border-slate-200 dark:border-navy-700 flex items-center justify-center shadow-sm overflow-hidden shrink-0">
                 {currentDisplayLogo ? (
                   <img
                     src={currentDisplayLogo}
                     alt={bizForm.name || "Business Logo"}
-                    className="w-full h-full object-contain"
+                    className="w-full h-full object-cover"
                   />
                 ) : (
                   <div className="text-center p-2 text-slate-400 text-xs font-mono">
@@ -747,7 +754,7 @@ export default function SettingsPage() {
                 )}
 
                 <p className="text-[11px] text-slate-400">
-                  Accepts PNG, JPG, or WebP up to 5MB (auto-optimized and saved instantly).
+                  Accepts PNG, JPG, or WebP up to 5MB. Crop &amp; adjust into a circle before instant upload.
                 </p>
               </div>
             </div>
@@ -1444,6 +1451,12 @@ export default function SettingsPage() {
           <span>Log Out of Account</span>
         </button>
       </div>
+
+      <CircleLogoCropModal
+        file={pendingCropLogoFile}
+        onCancel={() => setPendingCropLogoFile(null)}
+        onConfirm={handleConfirmCroppedLogo}
+      />
     </div>
   );
 }

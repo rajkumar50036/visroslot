@@ -564,12 +564,12 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
 
               <div className="flex items-start gap-4">
                 {hasCustomLogo && (
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-white dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/20 p-1.5 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/20 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={businessLogo}
                       alt={business.name}
-                      className="w-full h-full object-contain"
+                      className="w-full h-full object-cover"
                     />
                   </div>
                 )}
@@ -1379,12 +1379,12 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     <span className="text-slate-500">Business</span>
                     <div className="flex items-center gap-2">
                       {hasCustomLogo && (
-                        <div className="w-5 h-5 rounded-md bg-white border border-slate-200 p-0.5 flex items-center justify-center overflow-hidden shrink-0">
+                        <div className="w-6 h-6 rounded-full bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={businessLogo}
                             alt={business.name}
-                            className="max-w-full max-h-full object-contain"
+                            className="w-full h-full object-cover"
                           />
                         </div>
                       )}

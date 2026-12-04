@@ -20,7 +20,7 @@ service firebase.storage {
 
     function isValidImage() {
       return request.resource.size <= 5 * 1024 * 1024 &&
-        request.resource.contentType.matches('image/(jpeg|png|webp|svg\\+xml)');
+        request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
 
     // Business logos and branding assets (Scoped strictly to verified business owner)

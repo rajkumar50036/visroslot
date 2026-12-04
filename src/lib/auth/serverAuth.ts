@@ -96,6 +96,7 @@ export async function resolveAuthenticatedUser(
   const authHeader = req.headers.get("authorization") || "";
   let verifiedUid: string | null = null;
   let tokenEmail = "";
+  let tokenIssuedAtSec: number | null = null;
   let authSource: AuthenticatedUser["authSource"] | null = null;
 
   if (authHeader.startsWith("Bearer ")) {
@@ -114,6 +115,7 @@ export async function resolveAuthenticatedUser(
       const check = verifySignedTokenPayload(signedUserCookie);
       if (check.valid && check.subject) {
         verifiedUid = check.subject;
+        tokenIssuedAtSec = check.issuedAt ?? null;
         authSource = "signed_user_cookie";
       }
     }
@@ -125,6 +127,7 @@ export async function resolveAuthenticatedUser(
       const check = verifySignedTokenPayload(signedAdminCookie);
       if (check.valid && check.subject) {
         verifiedUid = check.subject;
+        tokenIssuedAtSec = check.issuedAt ?? null;
         authSource = "signed_admin_cookie";
       }
     }
@@ -142,6 +145,15 @@ export async function resolveAuthenticatedUser(
       const uDoc = await db.collection("users").doc(verifiedUid).get();
       if (uDoc?.exists) {
         userData = uDoc.data() || null;
+        if (userData?.suspended === true || String(userData?.status || "").toUpperCase() === "SUSPENDED") {
+          return null;
+        }
+        if (tokenIssuedAtSec !== null && userData?.sessions_revoked_at) {
+          const revokedMs = Date.parse(String(userData.sessions_revoked_at));
+          if (Number.isFinite(revokedMs) && tokenIssuedAtSec * 1000 < revokedMs) {
+            return null;
+          }
+        }
         if (!resolvedEmail && userData?.email) {
           resolvedEmail = String(userData.email).toLowerCase().trim();
         }
@@ -164,6 +176,34 @@ export async function resolveAuthenticatedUser(
     authSource,
     userData,
   };
+}
+
+/**
+ * Verifies same-origin / allowed-origin for state-changing requests to stop CSRF.
+ */
+export function verifySameOrigin(req: Request | NextRequest): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true; // Non-browser server/CLI calls without Origin header
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const allowedHosts = new Set([
+      "visroslot.pages.dev",
+      "app.visroslot.workers.dev",
+      "localhost:3000",
+      "127.0.0.1:3000",
+    ]);
+    const configuredApp = process.env.NEXT_PUBLIC_APP_URL;
+    if (configuredApp) {
+      allowedHosts.add(new URL(configuredApp).host.toLowerCase());
+    }
+    if (allowedHosts.has(originHost)) return true;
+    if (originHost.endsWith(".visroslot.pages.dev") || originHost.endsWith(".visroslot.workers.dev")) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 /**

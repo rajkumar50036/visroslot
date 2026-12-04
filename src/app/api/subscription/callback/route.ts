@@ -1,17 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { setSignedUserSessionCookies } from "@/lib/auth/serverAuth";
+import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
 import {
   callRazorpayApi,
+  fetchRazorpaySubscription,
   getRazorpayServerConfig,
   refundRazorpayPayment,
 } from "@/lib/subscription/razorpayServer";
+import { resolveTrustedPlanPricing } from "@/lib/subscription/autopayLifecycle";
+
+const CANONICAL_BASE_URL =
+  process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.pages.dev";
 
 /**
  * Razorpay Subscription Direct Callback Route
- * Handles browser redirects from Razorpay payment gateway after AutoPay mandate authorization.
- * Verifies signature, updates user & subscription status, and redirects immediately to Step 3 (Business Profile).
+ * - Fail-closed cryptographic HMAC-SHA256 verification.
+ * - Never trusts ?userId=, unsigned cookies, or query ?plan=/?cycle= to escalate privileges or mint sessions.
+ * - Derives target owner identity & plan from verified session + Razorpay payment/subscription metadata.
  */
 export async function POST(req: NextRequest) {
   return handleCallback(req);
@@ -22,11 +28,7 @@ export async function GET(req: NextRequest) {
 }
 
 async function handleCallback(req: NextRequest) {
-  const rawForwardedHost = req.headers.get("x-forwarded-host") || "";
-  const isInternalWorker = rawForwardedHost.includes("workers.dev");
-  const baseUrl = (!isInternalWorker && rawForwardedHost)
-    ? `${req.headers.get("x-forwarded-proto") || "https"}://${rawForwardedHost}`
-    : "https://visroslot.pages.dev";
+  const baseUrl = CANONICAL_BASE_URL.replace(/\/+$/, "");
 
   try {
     const url = new URL(req.url);
@@ -34,18 +36,18 @@ async function handleCallback(req: NextRequest) {
     let subscriptionId: string | null = url.searchParams.get("razorpay_subscription_id");
     let orderId: string | null = url.searchParams.get("razorpay_order_id");
     let signature: string | null = url.searchParams.get("razorpay_signature");
-    let userId: string | null = url.searchParams.get("userId");
-    let plan: string | null = url.searchParams.get("plan") || "professional";
-    let cycle: string | null = url.searchParams.get("cycle") || "monthly";
 
-    // If request has formData body (standard Razorpay POST redirect)
     if (req.method === "POST") {
       try {
         const contentType = req.headers.get("content-type") || "";
-        if (contentType.includes("application/x-www-form-urlencoded") || contentType.includes("multipart/form-data")) {
+        if (
+          contentType.includes("application/x-www-form-urlencoded") ||
+          contentType.includes("multipart/form-data")
+        ) {
           const formData = await req.formData();
           paymentId = (formData.get("razorpay_payment_id") as string) || paymentId;
-          subscriptionId = (formData.get("razorpay_subscription_id") as string) || subscriptionId;
+          subscriptionId =
+            (formData.get("razorpay_subscription_id") as string) || subscriptionId;
           orderId = (formData.get("razorpay_order_id") as string) || orderId;
           signature = (formData.get("razorpay_signature") as string) || signature;
         } else if (contentType.includes("application/json")) {
@@ -56,22 +58,20 @@ async function handleCallback(req: NextRequest) {
           signature = jsonBody.razorpay_signature || signature;
         }
       } catch (parseErr) {
-        console.warn("Could not parse POST body in callback, falling back to query params:", parseErr);
+        console.warn("Could not parse POST body in callback:", parseErr);
       }
     }
-
-    const authCookieUid =
-      req.cookies.get("visroslot_session")?.value ||
-      req.cookies.get("slotora_session")?.value;
-
-    userId = userId || authCookieUid || null;
 
     const config = getRazorpayServerConfig();
     const razorpayKeySecret = config.keySecret;
 
-    // Validate Signature (Fail Closed: signature & payment/subscription IDs are mandatory)
     let isSignatureValid = false;
-    if (razorpayKeySecret && !razorpayKeySecret.includes("placeholder") && signature && paymentId) {
+    if (
+      razorpayKeySecret &&
+      !razorpayKeySecret.includes("placeholder") &&
+      signature &&
+      paymentId
+    ) {
       let payload = "";
       if (subscriptionId) {
         payload = `${paymentId}|${subscriptionId}`;
@@ -79,10 +79,14 @@ async function handleCallback(req: NextRequest) {
         payload = `${orderId}|${paymentId}`;
       }
       if (payload) {
-        const expected = crypto.createHmac("sha256", razorpayKeySecret).update(payload).digest("hex");
+        const expected = crypto
+          .createHmac("sha256", razorpayKeySecret)
+          .update(payload)
+          .digest("hex");
         const expBuf = Buffer.from(expected, "utf8");
         const sigBuf = Buffer.from(signature, "utf8");
-        isSignatureValid = expBuf.length === sigBuf.length && crypto.timingSafeEqual(expBuf, sigBuf);
+        isSignatureValid =
+          expBuf.length === sigBuf.length && crypto.timingSafeEqual(expBuf, sigBuf);
       }
     }
 
@@ -91,21 +95,53 @@ async function handleCallback(req: NextRequest) {
       return NextResponse.redirect(new URL("/pricing?error=invalid_signature", baseUrl), 303);
     }
 
-    // Persist verified trial status in Firestore
     const { db } = getFirebaseAdmin();
+    const authUser = await resolveAuthenticatedUser(req, db);
+
+    // Fetch authoritative details from Razorpay so plan/userId cannot be forged via query parameters
+    let pDetails: any = null;
+    if (paymentId && paymentId.startsWith("pay_")) {
+      pDetails = await callRazorpayApi(`/payments/${paymentId}`).catch(() => null);
+    }
+    let subDetails: any = null;
+    if (subscriptionId && subscriptionId.startsWith("sub_")) {
+      subDetails = await fetchRazorpaySubscription(subscriptionId).catch(() => null);
+    }
+
+    const rzpOwnerUid =
+      String(subDetails?.notes?.userId || pDetails?.notes?.userId || "").trim() || null;
+
+    // Strict ownership enforcement: reject mismatch between authenticated session and Razorpay notes.userId
+    if (authUser && rzpOwnerUid && rzpOwnerUid !== authUser.uid && !authUser.isPlatformOwner) {
+      console.error("[Callback Security Warning]: Payment userId mismatch blocked.");
+      return NextResponse.redirect(new URL("/pricing?error=unauthorized_payment", baseUrl), 303);
+    }
+
+    const verifiedUserId = authUser?.uid || rzpOwnerUid;
+    if (!verifiedUserId) {
+      return NextResponse.redirect(new URL("/login?next=/pricing", baseUrl), 303);
+    }
+
+    const trustedNotes = subDetails?.notes || pDetails?.notes || {};
+    const pricing = resolveTrustedPlanPricing(
+      trustedNotes.plan || "professional",
+      trustedNotes.cycle || "monthly"
+    );
+
     const nowIso = new Date().toISOString();
     const trialEndIso = new Date(Date.now() + 7 * 86400000).toISOString();
 
-    if (db && userId) {
+    if (db) {
       try {
-        await db.collection("users").doc(userId).set(
+        await db.collection("users").doc(verifiedUserId).set(
           {
-            plan: plan || "professional",
-            billing_cycle: cycle || "monthly",
+            plan: pricing.planId,
+            billing_cycle: pricing.cycle,
             subscription_status: "trialing",
             subscriptionStatus: "TRIALING",
             payment_verified: true,
             paymentVerified: true,
+            is_unlimited: pricing.planId === "business",
             is_trial: true,
             trial_used: true,
             trial_started_at: nowIso,
@@ -119,16 +155,17 @@ async function handleCallback(req: NextRequest) {
 
         if (subscriptionId || orderId) {
           const subRecord = {
-            user_id: userId,
-            plan: plan || "professional",
-            billing_cycle: cycle || "monthly",
+            user_id: verifiedUserId,
+            plan: pricing.planId,
+            billing_cycle: pricing.cycle,
             razorpay_subscription_id: subscriptionId || orderId,
             order_id: orderId || null,
-            payment_id: paymentId || `pay_${Date.now()}`,
+            payment_id: paymentId,
             status: "TRIALING",
             subscriptionStatus: "TRIALING",
             mandateStatus: "AUTHORIZED",
             is_trial: true,
+            is_unlimited: pricing.planId === "business",
             trialStart: nowIso,
             trialEnd: trialEndIso,
             paidThrough: trialEndIso,
@@ -137,19 +174,20 @@ async function handleCallback(req: NextRequest) {
             updated_at: nowIso,
           };
 
-          await db.collection("subscriptions").doc(subscriptionId || orderId || `sub_${userId}`).set(subRecord, { merge: true });
+          await db
+            .collection("subscriptions")
+            .doc(subscriptionId || orderId || `sub_${verifiedUserId}`)
+            .set(subRecord, { merge: true });
         }
       } catch (dbErr) {
         console.error("Firestore update error in subscription callback:", dbErr);
       }
     }
 
-    // Process instant ₹2 refund ONLY if verified as an exact ₹2 AutoPay mandate verification (never on paid plans)
-    if (paymentId && paymentId.startsWith("pay_")) {
+    // Process instant ₹2 refund ONLY if verified as an exact ₹2 AutoPay mandate verification
+    if (paymentId && paymentId.startsWith("pay_") && pDetails) {
       try {
-        const pDetails = await callRazorpayApi(`/payments/${paymentId}`);
         const isAutoPayToken =
-          pDetails &&
           Number(pDetails.amount) === 200 &&
           pDetails.notes?.record_type !== "SUBSCRIPTION_PAYMENT" &&
           pDetails.notes?.isTrial !== "false" &&
@@ -166,7 +204,7 @@ async function handleCallback(req: NextRequest) {
             verifiedSubscriptionId: subscriptionId || pDetails.subscription_id || undefined,
             notes: {
               reason: "AutoPay Verification Token Instant Reversal",
-              userId: userId || "",
+              userId: verifiedUserId,
               subscriptionId: subscriptionId || "",
             },
           });
@@ -176,19 +214,9 @@ async function handleCallback(req: NextRequest) {
       }
     }
 
-    // DIRECT REDIRECT TO NEXT STEP: VERIFICATION COMPLETED -> CREATE BUSINESS ACCOUNT & BOOKING LINK
-    const redirectUrl = new URL(
-      `/create-business-profile?verified=true${userId ? `&uid=${encodeURIComponent(userId)}` : ""}`,
-      baseUrl
-    );
-    const response = NextResponse.redirect(redirectUrl, 303);
-
-    // Ensure cryptographically signed session cookie is refreshed
-    if (userId) {
-      setSignedUserSessionCookies(response, userId);
-    }
-
-    return response;
+    // Never mint a fresh session cookie inside callback unless caller was already authenticated
+    const redirectUrl = new URL("/create-business-profile?verified=true", baseUrl);
+    return NextResponse.redirect(redirectUrl, 303);
   } catch (err: any) {
     console.error("Error in subscription callback:", err);
     return NextResponse.redirect(new URL("/create-business-profile", baseUrl), 303);

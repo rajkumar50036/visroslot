@@ -24,8 +24,15 @@ function ResetPasswordForm() {
     e.preventDefault();
     setErrorMessage(null);
 
-    if (password.length < 8) {
-      setErrorMessage("Password must be at least 8 characters long.");
+    const isStrongPassword =
+      password.length >= 8 &&
+      /[A-Z]/.test(password) &&
+      /[a-z]/.test(password) &&
+      /[0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(password);
+    if (!isStrongPassword) {
+      setErrorMessage(
+        "Password must be at least 8 characters and include uppercase, lowercase, and a number or symbol."
+      );
       return;
     }
 
@@ -61,6 +68,8 @@ function ResetPasswordForm() {
       let msg = err.message || "Failed to update password.";
       if (err.code === "auth/invalid-action-code") {
         msg = "This password reset link is invalid or has expired. Please request a new link.";
+      } else if (err.code === "auth/requires-recent-login") {
+        msg = "For your security, please log in again before changing your password.";
       }
       setErrorMessage(msg);
       setLoading(false);

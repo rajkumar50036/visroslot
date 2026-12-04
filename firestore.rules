@@ -24,7 +24,10 @@ service cloud.firestore {
         (
           businessId != null &&
           exists(/databases/$(database)/documents/businesses/$(businessId)) &&
-          get(/databases/$(database)/documents/businesses/$(businessId)).data.owner_id == request.auth.uid
+          (
+            get(/databases/$(database)/documents/businesses/$(businessId)).data.owner_id == request.auth.uid ||
+            get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerUid == request.auth.uid
+          )
         )
       );
     }
@@ -36,7 +39,7 @@ service cloud.firestore {
       // Authenticated owners or super admin can write
       allow create: if isAuthenticated() && (
         isSuperAdmin() || (
-          request.resource.data.owner_id == request.auth.uid &&
+          (request.resource.data.owner_id == request.auth.uid || request.resource.data.ownerUid == request.auth.uid) &&
           !request.resource.data.keys().hasAny([
             'subscription_status', 'plan', 'plan_id', 'plan_type',
             'is_unlimited', 'lifetime_free', 'trial_ends_at',
@@ -46,11 +49,11 @@ service cloud.firestore {
       );
       allow update: if isSuperAdmin() || (
         isAuthenticated() &&
-        resource.data.owner_id == request.auth.uid &&
+        (resource.data.owner_id == request.auth.uid || resource.data.ownerUid == request.auth.uid) &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny([
           'subscription_status', 'plan', 'plan_id', 'plan_type',
           'is_unlimited', 'lifetime_free', 'trial_ends_at',
-          'subscription_id', 'razorpay_subscription_id', 'paymentVerified', 'owner_id'
+          'subscription_id', 'razorpay_subscription_id', 'paymentVerified', 'owner_id', 'ownerUid'
         ])
       );
       allow delete: if isSuperAdmin();
@@ -218,9 +221,9 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
-    // First-party Analytics Events (Append-only by public tracker, read by Super Admin)
+    // First-party Analytics Events (Written via rate-limited server API, read by Super Admin)
     match /analytics_events/{eventId} {
-      allow create: if true;
+      allow create: if isSuperAdmin();
       allow read: if isSuperAdmin();
       allow update, delete: if false; // Immutable analytics records
     }
@@ -254,10 +257,9 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
-    // Leads & Inquiries CRM
+    // Leads & Inquiries CRM (Submitted via server API, managed by Super Admin)
     match /leads/{leadId} {
-      allow create: if true; // Public contact form / inquiry submission
-      allow read, update, delete: if isSuperAdmin();
+      allow create, read, update, delete: if isSuperAdmin();
     }
 
     // Contact Us Messages Inbox (Written via validated server API, strictly readable/manageable by Super Admin)
@@ -338,7 +340,7 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin(); // Ephemeral OTP verification
     }
     match /ai_usage_logs/{logId} {
-      allow create: if true; // Append-only metrics
+      allow create: if isSuperAdmin(); // Server Admin SDK only
       allow read, update, delete: if isSuperAdmin();
     }
 

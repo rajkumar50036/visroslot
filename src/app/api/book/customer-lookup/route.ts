@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { CustomerAppointmentSummary } from "@/types/database";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
+import { maskEmail } from "@/lib/privacy/dpdpEngine";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,22 @@ export async function POST(req: NextRequest) {
 
     // Step 1: Request a 6-digit verification code (never return OTP in API response)
     if (action === "request-code") {
+      const otpRl = await checkDistributedRateLimit({
+        prefix: "cust_otp_dispatch",
+        identifier: `${businessId}_${cleanPhone}`,
+        limit: 3,
+        windowSeconds: 300,
+      });
+      if (!otpRl.allowed) {
+        return NextResponse.json(
+          {
+            error: "OTP_RATE_LIMITED",
+            message: "Too many verification code requests. Please wait 5 minutes before retrying.",
+          },
+          { status: 429 }
+        );
+      }
+
       const code = String(crypto.randomInt(100000, 999999));
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
@@ -104,6 +121,7 @@ export async function POST(req: NextRequest) {
     // Verified if: OTP verified OR managementToken OR strict (bookingReference + phone/email) match
     let isVerified = false;
     let verifiedByBookingRefOnly = false;
+    let verifiedViaOtp = false;
 
     if (verificationCode) {
       const codeDoc = await db.collection("customer_verification_codes").doc(`${businessId}_${cleanPhone}`).get();
@@ -124,6 +142,7 @@ export async function POST(req: NextRequest) {
       }
       await codeDoc.ref.delete().catch(() => {});
       isVerified = true;
+      verifiedViaOtp = true;
     } else if (managementToken && String(managementToken).trim().length >= 8) {
       isVerified = true;
     } else if (bookingReference && String(bookingReference).trim().length >= 6 && cleanPhone.length >= 10) {
@@ -208,7 +227,9 @@ export async function POST(req: NextRequest) {
           status,
           customer_name: data.customer_name || data.customer?.name || "Customer",
           customer_phone: data.customer_phone || data.customer?.phone || cleanPhone,
-          customer_email: data.customer_email || data.customer?.email,
+          customer_email: verifiedViaOtp
+            ? data.customer_email || data.customer?.email
+            : maskEmail(data.customer_email || data.customer?.email),
           is_reviewed: Boolean(data.is_reviewed),
           can_reschedule: canReschedule,
           can_cancel: canCancel,

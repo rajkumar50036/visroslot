@@ -208,9 +208,8 @@ export async function POST(req: NextRequest) {
     }
 
     const nowIso = new Date().toISOString();
-    const reqHost = req.headers.get("x-forwarded-host") || req.headers.get("host") || "visroslot.pages.dev";
-    const reqProto = req.headers.get("x-forwarded-proto") || "https";
-    const bookingUrl = `${reqProto}://${reqHost}/book/${cleanSlug}`;
+    const canonicalBase = (process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.pages.dev").replace(/\/+$/, "");
+    const bookingUrl = `${canonicalBase}/book/${cleanSlug}`;
 
     // 3. Resolve plan and subscription details
     const subData = activeSubDoc ? activeSubDoc.data() : null;

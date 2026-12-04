@@ -49,10 +49,27 @@ export default {
     } else if (url.pathname.startsWith("/assets/")) {
       responseHeaders.set("Cache-Control", "public, max-age=3600, must-revalidate");
     } else {
-      // Ensure HTML and dynamic routes are never cached stale by browsers
+      // Ensure HTML and dynamic API routes are never cached stale or publicly by browsers/CDNs
       responseHeaders.set("Cache-Control", "no-cache, no-store, max-age=0, must-revalidate");
       responseHeaders.set("Pragma", "no-cache");
       responseHeaders.set("Expires", "0");
+    }
+
+    // Ensure essential security headers are present on all proxied responses
+    if (!responseHeaders.has("X-Content-Type-Options")) {
+      responseHeaders.set("X-Content-Type-Options", "nosniff");
+    }
+    if (!responseHeaders.has("X-Frame-Options")) {
+      responseHeaders.set("X-Frame-Options", "SAMEORIGIN");
+    }
+    if (!responseHeaders.has("Strict-Transport-Security")) {
+      responseHeaders.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
+    }
+    if (!responseHeaders.has("Referrer-Policy")) {
+      responseHeaders.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    }
+    if (!responseHeaders.has("Permissions-Policy")) {
+      responseHeaders.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
     }
 
     return new Response(response.body, {

@@ -20,6 +20,7 @@ import {
   Camera,
   Trash2,
   ShieldCheck,
+  ShieldAlert,
   Compass,
   User,
   Sliders,
@@ -1442,14 +1443,33 @@ export default function SettingsPage() {
             Signed in as {currentUser?.email || ownerForm.email || "Business Owner"}. Sign out securely on this device.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-mono font-bold shadow-xs inline-flex items-center justify-center gap-2 transition-colors shrink-0 cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>Log Out of Account</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={async () => {
+              const confirmed = window.confirm(
+                "Sign out of all active browser sessions and devices for this account?"
+              );
+              if (!confirmed) return;
+              try {
+                await authFetch("/api/auth/logout-all", { method: "POST" });
+              } catch (e) {}
+              await handleSignOut();
+            }}
+            className="px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-mono font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            <ShieldAlert className="w-4 h-4" />
+            <span>Log Out All Devices</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-mono font-bold shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Log Out of Account</span>
+          </button>
+        </div>
       </div>
 
       <CircleLogoCropModal

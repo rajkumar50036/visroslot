@@ -128,8 +128,9 @@ export function redactPiiText(text: string): string {
  * Cryptographically signs & verifies session cookies or tokens with HMAC-SHA256.
  */
 export function signTokenPayload(subject: string, ttlSeconds = 7 * 86400): string {
-  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
-  const body = `${subject}.${exp}`;
+  const iat = Math.floor(Date.now() / 1000);
+  const exp = iat + ttlSeconds;
+  const body = `${subject}.${exp}.${iat}`;
   const sig = crypto
     .createHmac("sha256", getSigningSecret())
     .update(body)
@@ -141,18 +142,33 @@ export function signTokenPayload(subject: string, ttlSeconds = 7 * 86400): strin
 export function verifySignedTokenPayload(token?: string | null): {
   valid: boolean;
   subject?: string;
+  exp?: number;
+  issuedAt?: number;
 } {
   if (!token || !token.includes(".")) return { valid: false };
   const parts = token.split(".");
-  if (parts.length !== 3) return { valid: false };
-  const [subject, expStr, providedSig] = parts;
+  if (parts.length !== 3 && parts.length !== 4) return { valid: false };
+
+  const subject = parts[0];
+  const expStr = parts[1];
+  const iatStr = parts.length === 4 ? parts[2] : undefined;
+  const providedSig = parts.length === 4 ? parts[3] : parts[2];
+
   const exp = Number(expStr);
-  if (!subject || !Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!subject || !Number.isFinite(exp) || exp < nowSec) {
     return { valid: false };
   }
+
+  const iat = iatStr !== undefined ? Number(iatStr) : exp - 7 * 86400;
+  if (!Number.isFinite(iat)) {
+    return { valid: false };
+  }
+
+  const signedBody = parts.length === 4 ? `${subject}.${expStr}.${iatStr}` : `${subject}.${expStr}`;
   const expectedSig = crypto
     .createHmac("sha256", getSigningSecret())
-    .update(`${subject}.${expStr}`)
+    .update(signedBody)
     .digest("hex")
     .slice(0, 32);
   const a = Buffer.from(providedSig, "utf8");
@@ -160,7 +176,7 @@ export function verifySignedTokenPayload(token?: string | null): {
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     return { valid: false };
   }
-  return { valid: true, subject };
+  return { valid: true, subject, exp, issuedAt: iat };
 }
 
 /**

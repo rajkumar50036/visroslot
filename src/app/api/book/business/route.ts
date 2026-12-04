@@ -52,10 +52,16 @@ function sanitizePublicBusiness(raw: Record<string, any> | null | undefined) {
   const {
     owner_email: _ownerEmail,
     owner_id: _ownerId,
+    ownerUid: _ownerUid,
+    owner_uid: _ownerUidSnake,
     owner_phone: _ownerPhone,
     upi_id: _upiId,
     razorpay_customer_id: _rzpCustomerId,
     razorpay_subscription_id: _rzpSubId,
+    razorpay_order_id: _rzpOrderId,
+    razorpay_payment_id: _rzpPayId,
+    subscription_id: _subId,
+    sessions_revoked_at: _revokedAt,
     ...publicFields
   } = raw;
   return publicFields;

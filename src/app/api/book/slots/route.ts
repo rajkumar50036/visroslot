@@ -1,8 +1,22 @@
 import { NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { verifyPostTrialDeductionAndEnforcePause } from "@/lib/subscription/autopayLifecycle";
+import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 
 export async function GET(request: Request) {
+  const rl = await checkDistributedRateLimit({
+    prefix: "book_slots_read",
+    req: request,
+    limit: 60,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "RATE_LIMITED", message: "Too many slot availability requests. Please slow down." },
+      { status: 429 }
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const businessId = searchParams.get("businessId");
   const serviceId = searchParams.get("serviceId");

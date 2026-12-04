@@ -1,10 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
+    const rl = await checkDistributedRateLimit({
+      prefix: "review_verify",
+      req,
+      limit: 30,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { eligible: false, error: "RATE_LIMITED", message: "Too many requests. Please wait a minute." },
+        { status: 429 }
+      );
+    }
+
     const { searchParams } = new URL(req.url);
     const token = searchParams.get("token")?.trim();
 

@@ -9,7 +9,7 @@ import {
   SUPER_ADMIN_UID,
 } from "@/lib/auth/superAdmin";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { signTokenPayload } from "@/lib/privacy/dpdpEngine";
+import { signTokenPayload, recordSecurityIncident } from "@/lib/privacy/dpdpEngine";
 import { clearUserSessionCookies, setSignedUserSessionCookies } from "@/lib/auth/serverAuth";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 
@@ -41,24 +41,47 @@ export async function POST(request: Request) {
     let authType: "MOBILE_PASSCODE" | "FIREBASE_TOKEN" = "FIREBASE_TOKEN";
 
     if (loginMethod === "mobile" || (mobile && password)) {
-      const rateCheck = await checkDistributedRateLimit({
-        prefix: "admin_mobile_login",
-        req: request,
-        limit: 12,
-        windowSeconds: 300,
-      });
-      if (!rateCheck.allowed) {
+      const normalizedMobile = normalizeAdminMobile(mobile);
+      const [ipRateCheck, targetRateCheck] = await Promise.all([
+        checkDistributedRateLimit({
+          prefix: "admin_mobile_login",
+          req: request,
+          limit: 5,
+          windowSeconds: 900,
+        }),
+        checkDistributedRateLimit({
+          prefix: "admin_mobile_target",
+          identifier: normalizedMobile || "unknown_mobile",
+          limit: 5,
+          windowSeconds: 900,
+        }),
+      ]);
+
+      if (!ipRateCheck.allowed || !targetRateCheck.allowed) {
+        const { db } = getFirebaseAdmin();
+        await recordSecurityIncident({
+          db,
+          incidentType: "ADMIN_BRUTE_FORCE_ALERT",
+          severity: "HIGH",
+          summary: "Super Admin mobile login rate limit exceeded; temporary lockout enforced.",
+          evidence: {
+            ip,
+            attemptedMobile: normalizedMobile || "UNKNOWN",
+            userAgent: request.headers.get("user-agent") || "unknown",
+          },
+        }).catch(() => {});
+
         return NextResponse.json(
-          { error: "Too many login attempts. Please wait a few minutes and try again." },
+          { error: "Too many login attempts. Please wait 15 minutes and try again." },
           { status: 429 }
         );
       }
 
-      const normalizedMobile = normalizeAdminMobile(mobile);
       const isValidMobile = normalizedMobile === SUPER_ADMIN_MOBILE;
       const isValidPass = verifyAdminPasscode(password);
 
       if (!isValidMobile || !isValidPass) {
+        const { db } = getFirebaseAdmin();
         await logAdminAudit({
           admin_uid: "UNKNOWN",
           admin_email: normalizedMobile || "UNKNOWN_MOBILE",
@@ -69,6 +92,18 @@ export async function POST(request: Request) {
           ip_address: ip,
           user_agent: request.headers.get("user-agent") || "unknown",
         });
+
+        await recordSecurityIncident({
+          db,
+          incidentType: "ADMIN_FAILED_LOGIN_ATTEMPT",
+          severity: "MEDIUM",
+          summary: "Rejected invalid Super Admin mobile passcode login attempt.",
+          evidence: {
+            ip,
+            attemptedMobile: normalizedMobile || "UNKNOWN",
+            userAgent: request.headers.get("user-agent") || "unknown",
+          },
+        }).catch(() => {});
 
         return NextResponse.json(
           { error: "Invalid mobile number or password." },

@@ -254,8 +254,15 @@ export default function FlowEntryGate({
         setErrorMessage("Please enter your full name.");
         return;
       }
-      if (password.length < 6) {
-        setErrorMessage("Password must be at least 6 characters.");
+      const isStrongPassword =
+        password.length >= 8 &&
+        /[A-Z]/.test(password) &&
+        /[a-z]/.test(password) &&
+        /[0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(password);
+      if (!isStrongPassword) {
+        setErrorMessage(
+          "Password must be at least 8 characters and include uppercase, lowercase, and a number or symbol."
+        );
         return;
       }
       if (!dpdpConsent) {
@@ -502,7 +509,7 @@ export default function FlowEntryGate({
                     required
                     placeholder={
                       authMode === "signup"
-                        ? "Password (min 6 characters)"
+                        ? "Min 8 chars, upper, lower & number/symbol"
                         : "Enter your password"
                     }
                     value={password}

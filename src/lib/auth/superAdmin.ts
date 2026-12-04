@@ -95,11 +95,13 @@ export async function verifySuperAdminSession(
     }
 
     let verifiedUid: string | undefined;
+    let verifiedIssuedAtSec: number | null = null;
 
     if (signedToken) {
       const sigCheck = verifySignedTokenPayload(signedToken);
       if (sigCheck.valid && sigCheck.subject) {
         verifiedUid = sigCheck.subject;
+        verifiedIssuedAtSec = sigCheck.issuedAt ?? null;
       }
     }
 
@@ -142,6 +144,28 @@ export async function verifySuperAdminSession(
       };
     }
 
+    const { db } = getFirebaseAdmin();
+    let userDocData: Record<string, any> | undefined;
+    if (db) {
+      const userDoc = await db.collection("users").doc(verifiedUid).get();
+      if (userDoc.exists) {
+        userDocData = userDoc.data();
+        if (userDocData?.suspended === true || userDocData?.status === "SUSPENDED") {
+          return { isAuthorized: false, reason: "ACCOUNT_SUSPENDED" };
+        }
+        const revokedAtMs = userDocData?.sessions_revoked_at
+          ? Date.parse(String(userDocData.sessions_revoked_at))
+          : NaN;
+        if (
+          Number.isFinite(revokedAtMs) &&
+          verifiedIssuedAtSec !== null &&
+          verifiedIssuedAtSec * 1000 < revokedAtMs
+        ) {
+          return { isAuthorized: false, reason: "SESSION_REVOKED" };
+        }
+      }
+    }
+
     // 2. Direct UID validation for authorized Super Admin
     if (verifiedUid === SUPER_ADMIN_UID) {
       return {
@@ -153,24 +177,19 @@ export async function verifySuperAdminSession(
     }
 
     // 3. Verify against Firestore Users collection via Admin SDK
-    const { db } = getFirebaseAdmin();
-    if (db) {
-      const userDoc = await db.collection("users").doc(verifiedUid).get();
-      if (userDoc.exists) {
-        const u = userDoc.data();
-        const userEmail = (u?.email || "").toLowerCase().trim();
-        const isSuperAdmin =
-          verifiedUid === SUPER_ADMIN_UID ||
-          userEmail === SUPER_ADMIN_EMAIL.toLowerCase();
+    if (userDocData) {
+      const userEmail = (userDocData?.email || "").toLowerCase().trim();
+      const isSuperAdmin =
+        verifiedUid === SUPER_ADMIN_UID ||
+        userEmail === SUPER_ADMIN_EMAIL.toLowerCase();
 
-        if (isSuperAdmin) {
-          return {
-            isAuthorized: true,
-            uid: verifiedUid,
-            email: userEmail || SUPER_ADMIN_EMAIL,
-            role: "SUPER_ADMIN",
-          };
-        }
+      if (isSuperAdmin) {
+        return {
+          isAuthorized: true,
+          uid: verifiedUid,
+          email: userEmail || SUPER_ADMIN_EMAIL,
+          role: "SUPER_ADMIN",
+        };
       }
     }
 

@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
+import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 import {
   getRazorpayServerConfig,
   fetchRazorpaySubscription,
   callRazorpayApi,
   refundRazorpayPayment,
 } from "@/lib/subscription/razorpayServer";
-import { verifyPostTrialDeductionAndEnforcePause } from "@/lib/subscription/autopayLifecycle";
+import {
+  resolveTrustedPlanPricing,
+  verifyPostTrialDeductionAndEnforcePause,
+} from "@/lib/subscription/autopayLifecycle";
 
 /**
  * Real-time Mandate Synchronization API
@@ -16,6 +20,19 @@ import { verifyPostTrialDeductionAndEnforcePause } from "@/lib/subscription/auto
  */
 export async function POST(req: NextRequest) {
   try {
+    const rl = await checkDistributedRateLimit({
+      prefix: "sub_sync_mandate",
+      req,
+      limit: 15,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many sync attempts. Please wait a minute." },
+        { status: 429 }
+      );
+    }
+
     const { db } = getFirebaseAdmin();
     if (!db) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
@@ -61,12 +78,32 @@ export async function POST(req: NextRequest) {
 
     const targetUid = authUser.uid;
 
-    // 0A. If a Direct Razorpay QR Code ID is provided, check live QR payments first
+    // 0A. If a Direct Razorpay QR Code ID is provided, check live QR payments AND bind ownership/amount
     if (qrCodeId && typeof qrCodeId === "string" && qrCodeId.startsWith("qr_")) {
       try {
         const config = getRazorpayServerConfig();
         if (config.keySecret && !config.keySecret.includes("placeholder")) {
-          const qrPayments = await callRazorpayApi(`/payments/qr_codes/${qrCodeId}/payments`);
+          const [qrMeta, qrPayments, existingSubDoc] = await Promise.all([
+            callRazorpayApi(`/payments/qr_codes/${qrCodeId}`).catch(() => null),
+            callRazorpayApi(`/payments/qr_codes/${qrCodeId}/payments`),
+            db.collection("subscriptions").doc(`qr_${qrCodeId}`).get(),
+          ]);
+
+          const qrOwnerUid =
+            qrMeta?.notes?.userId ||
+            (existingSubDoc?.exists ? existingSubDoc.data()?.user_id : null) ||
+            null;
+          if (
+            qrOwnerUid &&
+            qrOwnerUid !== targetUid &&
+            !authUser.isPlatformOwner
+          ) {
+            return NextResponse.json(
+              { error: "FORBIDDEN: QR code belongs to a different account." },
+              { status: 403 }
+            );
+          }
+
           const paidItem = Array.isArray(qrPayments?.items)
             ? qrPayments.items.find((p: any) =>
                 ["captured", "authorized"].includes(String(p.status || "").toLowerCase())
@@ -74,21 +111,46 @@ export async function POST(req: NextRequest) {
             : null;
 
           if (paidItem) {
+            const trustedPlan = resolveTrustedPlanPricing(
+              qrMeta?.notes?.plan || paidItem?.notes?.plan || plan,
+              qrMeta?.notes?.cycle || paidItem?.notes?.cycle || cycle
+            );
+            const expectedMinPaise = isTrial ? 200 : trustedPlan.amountInRupees * 100;
+            if (Number(paidItem.amount || 0) < expectedMinPaise) {
+              return NextResponse.json(
+                { error: "PAYMENT_AMOUNT_INSUFFICIENT" },
+                { status: 400 }
+              );
+            }
+
+            const itemOwnerUid = paidItem?.notes?.userId || qrOwnerUid;
+            const itemEmail = String(paidItem?.email || "").toLowerCase().trim();
+            if (
+              !authUser.isPlatformOwner &&
+              itemOwnerUid !== targetUid &&
+              (!authUser.email || itemEmail !== authUser.email)
+            ) {
+              return NextResponse.json(
+                { error: "FORBIDDEN: Payment identity does not match signed-in account." },
+                { status: 403 }
+              );
+            }
+
             const nowIso = new Date().toISOString();
             const expiresAt = new Date(
-              Date.now() + (isTrial ? 7 : cycle === "yearly" ? 365 : 30) * 86400000
+              Date.now() + (isTrial ? 7 : trustedPlan.cycle === "yearly" ? 365 : 30) * 86400000
             ).toISOString();
 
             if (targetUid) {
               await db.collection("users").doc(targetUid).set(
                 {
-                  plan,
-                  billing_cycle: cycle,
+                  plan: trustedPlan.planId,
+                  billing_cycle: trustedPlan.cycle,
                   subscription_status: isTrial ? "trialing" : "active",
                   subscriptionStatus: isTrial ? "TRIALING" : "ACTIVE",
                   payment_verified: true,
                   paymentVerified: true,
-                  is_unlimited: plan === "business",
+                  is_unlimited: trustedPlan.planId === "business",
                   is_trial: Boolean(isTrial),
                   trial_used: true,
                   subscription_expires_at: expiresAt,
@@ -103,15 +165,15 @@ export async function POST(req: NextRequest) {
                 {
                   user_id: targetUid,
                   business_id: businessId || `pending_${targetUid}`,
-                  plan,
-                  billing_cycle: cycle,
+                  plan: trustedPlan.planId,
+                  billing_cycle: trustedPlan.cycle,
                   payment_id: paidItem.id,
                   qr_code_id: qrCodeId,
                   status: isTrial ? "TRIALING" : "ACTIVE",
                   subscriptionStatus: isTrial ? "TRIALING" : "ACTIVE",
                   mandateStatus: "AUTHORIZED",
                   is_trial: Boolean(isTrial),
-                  is_unlimited: plan === "business",
+                  is_unlimited: trustedPlan.planId === "business",
                   expires_at: expiresAt,
                   created_at: nowIso,
                   updated_at: nowIso,

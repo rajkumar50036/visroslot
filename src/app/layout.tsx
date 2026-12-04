@@ -82,9 +82,11 @@ export const metadata: Metadata = {
       "Online appointment booking, store QR codes, and staff management built for Indian service businesses.",
     images: ["/assets/visroslot-logo-full.png"],
   },
-  verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
-    ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
-    : undefined,
+  verification: {
+    google:
+      process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ||
+      "9wOp26rXqaGiy1Hfxi4Td13UsnhfybgCR7JmR7Aes8s",
+  },
   manifest: "/manifest.json",
   icons: {
     icon: [

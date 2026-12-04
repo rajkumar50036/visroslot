@@ -36,7 +36,9 @@ export const metadata: Metadata = {
     template: "%s | VisroSlot",
   },
   description:
-    "Online appointment scheduling, store QR booking link, staff management, and customer CRM for salons, clinics, spas, studios, and consultants in India.",
+    "VisroSlot (founded by Naitik Sharma) — online appointment scheduling, store QR booking link, staff management, and customer CRM for salons, clinics, spas, studios, and consultants in India.",
+  authors: [{ name: "Naitik Sharma" }],
+  creator: "Naitik Sharma",
   keywords: [
     "VisroSlot",
     "appointment booking software India",
@@ -122,26 +124,70 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{
             __html: JSON.stringify({
               "@context": "https://schema.org",
-              "@type": "SoftwareApplication",
-              name: "VisroSlot",
-              applicationCategory: "BusinessApplication",
-              operatingSystem: "Web",
-              url: APP_URL,
-              description:
-                "Appointment scheduling, QR booking links, staff management, and customer CRM for salons, clinics, spas, studios, and consultants in India.",
-              offers: {
-                "@type": "AggregateOffer",
-                priceCurrency: "INR",
-                lowPrice: "499",
-                highPrice: "999",
-                offerCount: "2",
-              },
-              publisher: {
-                "@type": "Organization",
-                name: "VisroSlot",
-                url: APP_URL,
-                logo: `${APP_URL}/assets/visroslot-circle-logo.png`,
-              },
+              "@graph": [
+                {
+                  "@type": "Organization",
+                  "@id": `${APP_URL}/#organization`,
+                  name: "VisroSlot",
+                  alternateName: ["VISROSLOT", "Visro Slot"],
+                  url: APP_URL,
+                  logo: `${APP_URL}/assets/visroslot-circle-logo.png`,
+                  founder: {
+                    "@type": "Person",
+                    name: "Naitik Sharma",
+                    jobTitle: "Founder",
+                  },
+                  founders: [
+                    {
+                      "@type": "Person",
+                      name: "Naitik Sharma",
+                      jobTitle: "Founder",
+                    },
+                  ],
+                  sameAs: ["https://www.instagram.com/visroslot"],
+                  contactPoint: {
+                    "@type": "ContactPoint",
+                    telephone: "+91-93913-54003",
+                    contactType: "customer support",
+                    areaServed: "IN",
+                  },
+                },
+                {
+                  "@type": "Person",
+                  "@id": `${APP_URL}/#founder`,
+                  name: "Naitik Sharma",
+                  jobTitle: "Founder of VisroSlot",
+                  worksFor: {
+                    "@id": `${APP_URL}/#organization`,
+                  },
+                },
+                {
+                  "@type": "SoftwareApplication",
+                  name: "VisroSlot",
+                  alternateName: "Visro Slot",
+                  applicationCategory: "BusinessApplication",
+                  operatingSystem: "Web",
+                  url: APP_URL,
+                  description:
+                    "VisroSlot, founded by Naitik Sharma, provides online appointment scheduling, QR booking links, staff management, and customer CRM for salons, clinics, spas, studios, and consultants in India.",
+                  author: {
+                    "@id": `${APP_URL}/#founder`,
+                  },
+                  creator: {
+                    "@id": `${APP_URL}/#founder`,
+                  },
+                  offers: {
+                    "@type": "AggregateOffer",
+                    priceCurrency: "INR",
+                    lowPrice: "499",
+                    highPrice: "999",
+                    offerCount: "2",
+                  },
+                  publisher: {
+                    "@id": `${APP_URL}/#organization`,
+                  },
+                },
+              ],
             }),
           }}
         />

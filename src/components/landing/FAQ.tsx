@@ -10,7 +10,12 @@ export default function FAQ() {
     {
       question: "What is VISROSLOT?",
       answer:
-        "VISROSLOT is an online appointment scheduling platform for service businesses such as salons, clinics, spas, fitness studios, and consultants. It combines a public booking link, staff calendar synchronization, and customer history in one workspace.",
+        "VISROSLOT (Visro Slot) is an online appointment scheduling platform founded by Naitik Sharma for service businesses such as salons, clinics, spas, fitness studios, and consultants. It combines a public booking link, staff calendar synchronization, and customer history in one workspace.",
+    },
+    {
+      question: "Who is the founder of VISROSLOT?",
+      answer:
+        "VISROSLOT (Visro Slot) was founded by Naitik Sharma to help Indian salons, clinics, spas, fitness centres, and independent professionals accept online bookings without technical complexity.",
     },
     {
       question: "How quickly does my booking link go live?",

@@ -6,13 +6,33 @@ import Link from "next/link";
 import { Phone, Mail, Instagram, ArrowRight, Heart, Shield, Sparkles } from "lucide-react";
 
 export const metadata = {
-  title: "About Us — VisroSlot",
-  description: "VisroSlot was created to make appointment management easier for service businesses. Learn our story and mission.",
+  title: "About VisroSlot — Founded by Naitik Sharma",
+  description:
+    "VisroSlot (Visro Slot) was founded by Naitik Sharma to make appointment booking, staff scheduling, and customer management simple for service businesses in India.",
 };
 
 export default function AboutPage() {
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: [
+      {
+        "@type": "Question",
+        name: "Who is the founder of VisroSlot?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "VisroSlot (also searched as Visro Slot) was founded by Naitik Sharma to help salons, clinics, spas, studios, and consultants automate online appointment scheduling and customer management.",
+        },
+      },
+    ],
+  };
+
   return (
-    <div className="min-h-screen bg-[#FAF9F3] text-[#1B1C19] dark:bg-[#10251D] dark:text-[#FFFFFF] font-sans transition-colors duration-200 selection:bg-[#046A38] selection:text-white">
+    <div className="min-h-screen bg-[#F8FAF8] text-[#202923] dark:bg-[#10251D] dark:text-[#FFFFFF] font-sans transition-colors duration-200 selection:bg-[#046A38] selection:text-white">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+      />
       <Navbar />
 
       <main className="pt-32 pb-24">
@@ -50,9 +70,25 @@ export default function AboutPage() {
                 Straightforward software for real businesses
               </h2>
               <p className="text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-                VisroSlot began after watching friends and local business owners struggle every day with missed phone calls, endless back-and-forth messaging, and handwritten appointment registers. We knew there had to be a more humane, reliable way to organize appointments.
+                VisroSlot was founded by <strong className="font-semibold text-[#202923] dark:text-[#FFFFFF]">Naitik Sharma</strong> after seeing local service business owners struggle every day with missed phone calls, endless back-and-forth messaging, and handwritten appointment registers.
+              </p>
+              <p className="text-xs font-mono font-semibold text-[#046A38] dark:text-[#9EF6B6] pt-1">
+                Founder: Naitik Sharma &bull; VisroSlot
               </p>
             </div>
+          </div>
+
+          {/* Founder Profile */}
+          <div className="p-6 sm:p-8 rounded-lg bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D5DDD7] dark:border-[#D8DED8]/20 space-y-2">
+            <span className="text-[11px] font-mono font-bold tracking-widest uppercase text-[#046A38] dark:text-[#9EF6B6] block">
+              Leadership
+            </span>
+            <h2 className="font-display text-xl font-bold text-[#202923] dark:text-[#FFFFFF]">
+              Who is the founder of VisroSlot?
+            </h2>
+            <p className="text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
+              <strong className="text-[#202923] dark:text-[#FFFFFF]">Naitik Sharma</strong> is the founder of VisroSlot (Visro Slot), an Indian appointment-booking and business management SaaS built for salons, clinics, spas, fitness studios, tutors, and independent professionals.
+            </p>
           </div>
 
           {/* Core Values */}

@@ -140,7 +140,7 @@ export default function Footer() {
 
         <div className="pt-8 flex flex-col sm:flex-row justify-between items-center text-xs gap-4">
           <div className="tabular-nums">
-            © {new Date().getFullYear()} VISROSLOT. All rights reserved.
+            © {new Date().getFullYear()} VISROSLOT · Founded by Naitik Sharma. All rights reserved.
           </div>
           <div className="flex items-center gap-6">
             <Link href="/privacy" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">

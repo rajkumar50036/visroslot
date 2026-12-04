@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { findBusinessBySlugRest } from "@/lib/firebase/firestoreRest";
 
 export const dynamic = "force-dynamic";
 
@@ -26,22 +27,17 @@ export async function GET(req: NextRequest) {
 
     let businessId = businessIdParam;
 
-    // Resolve business ID from slug if slug was provided
+    // Resolve business ID from slug if slug was provided (case-insensitive via shared helper)
     if (!businessId && slugParam) {
-      const busSnap = await db
-        .collection("businesses")
-        .where("slug", "==", slugParam)
-        .limit(1)
-        .get();
-
-      if (busSnap.empty) {
+      const bizDoc = await findBusinessBySlugRest(slugParam);
+      if (!bizDoc?.id) {
         return NextResponse.json(
           { error: "BUSINESS_NOT_FOUND", message: "Business not found for provided slug." },
           { status: 404 }
         );
       }
 
-      businessId = busSnap.docs[0].id;
+      businessId = bizDoc.id;
     }
 
     if (!businessId) {

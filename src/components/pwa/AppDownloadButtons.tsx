@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Download, Monitor } from "lucide-react";
-import { detectInstalledAppContext } from "./PwaRegistrar";
+import { Download, Monitor, X, Copy, Check, ExternalLink } from "lucide-react";
+import { detectInstalledAppContext, type BeforeInstallPromptEvent } from "./PwaRegistrar";
+
+type TargetPlatform = "pc" | "android";
 
 interface AppDownloadButtonsProps {
   tone?: "light" | "emerald";
@@ -20,21 +22,69 @@ function AndroidIcon({ className = "w-4 h-4" }: { className?: string }) {
 
 export function AppDownloadButtons({ tone = "light", subtitle, className = "" }: AppDownloadButtonsProps) {
   const [insideApp, setInsideApp] = useState(false);
+  const [canPromptInstall, setCanPromptInstall] = useState(false);
+  const [guidePlatform, setGuidePlatform] = useState<TargetPlatform | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
   useEffect(() => {
     setInsideApp(detectInstalledAppContext());
-    const sync = () => setInsideApp(detectInstalledAppContext());
-    window.addEventListener("visroslot-app-shell-detected", sync);
-    window.addEventListener("visroslot-app-installed", sync);
+    setCanPromptInstall(Boolean(window.__visroslotInstallPrompt));
+
+    const syncShell = () => setInsideApp(detectInstalledAppContext());
+    const onReady = () => setCanPromptInstall(Boolean(window.__visroslotInstallPrompt));
+    const onInstalled = () => {
+      setInsideApp(true);
+      setCanPromptInstall(false);
+      setGuidePlatform(null);
+    };
+
+    window.addEventListener("visroslot-app-shell-detected", syncShell);
+    window.addEventListener("visroslot-install-ready", onReady);
+    window.addEventListener("visroslot-app-installed", onInstalled);
+
     return () => {
-      window.removeEventListener("visroslot-app-shell-detected", sync);
-      window.removeEventListener("visroslot-app-installed", sync);
+      window.removeEventListener("visroslot-app-shell-detected", syncShell);
+      window.removeEventListener("visroslot-install-ready", onReady);
+      window.removeEventListener("visroslot-app-installed", onInstalled);
     };
   }, []);
 
   if (insideApp) {
     return null;
   }
+
+  const handleInstallClick = async (platform: TargetPlatform) => {
+    const promptEvent =
+      typeof window !== "undefined" ? (window.__visroslotInstallPrompt as BeforeInstallPromptEvent | null) : null;
+
+    if (promptEvent) {
+      try {
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        if (choice.outcome === "accepted") {
+          window.__visroslotInstallPrompt = null;
+          setCanPromptInstall(false);
+          setInsideApp(true);
+          return;
+        }
+      } catch {
+        // Fall through smoothly to non-blocking browser install guide
+      }
+    }
+
+    setGuidePlatform(platform);
+  };
+
+  const handleCopyUrl = async () => {
+    if (typeof window === "undefined") return;
+    try {
+      await navigator.clipboard.writeText(window.location.origin);
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 2000);
+    } catch {
+      // Ignore clipboard failures cleanly
+    }
+  };
 
   const buttonClass =
     tone === "emerald"
@@ -46,31 +96,132 @@ export function AppDownloadButtons({ tone = "light", subtitle, className = "" }:
   return (
     <div className={`space-y-2 ${className}`}>
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
-        <a
-          href="/downloads/visroslot.exe"
-          download="visroslot.exe"
+        <button
+          type="button"
+          onClick={() => handleInstallClick("pc")}
           className={buttonClass}
           data-testid="download-pc-btn"
         >
           <Monitor className={`w-4 h-4 shrink-0 ${iconAccent}`} />
           <span>Download for PC</span>
           <Download className="w-3.5 h-3.5 opacity-70" />
-        </a>
+        </button>
 
-        <a
-          href="/downloads/visroslot.apk"
-          download="visroslot.apk"
+        <button
+          type="button"
+          onClick={() => handleInstallClick("android")}
           className={buttonClass}
           data-testid="download-android-btn"
         >
           <AndroidIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
           <span>Download for Android</span>
           <Download className="w-3.5 h-3.5 opacity-70" />
-        </a>
+        </button>
       </div>
 
       {subtitle && (
         <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">{subtitle}</p>
+      )}
+
+      {guidePlatform && (
+        <div
+          className="fixed inset-0 z-[120] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Install VISROSLOT on ${guidePlatform === "pc" ? "PC" : "Android"}`}
+          onClick={() => setGuidePlatform(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] p-6 text-left shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-[#046A38]/10 text-[#046A38] dark:bg-[#046A38]/25 dark:text-[#C6A15B]">
+                  {guidePlatform === "pc" ? (
+                    <Monitor className="w-5 h-5" />
+                  ) : (
+                    <AndroidIcon className="w-5 h-5" />
+                  )}
+                </div>
+                <div>
+                  <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
+                    {guidePlatform === "pc"
+                      ? "Install VISROSLOT on PC"
+                      : "Install VISROSLOT on Android"}
+                  </h3>
+                  <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
+                    Installs directly via browser with zero security warnings
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGuidePlatform(null)}
+                className="p-1.5 rounded-lg text-[#66736A] hover:text-[#161B18] dark:text-[#A6B5AD] dark:hover:text-white cursor-pointer"
+                aria-label="Close install dialog"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {guidePlatform === "pc" ? (
+              <ol className="space-y-2.5 text-sm text-[#202923]/85 dark:text-[#FAF9F6]/85 list-decimal pl-5">
+                <li>
+                  Open this site in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> on your PC.
+                </li>
+                <li>
+                  Click the <strong>Install app</strong> icon in the right side of the address bar (or open{" "}
+                  <strong>Menu → Apps / Cast, save, and share → Install VISROSLOT</strong>).
+                </li>
+                <li>
+                  Click <strong>Install</strong> to create a standalone VISROSLOT desktop &amp; Start Menu app.
+                </li>
+              </ol>
+            ) : (
+              <ol className="space-y-2.5 text-sm text-[#202923]/85 dark:text-[#FAF9F6]/85 list-decimal pl-5">
+                <li>
+                  Open this site in <strong>Google Chrome</strong> on your Android device.
+                </li>
+                <li>
+                  Tap the <strong>⋮ Menu</strong> button in the top-right corner.
+                </li>
+                <li>
+                  Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>) for a native app icon without unknown-source blocks.
+                </li>
+              </ol>
+            )}
+
+            <div className="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-[#E6EBE5] dark:border-[#243630]">
+              {canPromptInstall && (
+                <button
+                  type="button"
+                  onClick={() => handleInstallClick(guidePlatform)}
+                  className="px-4 py-2 rounded-lg bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Install Now</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleCopyUrl}
+                className="px-3.5 py-2 rounded-lg border border-[#E6EBE5] dark:border-[#243630] text-xs font-medium text-[#202923] dark:text-[#FAF9F6] hover:bg-[#F8FAF8] dark:hover:bg-[#1A2A24] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {copiedUrl ? <Check className="w-3.5 h-3.5 text-[#046A38]" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedUrl ? "Link Copied" : "Copy Link"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuidePlatform(null)}
+                className="px-4 py-2 rounded-lg bg-[#123C30] text-white text-xs font-semibold hover:bg-[#0D2E25] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Continue in Browser</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

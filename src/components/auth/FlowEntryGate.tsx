@@ -134,6 +134,13 @@ export default function FlowEntryGate({
   const handleGoogleAuth = async () => {
     setErrorMessage(null);
 
+    if (!dpdpConsent) {
+      setErrorMessage(
+        "Please accept the Terms & Conditions and Privacy Policy before continuing with Google."
+      );
+      return;
+    }
+
     if (typeof navigator !== "undefined" && typeof window !== "undefined") {
       const ua = navigator.userAgent || "";
       const inApp = /Instagram|FBAN|FBAV|Twitter|Line|BytedanceWebview/i.test(ua);
@@ -406,6 +413,39 @@ export default function FlowEntryGate({
 
           {/* Auth Actions */}
           <div className="space-y-3">
+            <label
+              htmlFor="auth-terms-consent"
+              className="flex items-start gap-2.5 p-3 rounded-[10px] bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] text-xs text-[#4B5751] dark:text-[#A6B5AD] cursor-pointer select-none"
+            >
+              <input
+                id="auth-terms-consent"
+                type="checkbox"
+                checked={dpdpConsent}
+                onChange={(e) => {
+                  setDpdpConsent(e.target.checked);
+                  if (e.target.checked) setErrorMessage(null);
+                }}
+                className="mt-0.5 rounded border-[#E6EBE5] text-[#123C30] accent-[#123C30] shrink-0"
+              />
+              <span>
+                I agree to the{" "}
+                <Link
+                  href="/terms"
+                  className="text-[#123C30] dark:text-[#C6A15B] font-medium underline"
+                >
+                  Terms &amp; Conditions
+                </Link>{" "}
+                and{" "}
+                <Link
+                  href="/privacy"
+                  className="text-[#123C30] dark:text-[#C6A15B] font-medium underline"
+                >
+                  Privacy Policy
+                </Link>
+                .
+              </span>
+            </label>
+
             <button
               type="button"
               onClick={handleGoogleAuth}
@@ -543,34 +583,6 @@ export default function FlowEntryGate({
                       Forgot password?
                     </Link>
                   </div>
-                )}
-
-                {authMode === "signup" && (
-                  <label className="flex items-start gap-2.5 text-xs text-[#4B5751] dark:text-[#A6B5AD] cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={dpdpConsent}
-                      onChange={(e) => setDpdpConsent(e.target.checked)}
-                      className="mt-0.5 rounded border-[#E6EBE5] text-[#123C30]"
-                    />
-                    <span>
-                      I accept the{" "}
-                      <Link
-                        href="/privacy"
-                        className="text-[#123C30] dark:text-[#C6A15B] underline"
-                      >
-                        Privacy Policy
-                      </Link>{" "}
-                      and{" "}
-                      <Link
-                        href="/terms"
-                        className="text-[#123C30] dark:text-[#C6A15B] underline"
-                      >
-                        Terms of Service
-                      </Link>
-                      .
-                    </span>
-                  </label>
                 )}
 
                 <button

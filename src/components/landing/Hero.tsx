@@ -99,6 +99,7 @@ export default function Hero({ isSignedIn: isSignedInProp }: HeroProps) {
 
         <AppDownloadButtons
           tone="light"
+          listenForShortcutKey
           subtitle="Available across PC, Android, iOS, macOS, and all web browsers."
           className="pt-1"
         />

@@ -9,6 +9,7 @@ type TargetPlatform = "pc" | "android";
 interface AppDownloadButtonsProps {
   tone?: "light" | "emerald";
   subtitle?: string;
+  listenForShortcutKey?: boolean;
   className?: string;
 }
 
@@ -20,7 +21,12 @@ function AndroidIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
-export function AppDownloadButtons({ tone = "light", subtitle, className = "" }: AppDownloadButtonsProps) {
+export function AppDownloadButtons({
+  tone = "light",
+  subtitle,
+  listenForShortcutKey = false,
+  className = "",
+}: AppDownloadButtonsProps) {
   const [insideApp, setInsideApp] = useState(false);
   const [canPromptInstall, setCanPromptInstall] = useState(false);
   const [guidePlatform, setGuidePlatform] = useState<TargetPlatform | null>(null);
@@ -60,6 +66,7 @@ export function AppDownloadButtons({ tone = "light", subtitle, className = "" }:
       setGuidePlatform(null);
     };
     const onShortcutKey = () => {
+      if (!listenForShortcutKey) return;
       if (!detectInstalledAppContext()) {
         const isMobile = typeof navigator !== "undefined" && /Android|Mobi/i.test(navigator.userAgent);
         handleInstallClick(isMobile ? "android" : "pc");
@@ -69,15 +76,19 @@ export function AppDownloadButtons({ tone = "light", subtitle, className = "" }:
     window.addEventListener("visroslot-app-shell-detected", syncShell);
     window.addEventListener("visroslot-install-ready", onReady);
     window.addEventListener("visroslot-app-installed", onInstalled);
-    window.addEventListener("visroslot-open-shortcut", onShortcutKey);
+    if (listenForShortcutKey) {
+      window.addEventListener("visroslot-open-shortcut", onShortcutKey);
+    }
 
     return () => {
       window.removeEventListener("visroslot-app-shell-detected", syncShell);
       window.removeEventListener("visroslot-install-ready", onReady);
       window.removeEventListener("visroslot-app-installed", onInstalled);
-      window.removeEventListener("visroslot-open-shortcut", onShortcutKey);
+      if (listenForShortcutKey) {
+        window.removeEventListener("visroslot-open-shortcut", onShortcutKey);
+      }
     };
-  }, []);
+  }, [listenForShortcutKey]);
 
   if (insideApp) {
     return null;

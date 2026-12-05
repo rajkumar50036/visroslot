@@ -286,7 +286,7 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
             </div>
 
             {/* Client Link Box - Unlocked automatically after payment or 7-day trial authorization */}
-            {isPaid || isFounder ? (
+            {isPaid || (isFounder && !isExpired) ? (
               <div className="p-3 rounded-xl bg-[#DDF3E5]/50 dark:bg-navy-900/90 border border-[#046A38]/25 space-y-2">
                 <div className="flex items-center justify-between text-[11px] font-mono tracking-wider uppercase text-[#046A38] dark:text-emerald-400">
                   <span className="flex items-center gap-1.5 font-bold">

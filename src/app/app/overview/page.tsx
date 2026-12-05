@@ -854,10 +854,20 @@ export default function OverviewPage() {
         <div className="p-6 sm:p-7 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-sm space-y-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-mono text-xs font-bold mb-2">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Your VISROSLOT Booking Page Is Active & Verified</span>
-              </div>
+              {isBookingLinkUnlocked ? (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-mono text-xs font-bold mb-2">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Your VISROSLOT Booking Page Is Active &amp; Verified</span>
+                </div>
+              ) : (
+                <Link
+                  href="/app/subscription#plans"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-mono text-xs font-bold mb-2 hover:bg-amber-500/25 transition-colors"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Sharing Link Locked — Renew Plan to Resume →</span>
+                </Link>
+              )}
               <h3 className="font-display text-lg sm:text-xl font-black text-slate-900 dark:text-white">
                 Share your booking link with clients to automate appointments 24/7.
               </h3>

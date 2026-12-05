@@ -9,7 +9,7 @@ import {
   AlertCircle,
   Loader2,
   Crown,
-  Sparkles,
+  Clock,
   Check,
   Users,
   CalendarCheck2,
@@ -48,6 +48,7 @@ function SubscriptionContent() {
 
   const [syncingMandate, setSyncingMandate] = useState(false);
   const [mandateSyncMsg, setMandateSyncMsg] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const loadBillingWorkspace = async () => {
     const { db, auth } = getFirebaseClient();
@@ -199,18 +200,38 @@ function SubscriptionContent() {
     (business as any)?.trial_ends_at;
 
   const trialEndDate = trialEndIso ? new Date(trialEndIso) : null;
-  const trialDaysRemaining = trialEndDate
-    ? Math.max(0, Math.ceil((trialEndDate.getTime() - Date.now()) / 86400000))
-    : 7;
+  const trialEndMs =
+    trialEndDate && Number.isFinite(trialEndDate.getTime()) ? trialEndDate.getTime() : null;
 
-  const now = new Date();
+  useEffect(() => {
+    if (!trialEndMs || trialEndMs <= Date.now()) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current >= trialEndMs) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [trialEndMs]);
+
+  const trialRemainingMs = trialEndMs !== null ? Math.max(0, trialEndMs - nowMs) : 0;
+  const trialDaysRemaining = Math.floor(trialRemainingMs / 86400000);
+  const trialHoursRemaining = Math.floor((trialRemainingMs % 86400000) / 3600000);
+  const trialMinutesRemaining = Math.floor((trialRemainingMs % 3600000) / 60000);
+  const trialSecondsRemaining = Math.floor((trialRemainingMs % 60000) / 1000);
+  const trialCountdownLabel = `${trialDaysRemaining}d ${String(trialHoursRemaining).padStart(2, "0")}h ${String(trialMinutesRemaining).padStart(2, "0")}m ${String(trialSecondsRemaining).padStart(2, "0")}s`;
+
+  const now = new Date(nowMs);
   const isWithinActiveTrial = Boolean(
     !isFounder &&
       !(business as any)?.lifetime_free &&
       !subscription?.lifetime_free &&
       isTrial &&
       trialEndDate &&
-      trialEndDate >= now &&
+      trialRemainingMs > 0 &&
       subscription?.status !== "active" &&
       subscription?.subscriptionStatus !== "ACTIVE" &&
       (business as any)?.subscription_status !== "active"
@@ -288,7 +309,7 @@ function SubscriptionContent() {
 
   const planName = isFounder
     ? "Founder Lifetime Unlimited"
-    : isTrial
+    : isWithinActiveTrial
     ? `${isBusinessPlan ? "Premium Business Suite" : "Starter Plan"} (7-Day Trial)`
     : isBusinessPlan
     ? "Premium Business Suite (Unlimited)"
@@ -612,17 +633,17 @@ function SubscriptionContent() {
         </div>
       )}
 
-      {/* 7-Day Trial Active Banner */}
-      {isTrial && !isBookingLinkPaused && (
-        <div className="p-6 rounded-xl bg-white dark:bg-[#14201C] border border-[#C6A15B]/50 space-y-4 shadow-xs">
+      {/* 7-Day Trial Active Banner (only visible in real time while trial has time remaining) */}
+      {isWithinActiveTrial && !isBookingLinkPaused && trialRemainingMs > 0 && (
+        <div className="p-6 rounded-xl bg-white dark:bg-[#14201C] border border-[#046A38]/35 space-y-4 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-lg bg-[#C6A15B]/15 text-[#C6A15B]">
-                <Sparkles className="w-5 h-5" />
+              <div className="p-2.5 rounded-lg bg-[#046A38]/10 text-[#046A38] dark:bg-[#046A38]/25 dark:text-emerald-300">
+                <Clock className="w-5 h-5" />
               </div>
               <div>
                 <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
-                  Your 7-day free trial is active ({trialDaysRemaining} days remaining)
+                  Your 7-day free trial is active ({trialCountdownLabel} remaining)
                 </h3>
                 <p className="text-sm text-[#161B18]/70 dark:text-[#FAF9F6]/70">
                   Next billing date: {renewalFormatted}

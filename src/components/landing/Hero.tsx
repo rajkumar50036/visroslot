@@ -100,7 +100,7 @@ export default function Hero({ isSignedIn: isSignedInProp }: HeroProps) {
         <div className="pt-1 space-y-2">
           <AppDownloadButtons tone="light" />
           <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
-            Available across Windows, Android, iOS, macOS, and all web browsers.
+            Available across PC, Android, iOS, macOS, and all web browsers.
           </p>
         </div>
 

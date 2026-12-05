@@ -2,7 +2,7 @@
   "id": "/",
   "name": "VISROSLOT — Appointment Booking Platform",
   "short_name": "VISROSLOT",
-  "description": "Every Slot. Simplified. Appointment booking platform for businesses on Windows, Android, iOS, and Web.",
+  "description": "Every Slot. Simplified. Appointment booking platform for businesses on PC, Android, iOS, and Web.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

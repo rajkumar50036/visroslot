@@ -173,10 +173,11 @@ export async function GET(request: Request) {
           );
         }
       } else if (
-        restBiz.publicBookingStatus === "PAUSED" &&
-        !restBiz.lifetime_free &&
-        (restBiz.owner_email || "").toLowerCase() !== "rajkumar50036@gmail.com" &&
-        !(restBiz.is_trial && restBiz.trial_ends_at && new Date(restBiz.trial_ends_at) > new Date())
+        String(restBiz.publicBookingStatus || "").toUpperCase() === "PAUSED" &&
+        (String(restBiz.publicBookingPauseReason || "") === "MANUALLY_PAUSED" ||
+          (!restBiz.lifetime_free &&
+            (restBiz.owner_email || "").toLowerCase() !== "rajkumar50036@gmail.com" &&
+            !(restBiz.is_trial && restBiz.trial_ends_at && new Date(restBiz.trial_ends_at) > new Date())))
       ) {
         return NextResponse.json(
           {

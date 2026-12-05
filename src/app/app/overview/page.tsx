@@ -505,17 +505,21 @@ export default function OverviewPage() {
       ((subStatus === "expired" || busStatus === "expired") &&
         Boolean(!rawExpiresAt || new Date(rawExpiresAt) < now)));
 
-  // Mandate Revoked via UPI App / Paused Indicator — NEVER pause booking link during the 7-day trial
-  const isMandateCancelled =
-    !isFounder &&
-    !isLifetimeFree &&
-    !isWithinActiveTrial &&
-    (subStatus === "cancelled" ||
-      busStatus === "cancelled" ||
-      (business as any)?.mandateStatus === "REVOKED_VIA_UPI_APP" ||
-      (business as any)?.publicBookingStatus === "PAUSED");
+  const isManuallyPaused =
+    String((business as any)?.publicBookingStatus || "").toUpperCase() === "PAUSED";
 
-  const isBookingLinkPaused = !isWithinActiveTrial && (isPlanExpired || isMandateCancelled);
+  // Mandate Revoked via UPI App / Paused Indicator — NEVER pause booking link during the 7-day trial unless explicitly paused
+  const isMandateCancelled =
+    isManuallyPaused ||
+    (!isFounder &&
+      !isLifetimeFree &&
+      !isWithinActiveTrial &&
+      (subStatus === "cancelled" ||
+        busStatus === "cancelled" ||
+        (business as any)?.mandateStatus === "REVOKED_VIA_UPI_APP"));
+
+  const isBookingLinkPaused =
+    isManuallyPaused || (!isWithinActiveTrial && (isPlanExpired || isMandateCancelled));
 
   // Active AutoPay users renew automatically and should NEVER see pre-expiry renew banners
   const mandateExplicitlyOff = Boolean(
@@ -555,9 +559,10 @@ export default function OverviewPage() {
   );
 
   const isBookingLinkUnlocked = Boolean(
-    isFounder ||
-    isLifetimeFree ||
-    (isPaymentVerified && isProfileCompleted && !isBookingLinkPaused)
+    !isManuallyPaused &&
+      (isFounder ||
+        isLifetimeFree ||
+        (isPaymentVerified && isProfileCompleted && !isBookingLinkPaused))
   );
 
   const formattedExpiryDate = expiresDate.toLocaleDateString("en-IN", {
@@ -797,7 +802,7 @@ export default function OverviewPage() {
               title="Renew or activate your subscription plan to unlock your public booking link."
             >
               <Lock className="w-4 h-4 text-amber-500" />
-              <span>{isBookingLinkPaused ? "Sharing Link Paused (Repay to Unpause)" : "Sharing Link Locked"}</span>
+              <span>Sharing Link Locked</span>
             </Link>
           ) : (
             <>

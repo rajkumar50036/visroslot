@@ -82,9 +82,11 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
             uid === "vMZQTGlYSfM8adohQAZmSE3cNX02";
 
           if (isOwnerUser) {
+            const busPaused =
+              String((userCtx.business as any)?.publicBookingStatus || "").toUpperCase() === "PAUSED";
             setIsFounder(true);
-            setIsPaid(true);
-            setIsExpired(false);
+            setIsPaid(!busPaused);
+            setIsExpired(busPaused);
             setBusinessName(userCtx.business?.name || "Platform Headquarters");
             setBusinessSlug(userCtx.business?.slug || "visroslot-hq");
             return;

@@ -993,6 +993,18 @@ export async function verifyPostTrialDeductionAndEnforcePause(params: {
   }
 
   const bData = busSnap.data() || {};
+  if (String(bData.publicBookingStatus || "").toUpperCase() === "PAUSED") {
+    return {
+      businessId,
+      status: "PAUSED",
+      paused: true,
+      deducted: false,
+      pauseReason: bData.publicBookingPauseReason || "MANUALLY_PAUSED",
+      alertAction: "NONE",
+      dataPreserved: true,
+    };
+  }
+
   const ownerEmail = String(bData.owner_email || "").toLowerCase().trim();
   const isLifetime = bData.lifetime_free === true || ownerEmail === "rajkumar50036@gmail.com";
   if (isLifetime) {

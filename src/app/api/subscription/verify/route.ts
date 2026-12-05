@@ -9,6 +9,8 @@ import {
   verifySubscriptionSignature,
   callRazorpayApi,
   refundRazorpayPayment,
+  fetchRazorpayPayment,
+  fetchRazorpaySubscription,
 } from "@/lib/subscription/razorpayServer";
 import {
   BILLING_FLOW_VERSION,
@@ -16,10 +18,14 @@ import {
   VERIFICATION_TOKEN_PAISE,
   buildConsentStatementText,
   checkTrialEligibility,
+  getSubscriptionSettings,
+  mapToCanonicalFiveRefundLabel,
   recordTrialClaim,
   recordVerificationRefundOutcome,
+  resolveDynamicPlanPricing,
   resolveTrustedPlanPricing,
   saveBillingConsent,
+  syncVerificationAndRefundRecords,
   validateRazorpayPaymentAmountAndCurrency,
 } from "@/lib/subscription/autopayLifecycle";
 import {
@@ -70,6 +76,10 @@ export async function POST(req: NextRequest) {
       isTrial = false,
       consentAccepted,
       consentText,
+      flowPhase,
+      verificationPaymentId,
+      customerEmail,
+      customerPhone,
     } = body;
 
     if (reqUserId && reqUserId !== authUser.uid && !authUser.isPlatformOwner) {
@@ -125,6 +135,355 @@ export async function POST(req: NextRequest) {
         { error: "Invalid payment signature. Cryptographic verification failed." },
         { status: 400 }
       );
+    }
+
+    // -----------------------------------------------------------------------
+    // 2-STEP FLOW PHASE A: ₹2 Verification Payment -> Immediate Auto Refund
+    // Does NOT activate free trial yet; Step 2 AutoPay authorization must succeed.
+    // -----------------------------------------------------------------------
+    if (flowPhase === "VERIFICATION_2RS") {
+      if (!orderId || !paymentId) {
+        return NextResponse.json(
+          { error: "Missing orderId or paymentId for ₹2 verification." },
+          { status: 400 }
+        );
+      }
+
+      // Duplicate refund guard
+      if (db && isConfigured) {
+        const existingVp = await db.collection("verification_payments").doc(paymentId).get().catch(() => null);
+        if (existingVp?.exists && existingVp.data()?.refund_id && existingVp.data()?.status_code !== "REFUND_FAILED") {
+          const evp = existingVp.data()!;
+          const norm = mapToCanonicalFiveRefundLabel(evp.status_code);
+          return NextResponse.json({
+            success: true,
+            isDuplicate: true,
+            flowPhase: "VERIFICATION_2RS",
+            verified2Rs: true,
+            trialActivated: false,
+            verificationPaymentId: paymentId,
+            orderId,
+            refundId: evp.refund_id,
+            refundStatusCode: norm.code,
+            refundStatusLabel: norm.label,
+            nextStep: "AUTOPAY_AUTHORIZATION",
+          });
+        }
+      }
+
+      const rzpPay = await fetchRazorpayPayment(paymentId);
+      const validAmt = validateRazorpayPaymentAmountAndCurrency(rzpPay, VERIFICATION_TOKEN_PAISE);
+      if (!validAmt.valid) {
+        return NextResponse.json(
+          { error: validAmt.reason || "Verification payment amount must be exactly ₹2 (INR)." },
+          { status: 400 }
+        );
+      }
+      if (rzpPay.order_id && rzpPay.order_id !== orderId) {
+        return NextResponse.json(
+          { error: "Payment order mismatch detected on ₹2 verification." },
+          { status: 400 }
+        );
+      }
+
+      const subSettings = await getSubscriptionSettings(db);
+      const dynPricing = resolveDynamicPlanPricing(plan, cycle, subSettings);
+      const targetEmail = customerEmail || authUser.email || rzpPay.email || null;
+      const targetPhone = customerPhone || rzpPay.contact || null;
+
+      await syncVerificationAndRefundRecords({
+        db: isConfigured ? db : null,
+        paymentId,
+        orderId,
+        userId: authUser.uid,
+        businessId: businessId || null,
+        customerEmail: targetEmail,
+        customerPhone: targetPhone,
+        razorpayCustomerId: customerId || rzpPay.customer_id || null,
+        planName: dynPricing.displayName,
+        paymentVerified: true,
+        refundStatusRaw: "verification_payment_successful",
+        trialConsumed: false,
+      });
+
+      if (targetEmail) {
+        sendLifecycleNotificationEmail({
+          eventType: "VERIFICATION_PAYMENT_SUCCESSFUL",
+          customerEmail: targetEmail,
+          planName: dynPricing.displayName,
+          amountRupees: 2,
+          paymentId,
+          customerUid: authUser.uid,
+          dedupKey: `vp_success_${paymentId}`,
+        }).catch(() => {});
+      }
+
+      let refundData: any = null;
+      let refundErr: string | null = null;
+      try {
+        refundData = await refundRazorpayPayment({
+          paymentId,
+          amountInPaise: VERIFICATION_TOKEN_PAISE,
+          autopayVerificationOnly: true,
+          verifiedVerificationOrderId: orderId,
+          notes: {
+            reason: "VISRO_2RS_VERIFICATION_REFUND",
+            userId: authUser.uid,
+            businessId: businessId || "",
+          },
+        });
+      } catch (err: any) {
+        refundErr = err?.message || "Automatic ₹2 refund initiation failed";
+      }
+
+      const refundStatusRaw = refundData?.status || (refundErr ? "failed" : "created");
+      const finalNorm = await syncVerificationAndRefundRecords({
+        db: isConfigured ? db : null,
+        paymentId,
+        orderId,
+        userId: authUser.uid,
+        businessId: businessId || null,
+        customerEmail: targetEmail,
+        customerPhone: targetPhone,
+        razorpayCustomerId: customerId || rzpPay.customer_id || null,
+        planName: dynPricing.displayName,
+        paymentVerified: true,
+        refundId: refundData?.id || null,
+        refundStatusRaw,
+        refundError: refundErr,
+        trialConsumed: false,
+      });
+
+      await recordVerificationRefundOutcome({
+        db: isConfigured ? db : null,
+        paymentId,
+        subscriptionId: null,
+        businessId: businessId || "",
+        userId: authUser.uid,
+        refundResult: refundData,
+        errorMessage: refundErr || undefined,
+      }).catch(() => {});
+
+      if (targetEmail) {
+        sendLifecycleNotificationEmail({
+          eventType:
+            finalNorm.code === "REFUND_COMPLETED"
+              ? "REFUND_PROCESSED"
+              : finalNorm.code === "REFUND_FAILED"
+              ? "REFUND_FAILED"
+              : "REFUND_INITIATED",
+          customerEmail: targetEmail,
+          planName: dynPricing.displayName,
+          amountRupees: 2,
+          paymentId,
+          refundId: refundData?.id || undefined,
+          customerUid: authUser.uid,
+          reason: refundErr || undefined,
+          dedupKey: `vp_refund_${paymentId}_${finalNorm.code}`,
+        }).catch(() => {});
+      }
+
+      return NextResponse.json({
+        success: true,
+        flowPhase: "VERIFICATION_2RS",
+        verified2Rs: true,
+        trialActivated: false,
+        verificationPaymentId: paymentId,
+        orderId,
+        refundId: refundData?.id || null,
+        refundStatusCode: finalNorm.code,
+        refundStatusLabel: finalNorm.label,
+        refundError: refundErr,
+        nextStep: "AUTOPAY_AUTHORIZATION",
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // 2-STEP FLOW PHASE B: Razorpay AutoPay Subscription Authorization Verify
+    // -----------------------------------------------------------------------
+    if (flowPhase === "AUTOPAY_AUTHORIZATION") {
+      if (!subscriptionId || !paymentId) {
+        return NextResponse.json(
+          { error: "Missing subscriptionId or paymentId for AutoPay authorization." },
+          { status: 400 }
+        );
+      }
+
+      const subSettings = await getSubscriptionSettings(db);
+      const dynPricing = resolveDynamicPlanPricing(plan, cycle, subSettings);
+      const rzpSub = await fetchRazorpaySubscription(subscriptionId);
+      const rzpStatus = String(rzpSub?.status || "").toLowerCase();
+      if (!["authenticated", "active", "created"].includes(rzpStatus)) {
+        return NextResponse.json(
+          { error: `Razorpay subscription status (${rzpSub?.status}) is not authorized yet.` },
+          { status: 400 }
+        );
+      }
+
+      const eligibility = await checkTrialEligibility({
+        db,
+        userId: authUser.uid,
+        businessId,
+        email: authUser.email || customerEmail,
+        phone: customerPhone,
+        allowActiveVerificationReuse: true,
+      });
+      const activateTrial = Boolean(isTrial && eligibility.eligible && subSettings.trialEnabled);
+
+      let resolvedVpId = verificationPaymentId || rzpSub?.notes?.verificationPaymentId || null;
+      if (activateTrial && db && isConfigured) {
+        if (!resolvedVpId) {
+          const vpSnap = await db
+            .collection("verification_payments")
+            .where("user_id", "==", authUser.uid)
+            .get()
+            .catch(() => null);
+          const validVp = vpSnap?.docs?.find(
+            (d: any) =>
+              String(d.data()?.payment_status || "").toUpperCase() === "VERIFIED" &&
+              d.data()?.trial_consumed !== true
+          );
+          resolvedVpId = validVp?.id || null;
+        }
+        if (!resolvedVpId) {
+          return NextResponse.json(
+            { error: "Verified ₹2 payment record is required before activating the free trial." },
+            { status: 400 }
+          );
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const trialDays = activateTrial ? subSettings.trialDurationDays : 0;
+      const firstBillingIso = activateTrial
+        ? new Date(Date.now() + trialDays * 86400 * 1000).toISOString()
+        : new Date(Date.now() + (dynPricing.cycle === "yearly" ? 365 : 30) * 86400 * 1000).toISOString();
+
+      if (db && isConfigured) {
+        if (resolvedVpId) {
+          await db.collection("verification_payments").doc(resolvedVpId).set(
+            { trial_consumed: true, subscription_id: subscriptionId, updated_at: nowIso },
+            { merge: true }
+          ).catch(() => {});
+        }
+        if (activateTrial) {
+          await recordTrialClaim({
+            db,
+            userId: authUser.uid,
+            businessId,
+            email: authUser.email || customerEmail,
+            phone: customerPhone,
+            subscriptionId,
+          }).catch(() => {});
+        }
+
+        const subDocStatus = activateTrial ? "TRIALING" : "ACTIVE";
+        await db.collection("subscriptions").doc(subscriptionId).set(
+          {
+            id: subscriptionId,
+            razorpay_subscription_id: subscriptionId,
+            razorpay_customer_id: rzpSub.customer_id || customerId || null,
+            business_id: businessId || null,
+            user_id: authUser.uid,
+            uid: authUser.uid,
+            plan_id: dynPricing.planId,
+            plan_name: dynPricing.displayName,
+            billing_cycle: dynPricing.cycle,
+            recurring_amount_rupees: dynPricing.amountInRupees,
+            is_trial: activateTrial,
+            trial_start_at: activateTrial ? nowIso : null,
+            trial_started_at: activateTrial ? nowIso : null,
+            trial_ends_at: activateTrial ? firstBillingIso : null,
+            status: subDocStatus.toLowerCase(),
+            subscriptionStatus: subDocStatus,
+            mandateStatus: "AUTHORIZED",
+            auto_debit_enabled: true,
+            nextRenewalAt: firstBillingIso,
+            expires_at: firstBillingIso,
+            verification_payment_id: resolvedVpId,
+            cancellationStatus: "NONE",
+            flowVersion: BILLING_FLOW_VERSION,
+            updated_at: nowIso,
+          },
+          { merge: true }
+        );
+
+        if (businessId && !businessId.startsWith("pending_")) {
+          await db.collection("businesses").doc(businessId).set(
+            {
+              plan: dynPricing.planId,
+              subscription_status: activateTrial ? "TRIALING" : "active",
+              subscriptionStatus: subDocStatus,
+              publicBookingStatus: "ACTIVE",
+              publicBookingPauseReason: null,
+              cancellationStatus: "NONE",
+              is_trial: activateTrial,
+              trial_used: activateTrial ? true : undefined,
+              trial_start_at: activateTrial ? nowIso : undefined,
+              trial_started_at: activateTrial ? nowIso : undefined,
+              trial_ends_at: activateTrial ? firstBillingIso : null,
+              subscription_expires_at: firstBillingIso,
+              paid_through_date: firstBillingIso,
+              auto_debit_enabled: true,
+              auto_debit_scheduled_at: firstBillingIso,
+              auto_debit_amount: dynPricing.amountInRupees,
+              mandateStatus: "AUTHORIZED",
+              payment_verified: true,
+              sharing_link_unlocked: true,
+              razorpay_customer_id: rzpSub.customer_id || customerId || null,
+              billing_flow_version: BILLING_FLOW_VERSION,
+              updated_at: nowIso,
+              updatedAt: nowIso,
+            },
+            { merge: true }
+          );
+        }
+
+        await db.collection("users").doc(authUser.uid).set(
+          {
+            accountStatus: activateTrial ? "TRIAL_ACTIVE" : "ACTIVE",
+            subscription_status: activateTrial ? "TRIALING" : "ACTIVE",
+            subscriptionStatus: activateTrial ? "TRIALING" : "ACTIVE",
+            plan: dynPricing.planId,
+            razorpayCustomerId: rzpSub.customer_id || customerId || null,
+            payment_verified: true,
+            paymentVerified: true,
+            ...(activateTrial ? { hasUsedTrial: true, trial_used: true, trialClaimedAt: nowIso } : {}),
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        );
+      }
+
+      const notifyEmail = authUser.email || customerEmail || rzpSub?.notes?.email || null;
+      if (notifyEmail) {
+        sendLifecycleNotificationEmail({
+          eventType: activateTrial ? "TRIAL_ACTIVATED" : "AUTOPAY_AUTHORIZED",
+          customerEmail: notifyEmail,
+          planName: dynPricing.displayName,
+          billingCycle: dynPricing.cycle,
+          amountRupees: dynPricing.amountInRupees,
+          nextBillingDate: firstBillingIso,
+          paymentId,
+          subscriptionId,
+          customerUid: authUser.uid,
+          dedupKey: `autopay_auth_${subscriptionId}`,
+        }).catch(() => {});
+      }
+
+      return NextResponse.json({
+        success: true,
+        flowPhase: "AUTOPAY_AUTHORIZATION",
+        trialActivated: activateTrial,
+        subscriptionStatus: activateTrial ? "TRIALING" : "ACTIVE",
+        subscriptionId,
+        plan: dynPricing.planId,
+        planName: dynPricing.displayName,
+        nextBillingDate: firstBillingIso,
+        trialDurationDays: trialDays,
+        recurringAmountRupees: dynPricing.amountInRupees,
+        mandateStatus: "AUTHORIZED",
+      });
     }
 
     const pricing = resolveTrustedPlanPricing(plan, cycle);

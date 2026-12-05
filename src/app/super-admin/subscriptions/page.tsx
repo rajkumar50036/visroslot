@@ -23,6 +23,65 @@ export default function SuperAdminSubscriptionsPage() {
   const [loading, setLoading] = useState(true);
   const [extendingId, setExtendingId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [subFilter, setSubFilter] = useState<string>("ALL");
+  const [ownerSettings, setOwnerSettings] = useState<any>({
+    trialEnabled: true,
+    trialDurationDays: 7,
+    autoPayEnabled: true,
+    starterMonthlyRupees: 499,
+    premiumMonthlyRupees: 999,
+    gracePeriodDays: 3,
+    retryMaxAttempts: 3,
+    retryIntervalHours: 24,
+  });
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [runningTick, setRunningTick] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/subscription/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success && d?.settings) setOwnerSettings(d.settings);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSaveSettings = async () => {
+    setSavingSettings(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/subscription/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(ownerSettings),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save subscription controls.");
+      if (data.settings) setOwnerSettings(data.settings);
+      setMessage(data.message || "Owner subscription controls updated cleanly.");
+    } catch (err: any) {
+      setMessage(err?.message || "Failed to update settings.");
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleRunLifecycleTick = async () => {
+    setRunningTick(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/subscription/lifecycle-tick", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Lifecycle tick failed.");
+      setMessage(
+        `Lifecycle tick complete: Reminders sent (Day3: ${data.remindersSent?.day3 || 0}, Day5: ${data.remindersSent?.day5 || 0}, Day7: ${data.remindersSent?.day7Final || 0}), Grace paused: ${data.gracePeriodsPaused || 0}, Refunds reconciled: ${data.refundsReconciled || 0}.`
+      );
+    } catch (err: any) {
+      setMessage(err?.message || "Could not run lifecycle tick.");
+    } finally {
+      setRunningTick(false);
+    }
+  };
 
   const formatDate = (d: any) => {
     if (!d) return "Lifetime / 30d";
@@ -157,6 +216,123 @@ export default function SuperAdminSubscriptionsPage() {
         </div>
       )}
 
+      {/* Owner Subscription Controls (Strictly Platform Owner) */}
+      <div className="p-6 rounded-3xl bg-white dark:bg-[#10251D] border border-slate-200/80 dark:border-[#046A38]/30 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              Owner Subscription &amp; Trial Controls
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Disabling new trials or new AutoPay enrollments applies only to future signups and never cancels active trials or existing mandates.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRunLifecycleTick}
+              disabled={runningTick}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#046A38]/40 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-[#043D2E] cursor-pointer disabled:opacity-60"
+            >
+              {runningTick ? "Running..." : "Run Reminders & Grace Check"}
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveSettings}
+              disabled={savingSettings}
+              className="px-4 py-1.5 rounded-xl bg-[#046A38] hover:bg-[#03542C] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+            >
+              {savingSettings ? "Saving..." : "Save Controls"}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <label className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#0B1914] border border-slate-200/70 dark:border-[#046A38]/30 cursor-pointer">
+            <span className="font-semibold text-slate-700 dark:text-slate-200">New-Customer Free Trial</span>
+            <input
+              type="checkbox"
+              checked={Boolean(ownerSettings.trialEnabled)}
+              onChange={(e) => setOwnerSettings({ ...ownerSettings, trialEnabled: e.target.checked })}
+              className="rounded"
+            />
+          </label>
+          <label className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#0B1914] border border-slate-200/70 dark:border-[#046A38]/30 cursor-pointer">
+            <span className="font-semibold text-slate-700 dark:text-slate-200">New AutoPay Enrollments</span>
+            <input
+              type="checkbox"
+              checked={Boolean(ownerSettings.autoPayEnabled)}
+              onChange={(e) => setOwnerSettings({ ...ownerSettings, autoPayEnabled: e.target.checked })}
+              className="rounded"
+            />
+          </label>
+          <label className="block p-3 rounded-xl bg-slate-50 dark:bg-[#0B1914] border border-slate-200/70 dark:border-[#046A38]/30">
+            <span className="text-[11px] font-mono uppercase text-slate-500">Trial Duration (Days)</span>
+            <input
+              type="number"
+              min={0}
+              max={90}
+              value={ownerSettings.trialDurationDays}
+              onChange={(e) => setOwnerSettings({ ...ownerSettings, trialDurationDays: Number(e.target.value) })}
+              className="mt-1 w-full px-2 py-1 rounded bg-white dark:bg-[#10251D] border border-slate-200 dark:border-[#046A38]/40 font-mono font-bold"
+            />
+          </label>
+          <label className="block p-3 rounded-xl bg-slate-50 dark:bg-[#0B1914] border border-slate-200/70 dark:border-[#046A38]/30">
+            <span className="text-[11px] font-mono uppercase text-slate-500">Grace Period (Days)</span>
+            <input
+              type="number"
+              min={0}
+              max={30}
+              value={ownerSettings.gracePeriodDays}
+              onChange={(e) => setOwnerSettings({ ...ownerSettings, gracePeriodDays: Number(e.target.value) })}
+              className="mt-1 w-full px-2 py-1 rounded bg-white dark:bg-[#10251D] border border-slate-200 dark:border-[#046A38]/40 font-mono font-bold"
+            />
+          </label>
+          <label className="block p-3 rounded-xl bg-slate-50 dark:bg-[#0B1914] border border-slate-200/70 dark:border-[#046A38]/30">
+            <span className="text-[11px] font-mono uppercase text-slate-500">Starter Monthly Price (₹)</span>
+            <input
+              type="number"
+              min={1}
+              value={ownerSettings.starterMonthlyRupees}
+              onChange={(e) => setOwnerSettings({ ...ownerSettings, starterMonthlyRupees: Number(e.target.value) })}
+              className="mt-1 w-full px-2 py-1 rounded bg-white dark:bg-[#10251D] border border-slate-200 dark:border-[#046A38]/40 font-mono font-bold"
+            />
+          </label>
+          <label className="block p-3 rounded-xl bg-slate-50 dark:bg-[#0B1914] border border-slate-200/70 dark:border-[#046A38]/30">
+            <span className="text-[11px] font-mono uppercase text-slate-500">Premium Monthly Price (₹)</span>
+            <input
+              type="number"
+              min={1}
+              value={ownerSettings.premiumMonthlyRupees}
+              onChange={(e) => setOwnerSettings({ ...ownerSettings, premiumMonthlyRupees: Number(e.target.value) })}
+              className="mt-1 w-full px-2 py-1 rounded bg-white dark:bg-[#10251D] border border-slate-200 dark:border-[#046A38]/40 font-mono font-bold"
+            />
+          </label>
+          <label className="block p-3 rounded-xl bg-slate-50 dark:bg-[#0B1914] border border-slate-200/70 dark:border-[#046A38]/30">
+            <span className="text-[11px] font-mono uppercase text-slate-500">Retry Max Attempts</span>
+            <input
+              type="number"
+              min={1}
+              max={10}
+              value={ownerSettings.retryMaxAttempts}
+              onChange={(e) => setOwnerSettings({ ...ownerSettings, retryMaxAttempts: Number(e.target.value) })}
+              className="mt-1 w-full px-2 py-1 rounded bg-white dark:bg-[#10251D] border border-slate-200 dark:border-[#046A38]/40 font-mono font-bold"
+            />
+          </label>
+          <label className="block p-3 rounded-xl bg-slate-50 dark:bg-[#0B1914] border border-slate-200/70 dark:border-[#046A38]/30">
+            <span className="text-[11px] font-mono uppercase text-slate-500">Retry Interval (Hours)</span>
+            <input
+              type="number"
+              min={1}
+              max={168}
+              value={ownerSettings.retryIntervalHours}
+              onChange={(e) => setOwnerSettings({ ...ownerSettings, retryIntervalHours: Number(e.target.value) })}
+              className="mt-1 w-full px-2 py-1 rounded bg-white dark:bg-[#10251D] border border-slate-200 dark:border-[#046A38]/40 font-mono font-bold"
+            />
+          </label>
+        </div>
+      </div>
+
       {/* Section K: Real Non-Dummy Analytics Metrics Grid */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
         {/* Metric 1: Total Active Subscriptions */}
@@ -273,7 +449,29 @@ export default function SuperAdminSubscriptionsPage() {
       </div>
 
       {/* Subscriptions Table */}
-      <div className="p-6 rounded-3xl bg-white dark:bg-[#10251D] border border-slate-200/80 dark:border-[#046A38]/30 shadow-xs">
+      <div className="p-6 rounded-3xl bg-white dark:bg-[#10251D] border border-slate-200/80 dark:border-[#046A38]/30 shadow-xs space-y-4">
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { k: "ALL", label: `All (${subscriptions.length})` },
+            { k: "TRIALING", label: "Active Trials" },
+            { k: "ACTIVE", label: "Active Paid" },
+            { k: "CANCELLED", label: "Cancelled" },
+            { k: "PAST_DUE", label: "Failed / Past Due" },
+          ].map((f) => (
+            <button
+              key={f.k}
+              type="button"
+              onClick={() => setSubFilter(f.k)}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                subFilter === f.k
+                  ? "bg-[#046A38] text-white"
+                  : "bg-slate-100 dark:bg-[#0B1914] text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
         {loading ? (
           <div className="py-12 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
             <Loader2 className="w-4 h-4 animate-spin text-[#046A38]" />
@@ -298,7 +496,14 @@ export default function SuperAdminSubscriptionsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {subscriptions.map((s) => {
+                {subscriptions
+                  .filter((s) => {
+                    if (subFilter === "ALL") return true;
+                    const st = String(s.subscriptionStatus || s.status || "").toUpperCase();
+                    if (subFilter === "PAST_DUE") return ["PAST_DUE", "PAYMENT_FAILED", "HALTED", "EXPIRED"].includes(st);
+                    return st === subFilter;
+                  })
+                  .map((s) => {
                   const isExp = s.expires_at ? new Date(s.expires_at) < now : false;
                   return (
                     <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-[#043D2E]/30">

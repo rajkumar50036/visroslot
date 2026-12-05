@@ -178,8 +178,83 @@ export async function callRazorpayApi(
 /**
  * Create a recurring subscription on Razorpay.
  */
+/**
+ * Create or retrieve a Razorpay customer using email/contact.
+ * Uses fail_existing: 0 so Razorpay returns the existing customer record if already present.
+ */
+export async function getOrCreateRazorpayCustomer(params: {
+  name?: string;
+  email?: string;
+  contact?: string;
+  notes?: Record<string, string>;
+}) {
+  const cleanEmail = String(params.email || "").trim();
+  const cleanPhone = String(params.contact || "").replace(/\s+/g, "").trim();
+  const body: Record<string, any> = {
+    name: String(params.name || "VISRO Customer").trim().slice(0, 50) || "VISRO Customer",
+    fail_existing: 0,
+    notes: params.notes || {},
+  };
+  if (cleanEmail) body.email = cleanEmail;
+  if (cleanPhone) body.contact = cleanPhone;
+
+  return await callRazorpayApi("/customers", {
+    method: "POST",
+    body,
+  });
+}
+
+/**
+ * Fetch a specific Razorpay refund by ID to reconcile live refund status.
+ */
+export async function fetchRazorpayRefund(refundId: string) {
+  return await callRazorpayApi(`/refunds/${refundId}`, {
+    method: "GET",
+  });
+}
+
+/**
+ * Fetch a specific Razorpay payment by ID.
+ */
+export async function fetchRazorpayPayment(paymentId: string) {
+  return await callRazorpayApi(`/payments/${paymentId}`, {
+    method: "GET",
+  });
+}
+
+/**
+ * Update an existing Razorpay subscription's plan (upgrade / downgrade).
+ * Note: UPI AutoPay mandates cannot dynamically exceed authorized mandate amount on some PSPs,
+ * in which case callers may fall back to a fresh authorization or cycle-end scheduling.
+ */
+export async function updateRazorpaySubscriptionPlan(
+  subscriptionId: string,
+  params: {
+    planId: string;
+    scheduleChangeAt?: "now" | "cycle_end";
+    quantity?: number;
+    customerNotify?: 0 | 1;
+  }
+) {
+  const body: Record<string, any> = {
+    plan_id: params.planId,
+    schedule_change_at: params.scheduleChangeAt || "now",
+    quantity: params.quantity || 1,
+    customer_notify: params.customerNotify !== undefined ? params.customerNotify : 1,
+  };
+
+  return await callRazorpayApi(`/subscriptions/${subscriptionId}`, {
+    method: "PATCH",
+    body,
+  });
+}
+
+/**
+ * Create a subscription on Razorpay using a pre-configured Plan ID.
+ */
 export async function createRazorpaySubscription(params: {
   planId: string;
+  customerId?: string;
   totalCount?: number;
   quantity?: number;
   customerNotify?: 0 | 1;
@@ -200,6 +275,9 @@ export async function createRazorpaySubscription(params: {
     customer_notify: params.customerNotify !== undefined ? params.customerNotify : 1,
     notes: params.notes || {},
   };
+  if (params.customerId) {
+    body.customer_id = params.customerId;
+  }
 
   if (params.startAt) {
     body.start_at = params.startAt;
@@ -270,6 +348,7 @@ export async function refundRazorpayPayment(params: {
   amountInPaise?: number;
   autopayVerificationOnly?: boolean;
   verifiedSubscriptionId?: string;
+  verifiedVerificationOrderId?: string;
   notes?: Record<string, string>;
 }) {
   let targetPaymentId = params.paymentId;
@@ -338,9 +417,13 @@ export async function refundRazorpayPayment(params: {
         paymentDetails.notes?.isOldUser === "true";
       const isAutoPayMandate = Boolean(
         params.verifiedSubscriptionId ||
+        (params.verifiedVerificationOrderId &&
+          paymentDetails.order_id === params.verifiedVerificationOrderId) ||
         paymentDetails.subscription_id ||
         paymentDetails.invoice_id ||
         paymentDetails.notes?.subscriptionId ||
+        paymentDetails.notes?.type === "VISRO_2RS_VERIFICATION" ||
+        paymentDetails.notes?.flowPhase === "VERIFICATION_2RS" ||
         paymentDetails.notes?.isTrial === "true" ||
         paymentDetails.notes?.autoRefundToken === "true"
       );

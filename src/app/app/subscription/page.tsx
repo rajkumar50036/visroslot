@@ -49,6 +49,8 @@ function SubscriptionContent() {
   const [syncingMandate, setSyncingMandate] = useState(false);
   const [mandateSyncMsg, setMandateSyncMsg] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [classificationData, setClassificationData] = useState<any>(null);
+  const [changingPlanLoading, setChangingPlanLoading] = useState(false);
 
   const loadBillingWorkspace = async () => {
     const { db, auth } = getFirebaseClient();
@@ -118,6 +120,16 @@ function SubscriptionContent() {
           const rfJson = await rfRes.json();
           if (rfJson.autopayVerification) {
             setAutopayVerification(rfJson.autopayVerification);
+          }
+        }
+
+        const clsRes = await authFetch(
+          `/api/subscription/classify?businessId=${encodeURIComponent(activeBusiness.id)}`
+        ).catch(() => null);
+        if (clsRes?.ok) {
+          const clsJson = await clsRes.json().catch(() => null);
+          if (clsJson?.success) {
+            setClassificationData(clsJson);
           }
         }
 
@@ -475,6 +487,63 @@ function SubscriptionContent() {
     }
   };
 
+  const handlePlanUpgradeDowngrade = async (targetPlan: "professional" | "business") => {
+    if (!business?.id) return;
+    setChangingPlanLoading(true);
+    setPaymentErrorMessage(null);
+    setPaymentSuccessMessage(null);
+    try {
+      const res = await authFetch("/api/subscription/change-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessId: business.id,
+          targetPlan,
+          targetCycle: billingCycle,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not change plan.");
+      if (data.requiresFreshMandateAuthorization) {
+        await executeCheckout(targetPlan);
+        return;
+      }
+      setPaymentSuccessMessage(data.message || "Subscription plan updated cleanly.");
+      await loadBillingWorkspace();
+    } catch (err: any) {
+      setPaymentErrorMessage(err?.message || "Plan update failed.");
+    } finally {
+      setChangingPlanLoading(false);
+    }
+  };
+
+  const handleUpdatePaymentDetails = async () => {
+    if (!business?.id) return;
+    setChangingPlanLoading(true);
+    setMandateSyncMsg(null);
+    try {
+      const res = await authFetch("/api/subscription/change-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessId: business.id,
+          action: "update_payment",
+        }),
+      });
+      const data = await res.json();
+      if (data.shortUrl) {
+        window.open(data.shortUrl, "_blank", "noopener,noreferrer");
+        setMandateSyncMsg("Opened Razorpay AutoPay management page to update your payment details.");
+      } else {
+        setMandateSyncMsg(data.message || "Proceed below to re-authorize monthly AutoPay without restarting a trial.");
+      }
+    } catch {
+      setMandateSyncMsg("Unable to fetch Razorpay mandate update link right now.");
+    } finally {
+      setChangingPlanLoading(false);
+    }
+  };
+
   const handleDownloadReceipt = (p: any) => {
     const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8" /><title>VISROSLOT Receipt ${p.payment_id || p.id}</title></head>
@@ -720,6 +789,146 @@ function SubscriptionContent() {
         </div>
       </div>
 
+      {/* Complete Subscription, Trial Eligibility & ₹2 Verification Refund Details */}
+      {!isFounder && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="rounded-2xl border border-[#E6EBE5] dark:border-[#243630] bg-white dark:bg-[#14201C] p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
+                Subscription &amp; Trial Details
+              </h3>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#046A38]/10 text-[#046A38] dark:text-[#9EF6B6]">
+                {isWithinActiveTrial
+                  ? "Active Trial"
+                  : isCancelled
+                  ? "Cancelled"
+                  : isPlanExpired
+                  ? "Expired"
+                  : isAutoPayActive
+                  ? "AutoPay Active"
+                  : "Active"}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Current Plan &amp; Monthly Price</div>
+                <div className="font-semibold text-sm mt-0.5">{planName} (₹{nextDeductionAmount}/mo)</div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Trial Eligibility</div>
+                <div className="font-semibold text-sm mt-0.5">
+                  {classificationData?.trialEligible
+                    ? "Eligible New Customer"
+                    : isWithinActiveTrial
+                    ? "Active 7-Day Trial"
+                    : "Used / Existing Customer"}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Trial Start Date</div>
+                <div className="font-semibold mt-0.5">
+                  {subscription?.trial_start_at || (business as any)?.trial_start_at
+                    ? new Date(subscription?.trial_start_at || (business as any)?.trial_start_at).toLocaleDateString("en-IN")
+                    : "Not Applicable"}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Trial Expiry Date</div>
+                <div className="font-semibold mt-0.5">
+                  {trialEndDate ? trialEndDate.toLocaleDateString("en-IN") : "Not Applicable"}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">AutoPay Status</div>
+                <div className="font-semibold mt-0.5">
+                  {isAutoPayActive ? "Authorized (Monthly)" : mandateExplicitlyOff ? "Revoked / Inactive" : "Standard"}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Cancellation Status</div>
+                <div className="font-semibold mt-0.5">
+                  {isCancelled ? "Cancelled" : subscription?.cancel_at_cycle_end ? "Cancels at Cycle End" : "Active (None)"}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              {isProfessionalPlan ? (
+                <button
+                  type="button"
+                  onClick={() => handlePlanUpgradeDowngrade("business")}
+                  disabled={changingPlanLoading}
+                  className="px-3.5 py-2 rounded-xl bg-[#046A38] hover:bg-[#03542C] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {changingPlanLoading ? "Updating..." : "Upgrade to Business Plan"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handlePlanUpgradeDowngrade("professional")}
+                  disabled={changingPlanLoading}
+                  className="px-3.5 py-2 rounded-xl border border-[#E6EBE5] dark:border-[#243630] hover:bg-[#FAF9F6] dark:hover:bg-[#192823] text-xs font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {changingPlanLoading ? "Updating..." : "Downgrade to Starter Plan"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleUpdatePaymentDetails}
+                disabled={changingPlanLoading}
+                className="px-3.5 py-2 rounded-xl border border-[#E6EBE5] dark:border-[#243630] hover:bg-[#FAF9F6] dark:hover:bg-[#192823] text-xs font-semibold cursor-pointer disabled:opacity-60"
+              >
+                Update Payment Details
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#E6EBE5] dark:border-[#243630] bg-white dark:bg-[#14201C] p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
+                ₹2 Verification &amp; Refund Status
+              </h3>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                {classificationData?.verificationSummary?.refundStatusLabel ||
+                  autopayVerification?.refund_status_label ||
+                  (autopayVerification ? "Refund Initiated" : "No ₹2 Verification Required")}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Verification Amount</div>
+                <div className="font-semibold text-sm mt-0.5">₹2 INR</div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Payment Status</div>
+                <div className="font-semibold text-sm mt-0.5">
+                  {classificationData?.verificationSummary?.paymentStatus ||
+                    (autopayVerification?.verification_payment_ref ? "Verification Payment Successful" : "Existing Direct Account")}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Refund Amount &amp; Type</div>
+                <div className="font-semibold mt-0.5">₹2 Full Automatic Refund</div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Refund Reference ID</div>
+                <div className="font-mono font-semibold mt-0.5 truncate">
+                  {classificationData?.verificationSummary?.refundReferenceId ||
+                    autopayVerification?.automatic_refund_ref ||
+                    autopayVerification?.refund_id ||
+                    "—"}
+                </div>
+              </div>
+            </div>
+            <p className="text-[11px] text-[#161B18]/60 dark:text-[#FAF9F6]/60">
+              Refund initiation happens immediately after ₹2 verification. Final bank-account credit timing depends on Razorpay, UPI, and your bank.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Change Plan / Renewal Catalog */}
       <div id="plans" className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -915,11 +1124,11 @@ function SubscriptionContent() {
               <thead>
                 <tr className="border-b border-[#E6EBE5] dark:border-[#243630] text-xs uppercase tracking-wider text-[#161B18]/60 dark:text-[#FAF9F6]/60">
                   <th className="py-3 px-3">Date</th>
-                  <th className="py-3 px-3">Plan</th>
+                  <th className="py-3 px-3">Plan &amp; Period</th>
                   <th className="py-3 px-3">Amount</th>
-                  <th className="py-3 px-3">Payment ID</th>
+                  <th className="py-3 px-3">Transaction ID</th>
                   <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-3 text-right">Receipt</th>
+                  <th className="py-3 px-3 text-right">Invoice / Receipt</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E6EBE5] dark:divide-[#243630]">
@@ -934,8 +1143,8 @@ function SubscriptionContent() {
                     <td className="py-3 px-3 font-semibold">
                       ₹{Number(p.amount || 0).toLocaleString("en-IN")}
                     </td>
-                    <td className="py-3 px-3 text-xs text-[#161B18]/65 dark:text-[#FAF9F6]/65">
-                      {p.payment_id || p.subscription_id || "Verified"}
+                    <td className="py-3 px-3 text-xs font-mono text-[#161B18]/65 dark:text-[#FAF9F6]/65">
+                      {p.razorpay_payment_id || p.payment_id || p.subscription_id || p.id}
                     </td>
                     <td className="py-3 px-3">
                       <span

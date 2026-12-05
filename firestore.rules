@@ -396,6 +396,24 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || (isAuthenticated() && resource.data.user_id == request.auth.uid);
       allow write: if isSuperAdmin();
     }
+    match /subscription_settings/{docId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+    match /verification_payments/{vpId} {
+      allow read: if isSuperAdmin() || (isAuthenticated() && (
+        resource.data.user_id == request.auth.uid ||
+        resource.data.customer_uid == request.auth.uid
+      ));
+      allow write: if isSuperAdmin();
+    }
+    match /refunds/{refundId} {
+      allow read: if isSuperAdmin() || (isAuthenticated() && (
+        resource.data.user_id == request.auth.uid ||
+        resource.data.customer_uid == request.auth.uid
+      ));
+      allow write: if isSuperAdmin();
+    }
     match /email_notifications/{nid} {
       allow read, write: if isSuperAdmin();
     }

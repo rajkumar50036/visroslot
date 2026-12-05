@@ -322,11 +322,22 @@ export async function sendPaymentConfirmationEmail(
 }
 
 export type LifecycleEventType =
+  | "VERIFICATION_PAYMENT_SUCCESSFUL"
   | "TRIAL_ACTIVATED"
+  | "TRIAL_REMINDER_3DAY"
+  | "TRIAL_REMINDER_5DAY"
+  | "TRIAL_REMINDER_FINAL"
+  | "AUTOPAY_AUTHORIZED"
+  | "FIRST_MONTHLY_PAYMENT_SUCCESS"
+  | "MONTHLY_RENEWAL_SUCCESS"
   | "REFUND_INITIATED"
+  | "REFUND_PROCESSING"
+  | "REFUND_PROCESSED"
   | "REFUND_COMPLETED"
   | "REFUND_FAILED"
   | "RECURRING_PAYMENT_FAILED"
+  | "PLAN_UPGRADED"
+  | "PLAN_DOWNGRADED"
   | "SUBSCRIPTION_CANCELLED";
 
 export interface LifecycleNotificationParams {
@@ -417,6 +428,72 @@ export async function sendLifecycleNotificationEmail(
       badge: "Cancelled",
       heading: "Your recurring AutoPay has been cancelled",
       body: `Your VISROSLOT AutoPay subscription has been cancelled. Your workspace data remains safely preserved and you can reactivate anytime from your billing dashboard.`,
+    },
+    VERIFICATION_PAYMENT_SUCCESSFUL: {
+      subject: "₹2 Verification Payment Successful – VISROSLOT",
+      badge: "Verified ₹2",
+      heading: "Verification payment received",
+      body: `Your ₹2 verification payment has been verified successfully. Your automatic full ₹2 refund is being initiated immediately.`,
+    },
+    REFUND_PROCESSING: {
+      subject: "₹2 Verification Refund Processing – VISROSLOT",
+      badge: "Refund Processing",
+      heading: "Your ₹2 refund is processing",
+      body: `Your automatic ₹2 verification refund is currently being processed by Razorpay and your bank. Bank credit timing depends on your payment method.`,
+    },
+    REFUND_PROCESSED: {
+      subject: "₹2 Verification Refund Processed – VISROSLOT",
+      badge: "Refund Processed",
+      heading: "Your ₹2 refund has been processed",
+      body: `Your automatic ₹2 verification refund has been processed by Razorpay. Please check your bank/UPI statement for credit.`,
+    },
+    TRIAL_REMINDER_3DAY: {
+      subject: "Day 3 Trial Reminder – VISROSLOT 7-Day Free Trial",
+      badge: "Trial Reminder",
+      heading: "You are on Day 3 of your free trial",
+      body: `Enjoy your VISROSLOT 7-day free trial at ₹0. Your first monthly subscription charge of ${params.amountRupees ? `₹${params.amountRupees}` : "your plan price"} is scheduled only after Day 7 (${params.nextBillingDate || "after trial expiry"}), and you can cancel anytime before then.`,
+    },
+    TRIAL_REMINDER_5DAY: {
+      subject: "Day 5 Trial Reminder – VISROSLOT 7-Day Free Trial",
+      badge: "Trial Reminder",
+      heading: "Two days left in your free trial",
+      body: `Your VISROSLOT 7-day free trial ends soon. No subscription charge applies during the trial. Unless cancelled, your authorized monthly AutoPay will process ${params.amountRupees ? `₹${params.amountRupees}` : "your plan price"} on ${params.nextBillingDate || "your first billing date"}.`,
+    },
+    TRIAL_REMINDER_FINAL: {
+      subject: "Final Trial Reminder – Billing Starts Tomorrow – VISROSLOT",
+      badge: "Final Trial Day",
+      heading: "Tomorrow is your first monthly billing date",
+      body: `Today is the final day (Day 7) of your free trial. Tomorrow (${params.nextBillingDate || "Day 8"}), your first monthly subscription payment of ${params.amountRupees ? `₹${params.amountRupees}` : "your plan price"} will be collected via AutoPay unless cancelled today.`,
+    },
+    AUTOPAY_AUTHORIZED: {
+      subject: "Monthly AutoPay Authorized – VISROSLOT",
+      badge: "AutoPay Active",
+      heading: "Recurring AutoPay authorization confirmed",
+      body: `Your Razorpay monthly AutoPay mandate is active for ${params.planName || "your selected plan"} (${params.amountRupees ? `₹${params.amountRupees}/month` : "monthly billing"}). First billing date: ${params.nextBillingDate || "scheduled per plan"}.`,
+    },
+    FIRST_MONTHLY_PAYMENT_SUCCESS: {
+      subject: "First Monthly Subscription Payment Successful – VISROSLOT",
+      badge: "Subscription Paid",
+      heading: "Your monthly subscription is now active",
+      body: `Your first monthly subscription payment${params.amountRupees ? ` of ₹${params.amountRupees}` : ""} succeeded. Next monthly renewal: ${params.nextBillingDate || "next month"}.`,
+    },
+    MONTHLY_RENEWAL_SUCCESS: {
+      subject: "Monthly AutoPay Renewal Successful – VISROSLOT",
+      badge: "Renewal Paid",
+      heading: "Monthly subscription renewed automatically",
+      body: `Your monthly VISROSLOT AutoPay renewal${params.amountRupees ? ` of ₹${params.amountRupees}` : ""} has been collected. Next billing date: ${params.nextBillingDate || "next month"}.`,
+    },
+    PLAN_UPGRADED: {
+      subject: "Subscription Plan Upgraded – VISROSLOT",
+      badge: "Plan Upgraded",
+      heading: "Your VISROSLOT plan has been upgraded",
+      body: `Your subscription has been upgraded to ${params.planName || "the new plan"}${params.amountRupees ? ` (₹${params.amountRupees}/month)` : ""}. No new trial applies to existing customers.`,
+    },
+    PLAN_DOWNGRADED: {
+      subject: "Subscription Plan Downgrade Scheduled – VISROSLOT",
+      badge: "Plan Updated",
+      heading: "Your VISROSLOT plan downgrade is updated",
+      body: `Your subscription has been updated to ${params.planName || "the selected plan"}${params.amountRupees ? ` (₹${params.amountRupees}/month)` : ""}. No new trial applies to existing customers.`,
     },
   };
 

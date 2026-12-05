@@ -186,13 +186,13 @@ export default function SuperAdminPaymentsPage() {
 
         <div className="p-5 rounded-xl bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630]">
           <div className="text-xs font-medium text-[#161B18]/65 dark:text-[#FAF9F6]/65">
-            Active Subscriptions &amp; Mandates
+            Customer Classification &amp; Active Mandates
           </div>
           <div className="font-display text-2xl font-bold text-[#161B18] dark:text-white mt-1">
             {counts.activePayingSubscriptions} Paid • {counts.activeTrials} Trials
           </div>
           <div className="text-xs text-[#161B18]/60 dark:text-[#FAF9F6]/60 mt-1">
-            {counts.activeAutoPayMandates} AutoPay active • {counts.upcomingRenewalsNext7Days} renewing in 7d
+            New: {counts.newCustomers ?? 0} • Existing: {counts.existingCustomers ?? 0} • Trial Used: {counts.trialUsedCustomers ?? 0} • {counts.activeAutoPayMandates} AutoPay active
           </div>
         </div>
 
@@ -201,10 +201,10 @@ export default function SuperAdminPaymentsPage() {
             ₹2 Verification Refunds
           </div>
           <div className="font-display text-2xl font-bold text-[#161B18] dark:text-white mt-1">
-            {counts.tokenRefundsCompleted} Completed
+            {counts.tokenRefundsCompleted} Refund Processed
           </div>
           <div className="text-xs mt-1 flex items-center gap-2">
-            <span className="text-amber-600">{counts.tokenRefundsInitiatedOrProcessing} in progress</span>
+            <span className="text-amber-600">{counts.tokenRefundsInitiatedOrProcessing} pending refunds</span>
             <span>•</span>
             <span className={counts.tokenRefundsFailed > 0 ? "text-rose-600 font-semibold" : "text-[#161B18]/60"}>
               {counts.tokenRefundsFailed} failed

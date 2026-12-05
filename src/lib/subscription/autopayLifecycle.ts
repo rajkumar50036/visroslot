@@ -20,10 +20,18 @@ export type CanonicalPlanId = "professional" | "business";
 export type BillingCycle = "monthly" | "yearly";
 
 export type RefundStatusCode =
+  | "VERIFICATION_PAYMENT_SUCCESSFUL"
   | "REFUND_INITIATED"
   | "REFUND_PROCESSING"
   | "REFUND_COMPLETED"
   | "REFUND_FAILED";
+
+export type CanonicalRefundLabel =
+  | "Verification Payment Successful"
+  | "Refund Initiated"
+  | "Refund Processing"
+  | "Refund Processed"
+  | "Refund Failed";
 
 export interface TrustedPlanPricing {
   planId: CanonicalPlanId;
@@ -133,24 +141,27 @@ export function validateRazorpayPaymentAmountAndCurrency(
  */
 export function normalizeRefundStatus(rawStatus?: string | null): {
   code: RefundStatusCode;
-  label: "Refund initiated" | "Refund processing" | "Refund completed" | "Refund unsuccessful";
+  label: CanonicalRefundLabel;
 } {
   const s = String(rawStatus || "").toLowerCase().trim();
+  if (s === "verification_payment_successful" || s === "payment_successful" || s === "verified") {
+    return { code: "VERIFICATION_PAYMENT_SUCCESSFUL", label: "Verification Payment Successful" };
+  }
   if (
     s === "processed" ||
     s === "refund_completed" ||
     s === "refund_processed" ||
     s === "completed"
   ) {
-    return { code: "REFUND_COMPLETED", label: "Refund completed" };
+    return { code: "REFUND_COMPLETED", label: "Refund Processed" };
   }
   if (s === "failed" || s === "refund_failed" || s === "unsuccessful") {
-    return { code: "REFUND_FAILED", label: "Refund unsuccessful" };
+    return { code: "REFUND_FAILED", label: "Refund Failed" };
   }
   if (s === "pending" || s === "processing" || s === "refund_processing" || s === "pending_settlement") {
-    return { code: "REFUND_PROCESSING", label: "Refund processing" };
+    return { code: "REFUND_PROCESSING", label: "Refund Processing" };
   }
-  return { code: "REFUND_INITIATED", label: "Refund initiated" };
+  return { code: "REFUND_INITIATED", label: "Refund Initiated" };
 }
 
 /**
@@ -213,6 +224,8 @@ export interface TrialEligibilityResult {
   reason: string;
   flowVersion: typeof BILLING_FLOW_VERSION | typeof LEGACY_FLOW_VERSION;
   blockedBy?: string;
+  uncertainIdentity?: boolean;
+  requiresVerification?: boolean;
 }
 
 /**
@@ -225,8 +238,11 @@ export async function checkTrialEligibility(params: {
   businessId?: string | null;
   email?: string | null;
   phone?: string | null;
+  allowActiveVerificationReuse?: boolean;
 }): Promise<TrialEligibilityResult> {
-  const { db, userId, businessId, email, phone } = params;
+  const { db, userId, businessId, email, phone, allowActiveVerificationReuse } = params;
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const normalizedPhone = String(phone || "").replace(/\D/g, "");
 
   if (!db) {
     return {
@@ -350,7 +366,15 @@ export async function checkTrialEligibility(params: {
 
       if (!priorAuto.empty) {
         const aData = priorAuto.docs[0].data();
-        if (aData?.mandate_status === "AUTHORIZED" || aData?.verification_payment_ref) {
+        const isCompletedAutoPay = Boolean(
+          String(aData?.authorization_ref || "").startsWith("sub_") ||
+            String(aData?.subscription_id || "").startsWith("sub_")
+        );
+        if (
+          isCompletedAutoPay ||
+          (!allowActiveVerificationReuse &&
+            (aData?.mandate_status === "AUTHORIZED" || aData?.verification_payment_ref))
+        ) {
           return {
             eligible: false,
             isExistingCustomer: true,
@@ -376,6 +400,32 @@ export async function checkTrialEligibility(params: {
       }
     }
 
+    // 2.5 Check `verification_payments` & `refunds` for prior ₹2 verification history by userId/email/phone
+    if (userId || normalizedEmail || normalizedPhone) {
+      const vpChecks: Array<Promise<any>> = [];
+      if (userId) vpChecks.push(db.collection("verification_payments").where("user_id", "==", userId).get());
+      if (normalizedEmail) vpChecks.push(db.collection("verification_payments").where("customer_email", "==", normalizedEmail).get());
+      if (normalizedPhone) vpChecks.push(db.collection("verification_payments").where("customer_phone", "==", normalizedPhone).get());
+      const vpSnaps = await Promise.all(vpChecks);
+      const hasPriorVp = vpSnaps.some((s: any) =>
+        s?.docs?.some((d: any) => {
+          const st = String(d.data()?.payment_status || "").toUpperCase();
+          return st === "SUCCESS" || st === "VERIFIED" || st === "CAPTURED" || Boolean(d.data()?.trial_consumed);
+        })
+      );
+      if (hasPriorVp && !allowActiveVerificationReuse) {
+        // Note: a customer in Step 1 -> Step 2 (verified ₹2 today without an active trial/sub yet)
+        // must still be allowed to complete Step 2 AutoPay setup if `allowActiveVerificationReuse` is set.
+        return {
+          eligible: false,
+          isExistingCustomer: true,
+          reason: "Prior ₹2 verification or trial history found on this account; existing customer billing applies.",
+          flowVersion: BILLING_FLOW_VERSION,
+          blockedBy: "prior_verification_payment",
+        };
+      }
+    }
+
     // 3. Check privacy-preserving hashed fingerprints against `trial_eligibility`
     // Prevents repeated trial claims across deleted accounts / recreated stores.
     const fingerprints = computeEligibilityFingerprints({ userId, email, phone });
@@ -394,12 +444,33 @@ export async function checkTrialEligibility(params: {
           };
         }
       }
+    } else {
+      // Identity cannot be reliably checked -> flag for verification instead of blindly granting trial
+      return {
+        eligible: false,
+        isExistingCustomer: false,
+        uncertainIdentity: true,
+        reason: "Verified email, phone, or customer ID is required to verify trial eligibility.",
+        flowVersion: BILLING_FLOW_VERSION,
+        blockedBy: "uncertain_identity",
+      };
+    }
+
+    const globalSettings = await getSubscriptionSettings(db).catch(() => DEFAULT_SUBSCRIPTION_SETTINGS);
+    if (!globalSettings.trialEnabled) {
+      return {
+        eligible: false,
+        isExistingCustomer: false,
+        reason: "Free trials are currently paused by the platform owner; direct monthly subscription applies.",
+        flowVersion: BILLING_FLOW_VERSION,
+        blockedBy: "owner_trial_disabled",
+      };
     }
 
     return {
       eligible: true,
       isExistingCustomer: false,
-      reason: "Eligible new customer for 7-day free trial with ₹2 refundable verification.",
+      reason: `Eligible new customer for ${globalSettings.trialDurationDays}-day free trial with ₹2 refundable verification.`,
       flowVersion: BILLING_FLOW_VERSION,
     };
   } catch (err: any) {
@@ -570,7 +641,7 @@ export async function recordVerificationRefundOutcome(
           id: `autopay_${businessId}`,
           business_id: businessId,
           user_id: userId || null,
-          authorization_ref: subscriptionId || paymentId,
+          authorization_ref: subscriptionId || null,
           verification_deduction_amount: VERIFICATION_TOKEN_RUPEES,
           verification_payment_ref: paymentId,
           automatic_refund_ref: refundId,
@@ -774,6 +845,19 @@ export function computeAdminSubscriptionMetrics(params: {
     (r) => r.status_code === "REFUND_FAILED"
   );
 
+  const trialUsedCustomers = businesses.filter((b) => {
+    const st = String(b.subscriptionStatus || b.subscription_status || "").toUpperCase();
+    return b.trial_used === true && st !== "TRIALING";
+  });
+  const existingCustomers = businesses.filter((b) => {
+    const st = String(b.subscriptionStatus || b.subscription_status || "").toUpperCase();
+    return Boolean(b.trial_used || b.payment_verified || b.lifetime_free || ["ACTIVE", "TRIALING", "CANCELLED", "EXPIRED", "HALTED", "PAST_DUE"].includes(st));
+  });
+  const newCustomers = businesses.filter((b) => {
+    const st = String(b.subscriptionStatus || b.subscription_status || "").toUpperCase();
+    return !b.trial_used && !b.payment_verified && !b.lifetime_free && !["ACTIVE", "TRIALING", "CANCELLED", "EXPIRED", "HALTED", "PAST_DUE"].includes(st);
+  });
+
   return {
     revenue: {
       grossCollections,
@@ -797,6 +881,9 @@ export function computeAdminSubscriptionMetrics(params: {
       tokenRefundsInitiatedOrProcessing: initiatedOrProcessingRefunds.length,
       tokenRefundsCompleted: completedRefunds.length,
       tokenRefundsFailed: failedRefunds.length,
+      newCustomers: newCustomers.length,
+      existingCustomers: existingCustomers.length,
+      trialUsedCustomers: trialUsedCustomers.length,
     },
     lists: {
       commercialPayments,
@@ -1513,5 +1600,404 @@ export async function verifyPostTrialDeductionAndEnforcePause(params: {
     alertAction: "RENEW_OR_UPGRADE",
     razorpayLiveStatus,
     dataPreserved: true,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// SUBSCRIPTION SETTINGS, CUSTOMER CLASSIFICATION & ₹2 VERIFICATION / REFUNDS
+// ---------------------------------------------------------------------------
+
+export interface SubscriptionSettings {
+  trialEnabled: boolean;
+  trialDurationDays: number;
+  autoPayEnabled: boolean;
+  defaultBillingCycle: "monthly";
+  starterMonthlyRupees: number;
+  premiumMonthlyRupees: number;
+  starterYearlyRupees: number;
+  premiumYearlyRupees: number;
+  gracePeriodDays: number;
+  retryMaxAttempts: number;
+  retryIntervalHours: number;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export const DEFAULT_SUBSCRIPTION_SETTINGS: SubscriptionSettings = {
+  trialEnabled: true,
+  trialDurationDays: TRIAL_DURATION_DAYS,
+  autoPayEnabled: true,
+  defaultBillingCycle: "monthly",
+  starterMonthlyRupees: 499,
+  premiumMonthlyRupees: 999,
+  starterYearlyRupees: 4990,
+  premiumYearlyRupees: 9990,
+  gracePeriodDays: 3,
+  retryMaxAttempts: 3,
+  retryIntervalHours: 24,
+};
+
+export async function getSubscriptionSettings(db: DbLike | null): Promise<SubscriptionSettings> {
+  if (!db) return { ...DEFAULT_SUBSCRIPTION_SETTINGS };
+  try {
+    const snap = await db.collection("subscription_settings").doc("global").get();
+    if (!snap.exists) return { ...DEFAULT_SUBSCRIPTION_SETTINGS };
+    const data = snap.data() || {};
+    const parseNum = (val: unknown, fallback: number, min = 0) => {
+      const n = Number(val);
+      return Number.isFinite(n) && n >= min ? n : fallback;
+    };
+    return {
+      trialEnabled: data.trialEnabled !== undefined ? Boolean(data.trialEnabled) : DEFAULT_SUBSCRIPTION_SETTINGS.trialEnabled,
+      trialDurationDays: parseNum(data.trialDurationDays, DEFAULT_SUBSCRIPTION_SETTINGS.trialDurationDays, 0),
+      autoPayEnabled: data.autoPayEnabled !== undefined ? Boolean(data.autoPayEnabled) : DEFAULT_SUBSCRIPTION_SETTINGS.autoPayEnabled,
+      defaultBillingCycle: "monthly",
+      starterMonthlyRupees: parseNum(data.starterMonthlyRupees, DEFAULT_SUBSCRIPTION_SETTINGS.starterMonthlyRupees, 1),
+      premiumMonthlyRupees: parseNum(data.premiumMonthlyRupees, DEFAULT_SUBSCRIPTION_SETTINGS.premiumMonthlyRupees, 1),
+      starterYearlyRupees: parseNum(data.starterYearlyRupees, DEFAULT_SUBSCRIPTION_SETTINGS.starterYearlyRupees, 1),
+      premiumYearlyRupees: parseNum(data.premiumYearlyRupees, DEFAULT_SUBSCRIPTION_SETTINGS.premiumYearlyRupees, 1),
+      gracePeriodDays: parseNum(data.gracePeriodDays, DEFAULT_SUBSCRIPTION_SETTINGS.gracePeriodDays, 0),
+      retryMaxAttempts: parseNum(data.retryMaxAttempts, DEFAULT_SUBSCRIPTION_SETTINGS.retryMaxAttempts, 1),
+      retryIntervalHours: parseNum(data.retryIntervalHours, DEFAULT_SUBSCRIPTION_SETTINGS.retryIntervalHours, 1),
+      updatedAt: data.updatedAt || undefined,
+      updatedBy: data.updatedBy || undefined,
+    };
+  } catch {
+    return { ...DEFAULT_SUBSCRIPTION_SETTINGS };
+  }
+}
+
+export async function saveSubscriptionSettings(
+  db: DbLike | null,
+  patch: Partial<SubscriptionSettings>,
+  updatedBy: string
+): Promise<SubscriptionSettings> {
+  const current = await getSubscriptionSettings(db);
+  const clamp = (val: unknown, fallback: number, min: number, max: number) => {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+  };
+  const next: SubscriptionSettings = {
+    trialEnabled: patch.trialEnabled !== undefined ? Boolean(patch.trialEnabled) : current.trialEnabled,
+    trialDurationDays: clamp(patch.trialDurationDays, current.trialDurationDays, 0, 90),
+    autoPayEnabled: patch.autoPayEnabled !== undefined ? Boolean(patch.autoPayEnabled) : current.autoPayEnabled,
+    defaultBillingCycle: "monthly",
+    starterMonthlyRupees: clamp(patch.starterMonthlyRupees, current.starterMonthlyRupees, 1, 100000),
+    premiumMonthlyRupees: clamp(patch.premiumMonthlyRupees, current.premiumMonthlyRupees, 1, 100000),
+    starterYearlyRupees: clamp(patch.starterYearlyRupees, current.starterYearlyRupees, 1, 1000000),
+    premiumYearlyRupees: clamp(patch.premiumYearlyRupees, current.premiumYearlyRupees, 1, 1000000),
+    gracePeriodDays: clamp(patch.gracePeriodDays, current.gracePeriodDays, 0, 30),
+    retryMaxAttempts: clamp(patch.retryMaxAttempts, current.retryMaxAttempts, 1, 10),
+    retryIntervalHours: clamp(patch.retryIntervalHours, current.retryIntervalHours, 1, 168),
+    updatedAt: new Date().toISOString(),
+    updatedBy,
+  };
+  if (db) {
+    await db.collection("subscription_settings").doc("global").set(next, { merge: true });
+  }
+  return next;
+}
+
+export function resolveDynamicPlanPricing(
+  planInput?: string | null,
+  cycleInput?: string | null,
+  settings?: SubscriptionSettings
+) {
+  const base = resolveTrustedPlanPricing(planInput, cycleInput);
+  if (!settings) {
+    return {
+      ...base,
+      canonicalPlanId: base.planId,
+      planName: base.displayName,
+      billingCycle: base.cycle,
+      amountRupees: base.amountInRupees,
+      amountPaise: base.amountInPaise,
+    };
+  }
+  let amountInRupees = base.amountInRupees;
+  if (base.planId === "professional" && base.cycle === "monthly") {
+    amountInRupees = settings.starterMonthlyRupees;
+  } else if (base.planId === "business" && base.cycle === "monthly") {
+    amountInRupees = settings.premiumMonthlyRupees;
+  } else if (base.planId === "professional" && base.cycle === "yearly") {
+    amountInRupees = settings.starterYearlyRupees;
+  } else if (base.planId === "business" && base.cycle === "yearly") {
+    amountInRupees = settings.premiumYearlyRupees;
+  }
+  return {
+    ...base,
+    canonicalPlanId: base.planId,
+    planName: base.displayName,
+    billingCycle: base.cycle,
+    amountInRupees,
+    amountInPaise: Math.round(amountInRupees * 100),
+    amountRupees: amountInRupees,
+    amountPaise: Math.round(amountInRupees * 100),
+  };
+}
+
+export function mapToCanonicalFiveRefundLabel(rawStatus?: string | null): {
+  code: RefundStatusCode;
+  label: CanonicalRefundLabel;
+} {
+  const s = String(rawStatus || "").toLowerCase().trim();
+  if (s === "verification_payment_successful" || s === "payment_successful" || s === "verified") {
+    return { code: "VERIFICATION_PAYMENT_SUCCESSFUL", label: "Verification Payment Successful" };
+  }
+  if (s === "processed" || s === "completed" || s === "refund_completed" || s === "refund_processed") {
+    return { code: "REFUND_COMPLETED", label: "Refund Processed" };
+  }
+  if (s === "failed" || s === "refund_failed") {
+    return { code: "REFUND_FAILED", label: "Refund Failed" };
+  }
+  if (s === "processing" || s === "pending" || s === "refund_processing") {
+    return { code: "REFUND_PROCESSING", label: "Refund Processing" };
+  }
+  return { code: "REFUND_INITIATED", label: "Refund Initiated" };
+}
+
+export async function syncVerificationAndRefundRecords(params: {
+  db: DbLike | null;
+  paymentId: string;
+  orderId?: string | null;
+  userId?: string | null;
+  businessId?: string | null;
+  customerEmail?: string | null;
+  customerPhone?: string | null;
+  razorpayCustomerId?: string | null;
+  planName?: string | null;
+  amountPaise?: number;
+  paymentVerified: boolean;
+  refundId?: string | null;
+  refundStatusRaw?: string | null;
+  refundError?: string | null;
+  trialConsumed?: boolean;
+}) {
+  const { db, paymentId } = params;
+  const nowIso = new Date().toISOString();
+  const norm = params.paymentVerified && !params.refundId && !params.refundStatusRaw && !params.refundError
+    ? mapToCanonicalFiveRefundLabel("verification_payment_successful")
+    : mapToCanonicalFiveRefundLabel(params.refundStatusRaw || (params.refundError ? "failed" : "initiated"));
+
+  if (db && paymentId) {
+    await db
+      .collection("verification_payments")
+      .doc(paymentId)
+      .set(
+        {
+          id: paymentId,
+          payment_id: paymentId,
+          order_id: params.orderId || null,
+          user_id: params.userId || null,
+          customer_uid: params.userId || null,
+          business_id: params.businessId || null,
+          customer_email: params.customerEmail || null,
+          customer_phone: params.customerPhone || null,
+          razorpay_customer_id: params.razorpayCustomerId || null,
+          plan_name: params.planName || null,
+          amount_paise: params.amountPaise || VERIFICATION_TOKEN_PAISE,
+          amount: VERIFICATION_TOKEN_RUPEES,
+          currency: "INR",
+          payment_status: params.paymentVerified ? "VERIFIED" : "PENDING",
+          status_code: norm.code,
+          status_label: norm.label,
+          refund_id: params.refundId || null,
+          trial_consumed: params.trialConsumed === true,
+          updated_at: nowIso,
+          created_at: nowIso,
+        },
+        { merge: true }
+      )
+      .catch(() => {});
+
+    if (params.refundId || params.refundStatusRaw || params.refundError) {
+      const refundDocId = params.refundId || `ref_for_${paymentId}`;
+      await db
+        .collection("refunds")
+        .doc(refundDocId)
+        .set(
+          {
+            id: refundDocId,
+            refund_id: params.refundId || null,
+            original_payment_id: paymentId,
+            order_id: params.orderId || null,
+            user_id: params.userId || null,
+            customer_uid: params.userId || null,
+            business_id: params.businessId || null,
+            amount_paise: VERIFICATION_TOKEN_PAISE,
+            amount: VERIFICATION_TOKEN_RUPEES,
+            currency: "INR",
+            refund_type: "FULL",
+            refund_status_code: norm.code,
+            refund_status_label: norm.label,
+            razorpay_refund_status: params.refundStatusRaw || null,
+            error_message: params.refundError || null,
+            updated_at: nowIso,
+            created_at: nowIso,
+          },
+          { merge: true }
+        )
+        .catch(() => {});
+    }
+  }
+
+  return norm;
+}
+
+export type CustomerCategory =
+  | "NEW_ELIGIBLE"
+  | "EXISTING_CUSTOMER"
+  | "EXISTING_ACTIVE_SUBSCRIBER";
+
+export async function classifyCustomerForSubscription(params: {
+  db: DbLike | null;
+  userId?: string | null;
+  businessId?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  requestedPlan?: string | null;
+  requestedCycle?: string | null;
+}) {
+  const { db, userId, businessId, email, phone } = params;
+  const settings = await getSubscriptionSettings(db);
+  const pricing = resolveDynamicPlanPricing(
+    params.requestedPlan || "professional",
+    params.requestedCycle || settings.defaultBillingCycle,
+    settings
+  );
+
+  let activeSubscription: any = null;
+  let razorpayCustomerId: string | null = null;
+  let latestVerification: any = null;
+  let hasValidMandate = false;
+  let hasAnyHistory = false;
+
+  if (db && (userId || businessId || email || phone)) {
+    // Look up existing subscriptions for this user or business
+    const subQueries: Array<Promise<any>> = [];
+    if (businessId) subQueries.push(db.collection("subscriptions").where("business_id", "==", businessId).get());
+    if (userId) subQueries.push(db.collection("subscriptions").where("user_id", "==", userId).get());
+    const subSnaps = await Promise.all(subQueries);
+    const seenIds = new Set<string>();
+    const subs: any[] = [];
+    for (const snap of subSnaps) {
+      for (const doc of snap?.docs || []) {
+        if (!seenIds.has(doc.id)) {
+          seenIds.add(doc.id);
+          subs.push({ id: doc.id, ...doc.data() });
+        }
+      }
+    }
+    subs.sort((a, b) => String(b.updated_at || b.created_at || "").localeCompare(String(a.updated_at || a.created_at || "")));
+
+    for (const s of subs) {
+      if (s.razorpay_customer_id && !razorpayCustomerId) razorpayCustomerId = s.razorpay_customer_id;
+      const st = String(s.subscriptionStatus || s.status || "").toUpperCase();
+      if (st && st !== "CREATED" && st !== "PENDING_AUTHORIZATION") hasAnyHistory = true;
+      if (st === "ACTIVE" || st === "TRIALING" || st === "PAST_DUE") {
+        if (!activeSubscription) activeSubscription = s;
+        const ms = String(s.mandateStatus || "").toUpperCase();
+        if (ms === "AUTHORIZED" || s.auto_debit_enabled === true) {
+          hasValidMandate = true;
+        }
+      }
+    }
+
+    if (userId) {
+      const [userDoc, vpSnap] = await Promise.all([
+        db.collection("users").doc(userId).get().catch(() => null),
+        db.collection("verification_payments").where("user_id", "==", userId).get().catch(() => null),
+      ]);
+      const uData = userDoc?.exists ? userDoc.data() || {} : {};
+      if (!razorpayCustomerId && (uData.razorpayCustomerId || uData.razorpay_customer_id)) {
+        razorpayCustomerId = uData.razorpayCustomerId || uData.razorpay_customer_id;
+      }
+      const vpList = (vpSnap?.docs || [])
+        .map((d: any) => ({ id: d.id, ...d.data() }))
+        .sort((a: any, b: any) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+      if (vpList.length > 0) {
+        latestVerification = vpList[0];
+        if (!razorpayCustomerId && latestVerification.razorpay_customer_id) {
+          razorpayCustomerId = latestVerification.razorpay_customer_id;
+        }
+      }
+    }
+  }
+
+  // Allow reusing an unused ₹2 verification created during Step 1 of the current new signup
+  const hasUnusedVerified2Rs =
+    Boolean(latestVerification) &&
+    String(latestVerification.payment_status || "").toUpperCase() === "VERIFIED" &&
+    latestVerification.trial_consumed !== true &&
+    !activeSubscription &&
+    !hasAnyHistory;
+
+  const eligibility = await checkTrialEligibility({
+    db,
+    userId,
+    businessId,
+    email,
+    phone,
+    allowActiveVerificationReuse: hasUnusedVerified2Rs,
+  } as any);
+
+  let category: CustomerCategory = "EXISTING_CUSTOMER";
+  if (activeSubscription) {
+    category = "EXISTING_ACTIVE_SUBSCRIBER";
+  } else if (eligibility.eligible && settings.trialEnabled) {
+    category = "NEW_ELIGIBLE";
+  } else {
+    category = "EXISTING_CUSTOMER";
+  }
+
+  const trialDays = category === "NEW_ELIGIBLE" ? settings.trialDurationDays : 0;
+  const firstBillingDate = new Date(Date.now() + trialDays * 86400 * 1000).toISOString();
+
+  return {
+    category,
+    isNewCustomer: category === "NEW_ELIGIBLE",
+    isExistingCustomer: category !== "NEW_ELIGIBLE",
+    hasActiveSubscription: Boolean(activeSubscription),
+    trialEligible: category === "NEW_ELIGIBLE",
+    trialDurationDays: trialDays,
+    requiresTwoStepVerification: category === "NEW_ELIGIBLE",
+    uncertainIdentity: Boolean((eligibility as any).uncertainIdentity),
+    eligibilityReason: eligibility.reason,
+    blockedBy: eligibility.blockedBy || null,
+    razorpayCustomerId,
+    hasValidMandate,
+    activeSubscription: activeSubscription
+      ? {
+          id: activeSubscription.id,
+          planId: activeSubscription.plan_id,
+          planName: activeSubscription.plan_name || pricing.displayName,
+          status: activeSubscription.subscriptionStatus || activeSubscription.status,
+          billingCycle: activeSubscription.billing_cycle || "monthly",
+          mandateStatus: activeSubscription.mandateStatus || null,
+          nextBillingDate: activeSubscription.nextRenewalAt || activeSubscription.expires_at || null,
+          razorpaySubscriptionId: activeSubscription.razorpay_subscription_id || null,
+          trialStartDate: activeSubscription.trial_start_at || activeSubscription.trial_started_at || null,
+          trialExpiryDate: activeSubscription.trial_ends_at || null,
+          cancellationStatus: activeSubscription.cancellationStatus || (activeSubscription.cancel_at_cycle_end ? "CANCELLED" : "ACTIVE"),
+        }
+      : null,
+    latestVerification,
+    hasUnusedVerified2Rs,
+    planDisclosure: {
+      planId: pricing.canonicalPlanId,
+      planName: pricing.planName,
+      monthlyPriceRupees: pricing.amountRupees,
+      billingCycle: pricing.billingCycle,
+      trialEligible: category === "NEW_ELIGIBLE",
+      trialDurationDays: trialDays,
+      firstBillingDate,
+      monthlyRenewalAmountRupees: pricing.amountRupees,
+      verificationFeeRupees: category === "NEW_ELIGIBLE" ? VERIFICATION_TOKEN_RUPEES : 0,
+      cancellationConditions:
+        category === "NEW_ELIGIBLE"
+          ? `Cancel anytime during your ${trialDays}-day free trial with zero subscription charges, or anytime after billing starts before the next monthly renewal date.`
+          : "Cancel anytime from your Subscription Settings to stop future monthly renewals at the end of your current billing cycle.",
+    },
+    settings,
   };
 }

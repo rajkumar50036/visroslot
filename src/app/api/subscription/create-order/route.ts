@@ -9,6 +9,7 @@ import {
   createRazorpaySubscription,
   createRazorpayOrder,
   fetchRazorpaySubscription,
+  getOrCreateRazorpayCustomer,
 } from "@/lib/subscription/razorpayServer";
 import {
   BILLING_FLOW_VERSION,
@@ -16,6 +17,9 @@ import {
   VERIFICATION_TOKEN_RUPEES,
   buildConsentStatementText,
   checkTrialEligibility,
+  classifyCustomerForSubscription,
+  getSubscriptionSettings,
+  resolveDynamicPlanPricing,
   resolveTrustedPlanPricing,
   saveBillingConsent,
 } from "@/lib/subscription/autopayLifecycle";
@@ -51,6 +55,11 @@ export async function POST(req: NextRequest) {
       consentText,
       customerEmail,
       customerPhone,
+      customerName,
+      flowPhase,
+      verificationPaymentId,
+      reauthorizeMandate = false,
+      allowPlanSwitch = false,
     } = body;
 
     const { db, isConfigured } = getFirebaseAdmin();
@@ -272,6 +281,280 @@ export async function POST(req: NextRequest) {
     }
 
     const keyId = config.keyId;
+
+    // 2-Step Separate Verification + AutoPay Authorization Flow
+    if (flowPhase === "VERIFICATION_2RS" || flowPhase === "AUTOPAY_AUTHORIZATION") {
+      const subSettings = await getSubscriptionSettings(db);
+      const dynPricing = resolveDynamicPlanPricing(plan, cycle, subSettings);
+      const classification = await classifyCustomerForSubscription({
+        db,
+        userId: authenticatedUserId,
+        businessId,
+        email: authUser.email || customerEmail || null,
+        phone: customerPhone || null,
+        requestedPlan: plan,
+        requestedCycle: cycle,
+      });
+
+      if (classification.hasActiveSubscription && !allowPlanSwitch && !reauthorizeMandate) {
+        return NextResponse.json(
+          {
+            error:
+              "An active subscription is already running on your account. Please use Upgrade, Downgrade, or Update Payment Details instead.",
+            existingActive: true,
+            classification,
+          },
+          { status: 409 }
+        );
+      }
+
+      if (flowPhase === "VERIFICATION_2RS") {
+        if (!classification.trialEligible || !subSettings.trialEnabled) {
+          return NextResponse.json(
+            {
+              error:
+                classification.eligibilityReason ||
+                "Free trial is only available to eligible new customers. Please proceed with monthly billing.",
+              trialEligible: false,
+              isExistingCustomer: true,
+              classification,
+            },
+            { status: 409 }
+          );
+        }
+
+        let razorpayCustomerId: string | null = classification.razorpayCustomerId || null;
+        if (!razorpayCustomerId) {
+          try {
+            const cust = await getOrCreateRazorpayCustomer({
+              name: customerName || authUser.email || "VISRO Customer",
+              email: authUser.email || customerEmail || undefined,
+              contact: customerPhone || undefined,
+              notes: { userId: authenticatedUserId, businessId: businessId || "" },
+            });
+            if (cust?.id) {
+              razorpayCustomerId = cust.id;
+              if (db && isConfigured) {
+                await db.collection("users").doc(authenticatedUserId).set(
+                  { razorpayCustomerId: cust.id, updatedAt: new Date().toISOString() },
+                  { merge: true }
+                ).catch(() => {});
+              }
+            }
+          } catch {
+            // Non-blocking customer pre-create; Step 2 ensures Razorpay customer exists
+          }
+        }
+
+        const rzpOrder = await createRazorpayOrder({
+          amountInPaise: VERIFICATION_TOKEN_PAISE,
+          currency: "INR",
+          receipt: `vis2rs_${String(authenticatedUserId).slice(0, 10)}_${Date.now()}`,
+          notes: {
+            type: "VISRO_2RS_VERIFICATION",
+            flowPhase: "VERIFICATION_2RS",
+            autoRefundToken: "true",
+            businessId: businessId || "",
+            userId: authenticatedUserId,
+            plan: dynPricing.planId,
+            cycle: dynPricing.cycle,
+            flowVersion: BILLING_FLOW_VERSION,
+          },
+        });
+
+        if (db && isConfigured) {
+          await db.collection("checkout_sessions").doc(rzpOrder.id).set({
+            id: rzpOrder.id,
+            flowPhase: "VERIFICATION_2RS",
+            user_id: authenticatedUserId,
+            business_id: businessId || null,
+            plan: dynPricing.planId,
+            cycle: dynPricing.cycle,
+            amountInPaise: VERIFICATION_TOKEN_PAISE,
+            razorpayCustomerId,
+            status: "CREATED_2RS_VERIFICATION",
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          });
+        }
+
+        return NextResponse.json({
+          success: true,
+          flowPhase: "VERIFICATION_2RS",
+          mode: "VERIFICATION_2RS",
+          keyId,
+          orderId: rzpOrder.id,
+          amountInPaise: VERIFICATION_TOKEN_PAISE,
+          amountRupees: VERIFICATION_TOKEN_RUPEES,
+          currency: "INR",
+          razorpayCustomerId,
+          classification,
+        });
+      }
+
+      // flowPhase === "AUTOPAY_AUTHORIZATION"
+      if (!subSettings.autoPayEnabled && !reauthorizeMandate) {
+        return NextResponse.json(
+          { error: "New AutoPay enrollments are temporarily paused by the platform owner." },
+          { status: 403 }
+        );
+      }
+
+      if (!consentAccepted) {
+        return NextResponse.json(
+          { error: "Explicit customer authorization consent is required before setting up monthly AutoPay." },
+          { status: 400 }
+        );
+      }
+
+      const isNewTrialAutoPay = classification.trialEligible && subSettings.trialEnabled;
+      let resolvedVpId: string | null =
+        typeof verificationPaymentId === "string" && verificationPaymentId.trim()
+          ? verificationPaymentId.trim()
+          : classification.latestVerification?.payment_id || null;
+
+      if (isNewTrialAutoPay) {
+        let verifiedVpFound = classification.hasUnusedVerified2Rs;
+        if (!verifiedVpFound && resolvedVpId && db && isConfigured) {
+          const vpDoc = await db.collection("verification_payments").doc(resolvedVpId).get().catch(() => null);
+          const vpData = vpDoc?.exists ? vpDoc.data() : null;
+          if (
+            vpData &&
+            vpData.user_id === authenticatedUserId &&
+            String(vpData.payment_status || "").toUpperCase() === "VERIFIED" &&
+            vpData.trial_consumed !== true
+          ) {
+            verifiedVpFound = true;
+          }
+        }
+        if (!verifiedVpFound) {
+          return NextResponse.json(
+            {
+              error: "Please complete the ₹2 verification payment first before authorizing monthly AutoPay.",
+              requiresVerification2Rs: true,
+            },
+            { status: 400 }
+          );
+        }
+      }
+
+      let razorpayCustomerId: string | null = classification.razorpayCustomerId || null;
+      if (!razorpayCustomerId) {
+        try {
+          const cust = await getOrCreateRazorpayCustomer({
+            name: customerName || authUser.email || "VISRO Customer",
+            email: authUser.email || customerEmail || undefined,
+            contact: customerPhone || undefined,
+            notes: { userId: authenticatedUserId, businessId: businessId || "" },
+          });
+          if (cust?.id) {
+            razorpayCustomerId = cust.id;
+            if (db && isConfigured) {
+              await db.collection("users").doc(authenticatedUserId).set(
+                { razorpayCustomerId: cust.id, updatedAt: new Date().toISOString() },
+                { merge: true }
+              ).catch(() => {});
+            }
+          }
+        } catch (custErr: any) {
+          console.warn("[AutoPay Customer Lookup Warning]:", custErr?.message);
+        }
+      }
+
+      const trustedPlanId = getRazorpayPlanId(dynPricing.planId, dynPricing.cycle);
+      if (!trustedPlanId) {
+        return NextResponse.json(
+          { error: `Razorpay subscription plan ID is not configured for ${dynPricing.displayName} (${dynPricing.cycle}).` },
+          { status: 503 }
+        );
+      }
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      const startAtSec = isNewTrialAutoPay ? nowSec + subSettings.trialDurationDays * 86400 : undefined;
+      const firstBillingIso = startAtSec
+        ? new Date(startAtSec * 1000).toISOString()
+        : new Date().toISOString();
+
+      const rzpSub = await createRazorpaySubscription({
+        planId: trustedPlanId,
+        customerId: razorpayCustomerId || undefined,
+        totalCount: dynPricing.cycle === "yearly" ? 10 : 60,
+        startAt: startAtSec,
+        notes: {
+          businessId: businessId || "",
+          userId: authenticatedUserId,
+          plan: dynPricing.planId,
+          cycle: dynPricing.cycle,
+          flowPhase: "AUTOPAY_AUTHORIZATION",
+          flowVersion: BILLING_FLOW_VERSION,
+          isTrial: isNewTrialAutoPay ? "true" : "false",
+          verificationPaymentId: resolvedVpId || "",
+          razorpayCustomerId: razorpayCustomerId || "",
+        },
+      });
+
+      const resolvedConsentText =
+        consentText || buildConsentStatementText(dynPricing.amountInRupees, dynPricing.cycle);
+
+      await saveBillingConsent({
+        db: isConfigured ? db : null,
+        businessId: businessId || null,
+        userId: authenticatedUserId,
+        planId: dynPricing.planId,
+        cycle: dynPricing.cycle,
+        amountRupees: dynPricing.amountInRupees,
+        consentText: resolvedConsentText,
+        accepted: true,
+        userAgent: req.headers.get("user-agent") || undefined,
+      }).catch(() => {});
+
+      if (db && isConfigured) {
+        const nowIso = new Date().toISOString();
+        await db.collection("subscriptions").doc(rzpSub.id).set(
+          {
+            id: rzpSub.id,
+            razorpay_subscription_id: rzpSub.id,
+            razorpay_plan_id: trustedPlanId,
+            razorpay_customer_id: razorpayCustomerId,
+            short_url: rzpSub.short_url || null,
+            business_id: businessId || null,
+            user_id: authenticatedUserId,
+            uid: authenticatedUserId,
+            plan_id: dynPricing.planId,
+            plan_name: dynPricing.displayName,
+            billing_cycle: dynPricing.cycle,
+            recurring_amount_rupees: dynPricing.amountInRupees,
+            is_trial: isNewTrialAutoPay,
+            trial_days: isNewTrialAutoPay ? subSettings.trialDurationDays : 0,
+            verification_payment_id: resolvedVpId || null,
+            status: "PENDING_AUTHORIZATION",
+            subscriptionStatus: "PENDING_AUTHORIZATION",
+            mandateStatus: "PENDING",
+            firstBillingDate: firstBillingIso,
+            flowVersion: BILLING_FLOW_VERSION,
+            created_at: nowIso,
+            updated_at: nowIso,
+          },
+          { merge: true }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        flowPhase: "AUTOPAY_AUTHORIZATION",
+        mode: isNewTrialAutoPay ? "TRIAL_AUTOPAY_SETUP" : "EXISTING_MONTHLY_AUTOPAY",
+        keyId,
+        subscriptionId: rzpSub.id,
+        shortUrl: rzpSub.short_url || null,
+        razorpayCustomerId,
+        trialEligible: isNewTrialAutoPay,
+        trialDurationDays: isNewTrialAutoPay ? subSettings.trialDurationDays : 0,
+        firstBillingDate: firstBillingIso,
+        recurringAmountRupees: dynPricing.amountInRupees,
+        verificationPaymentId: resolvedVpId,
+        classification,
+      });
+    }
     const trustedPlanId = getRazorpayPlanId(targetPlan, billingCycle);
     let razorpaySubscriptionId: string | null = null;
     let razorpayShortUrl: string | null = null;

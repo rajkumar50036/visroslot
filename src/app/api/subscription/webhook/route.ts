@@ -9,8 +9,10 @@ import {
 } from "@/lib/subscription/razorpayServer";
 import {
   VERIFICATION_TOKEN_PAISE,
+  getSubscriptionSettings,
   normalizeRefundStatus,
   recordVerificationRefundOutcome,
+  syncVerificationAndRefundRecords,
 } from "@/lib/subscription/autopayLifecycle";
 import {
   sendPaymentConfirmationEmail,
@@ -386,6 +388,25 @@ export async function POST(req: NextRequest) {
           }).catch((err) => {
             console.warn("[Webhook Renewal Email Warning]:", err.message);
           });
+
+          const isFirstMonthlyCharge = Number(sub?.paid_count || 1) <= 1;
+          sendLifecycleNotificationEmail({
+            eventType: isFirstMonthlyCharge ? "FIRST_MONTHLY_PAYMENT_SUCCESS" : "MONTHLY_RENEWAL_SUCCESS",
+            customerEmail: renewEmail,
+            customerName: busData?.name || "Business Owner",
+            businessName: busData?.name || "VISROSLOT Business",
+            planName:
+              targetPlan === "business"
+                ? "Business Suite (Unlimited Appointments)"
+                : "Professional Plan (300 Bookings / Month)",
+            billingCycle: cycle,
+            amountRupees: amountInRupees,
+            nextBillingDate: nextPaidThroughIso,
+            paymentId,
+            subscriptionId: subId,
+            customerUid: notes.userId || undefined,
+            dedupKey: `charged_${subId}_${paymentId}`,
+          }).catch(() => {});
         }
       }
     }
@@ -406,10 +427,24 @@ export async function POST(req: NextRequest) {
           .get();
 
         if (!subSnap.empty) {
+          const settings = await getSubscriptionSettings(db);
+          const graceEndIso = new Date(Date.now() + settings.gracePeriodDays * 86400 * 1000).toISOString();
           await subSnap.docs[0].ref.update({
             status: "pending",
+            subscriptionStatus: "PAST_DUE",
+            gracePeriodEndsAt: subSnap.docs[0].data()?.gracePeriodEndsAt || graceEndIso,
+            retryCount: (Number(subSnap.docs[0].data()?.retryCount) || 0) + 1,
             updated_at: nowIso,
           });
+          await db.collection("businesses").doc(businessId).set(
+            {
+              subscriptionStatus: "PAST_DUE",
+              gracePeriodEndsAt: graceEndIso,
+              updated_at: nowIso,
+              updatedAt: nowIso,
+            },
+            { merge: true }
+          );
         }
       }
     }
@@ -824,6 +859,20 @@ export async function POST(req: NextRequest) {
               : null,
         });
 
+        await syncVerificationAndRefundRecords({
+          db,
+          paymentId,
+          userId: existingAuto?.user_id || refund?.notes?.userId || null,
+          businessId: existingAuto?.business_id || refund?.notes?.businessId || null,
+          paymentVerified: true,
+          refundId,
+          refundStatusRaw: rawRzpStatus,
+          refundError:
+            event === "refund.failed"
+              ? refund?.error_description || "Razorpay reported refund.failed"
+              : null,
+        }).catch(() => {});
+
         let customerEmail = refund?.notes?.email || null;
         if (!customerEmail && existingAuto?.user_id) {
           const uDoc = await db.collection("users").doc(existingAuto.user_id).get();
@@ -847,6 +896,37 @@ export async function POST(req: NextRequest) {
             }).catch(() => {});
           }
         }
+      }
+    }
+
+    // -------------------------------------------------------------
+    // EVENT: subscription.updated (Plan / Schedule / Mandate Change)
+    // -------------------------------------------------------------
+    else if (event === "subscription.updated") {
+      const sub = payload.payload?.subscription?.entity;
+      const subId = sub?.id;
+      const businessId = sub?.notes?.businessId;
+      if (subId) {
+        await db.collection("subscriptions").doc(subId).set(
+          {
+            razorpay_plan_id: sub.plan_id || null,
+            live_razorpay_status: sub.status || null,
+            nextRenewalAt: sub.charge_at ? new Date(sub.charge_at * 1000).toISOString() : undefined,
+            updated_at: nowIso,
+          },
+          { merge: true }
+        );
+      }
+      if (businessId && sub?.charge_at) {
+        const nextIso = new Date(sub.charge_at * 1000).toISOString();
+        await db.collection("businesses").doc(businessId).set(
+          {
+            auto_debit_scheduled_at: nextIso,
+            updated_at: nowIso,
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        );
       }
     }
 
@@ -942,13 +1022,34 @@ export async function POST(req: NextRequest) {
               new Date(trialEnd) > now
           );
           if (!inActiveTrial) {
-            await db.collection("businesses").doc(businessId).update({
-              publicBookingStatus: "PAUSED",
-              publicBookingPauseReason: "RENEWAL_PAYMENT_FAILED",
-              subscription_status: "payment_failed",
-              updated_at: nowIso,
-              updatedAt: nowIso,
-            });
+            const subSettings = await getSubscriptionSettings(db);
+            const curRetry = (Number(bData?.retryCount) || 0) + 1;
+            const existingGraceEnd = bData?.gracePeriodEndsAt || null;
+            const computedGraceEnd = existingGraceEnd || new Date(Date.now() + subSettings.gracePeriodDays * 86400 * 1000).toISOString();
+            const stillInGrace =
+              subSettings.gracePeriodDays > 0 &&
+              curRetry <= subSettings.retryMaxAttempts &&
+              computedGraceEnd > nowIso;
+
+            if (stillInGrace) {
+              await db.collection("businesses").doc(businessId).set({
+                subscription_status: "past_due",
+                subscriptionStatus: "PAST_DUE",
+                retryCount: curRetry,
+                gracePeriodEndsAt: computedGraceEnd,
+                updated_at: nowIso,
+                updatedAt: nowIso,
+              }, { merge: true });
+            } else {
+              await db.collection("businesses").doc(businessId).update({
+                publicBookingStatus: "PAUSED",
+                publicBookingPauseReason: "RENEWAL_PAYMENT_FAILED",
+                subscription_status: "payment_failed",
+                subscriptionStatus: "PAYMENT_FAILED",
+                updated_at: nowIso,
+                updatedAt: nowIso,
+              });
+            }
           }
         }
 

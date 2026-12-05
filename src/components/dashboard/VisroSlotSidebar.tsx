@@ -69,23 +69,24 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
 
           // Fetch user profile doc and personal business context in parallel
           const [userSnap, userCtx] = await Promise.all([
-            getDoc(doc(db, "users", uid)),
+            getDoc(doc(db, "users", uid)).catch(() => null),
             getUserPersonalBusiness(db, uid, userEmail),
           ]);
 
-          const userData = userSnap.exists() ? userSnap.data() : null;
+          const userData = userSnap?.exists() ? userSnap.data() : null;
+          const resolvedEmail = (userEmail || userCtx.userEmail || userData?.email || "").toLowerCase();
           const isOwnerUser =
             userCtx.isOwner ||
             userCtx.isFounder ||
-            userEmail === OWNER_EMAIL ||
+            resolvedEmail === OWNER_EMAIL ||
             uid === "vMZQTGlYSfM8adohQAZmSE3cNX02";
 
           if (isOwnerUser) {
             setIsFounder(true);
             setIsPaid(true);
             setIsExpired(false);
-            setBusinessName("Platform Headquarters");
-            setBusinessSlug("visroslot-hq");
+            setBusinessName(userCtx.business?.name || "Platform Headquarters");
+            setBusinessSlug(userCtx.business?.slug || "visroslot-hq");
             return;
           }
 

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
+import { getUserPersonalBusiness } from "@/lib/auth/userBusiness";
 import {
   collection,
   query,
@@ -86,25 +87,14 @@ export default function AvailabilityPage() {
               document.cookie.match(/slotora_session=([^;]+)/)?.[1]));
 
         if (uid) {
-          let bId = "";
-          let busData: any = {};
-          let busSnap = await getDocs(
-            query(collection(db, "businesses"), where("owner_id", "==", uid))
-          );
-          if (busSnap.empty && auth?.currentUser?.email) {
-            busSnap = await getDocs(
-              query(collection(db, "businesses"), where("owner_email", "==", auth.currentUser.email.toLowerCase()))
-            );
-          }
-
-          if (!busSnap.empty) {
-            bId = busSnap.docs[0].id;
-            busData = busSnap.docs[0].data();
-          } else {
-            // Strict Privacy: Do not leak another user's schedule
+          const userCtx = await getUserPersonalBusiness(db, uid, auth?.currentUser?.email);
+          if (!userCtx.business?.id) {
             setLoading(false);
             return;
           }
+
+          const bId = userCtx.business.id;
+          const busData: any = userCtx.business;
 
           if (bId) {
             setBusinessId(bId);
@@ -120,9 +110,9 @@ export default function AvailabilityPage() {
             // Fetch business_hours
             const hoursSnap = await getDocs(
               query(collection(db, "business_hours"), where("business_id", "==", bId))
-            );
+            ).catch(() => ({ empty: true, docs: [] } as any));
             if (!hoursSnap.empty) {
-              const hours = hoursSnap.docs.map((d) => d.data());
+              const hours = hoursSnap.docs.map((d: any) => d.data());
               const mapped = daysOfWeek.map((name, dow) => {
                 const found = hours.find((h: any) => h.day_of_week === dow);
                 return {
@@ -139,8 +129,8 @@ export default function AvailabilityPage() {
             // Fetch business_holidays
             const holSnap = await getDocs(
               query(collection(db, "business_holidays"), where("business_id", "==", bId))
-            );
-            const hols = holSnap.docs.map((d) => ({
+            ).catch(() => ({ docs: [] } as any));
+            const hols = holSnap.docs.map((d: any) => ({
               id: d.id,
               holiday_date: d.data().holiday_date,
               reason: d.data().reason,
@@ -197,16 +187,37 @@ export default function AvailabilityPage() {
         throw new Error(errJson.message || errJson.error || "Failed to save customer limit.");
       }
 
-      // 2. Update business timing buffer config
-      await updateDoc(doc(db, "businesses", businessId), {
-        slot_interval_minutes: Number(slotInterval),
-        buffer_minutes: Number(bufferTime),
-        min_advance_hours: Number(minAdvanceHours),
-        max_advance_days: Number(maxAdvanceDays),
-        max_customers_per_slot: cleanMaxCustomers,
-        maxCustomersPerSlot: cleanMaxCustomers,
-        updated_at: new Date().toISOString(),
-      });
+      // 2. Update business timing buffer config (with authenticated server fallback)
+      try {
+        await updateDoc(doc(db, "businesses", businessId), {
+          slot_interval_minutes: Number(slotInterval),
+          buffer_minutes: Number(bufferTime),
+          min_advance_hours: Number(minAdvanceHours),
+          max_advance_days: Number(maxAdvanceDays),
+          max_customers_per_slot: cleanMaxCustomers,
+          maxCustomersPerSlot: cleanMaxCustomers,
+          updated_at: new Date().toISOString(),
+        });
+      } catch {
+        const patchRes = await authFetch("/api/business/context", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            businessId,
+            updates: {
+              slot_interval_minutes: Number(slotInterval),
+              buffer_minutes: Number(bufferTime),
+              min_advance_hours: Number(minAdvanceHours),
+              max_advance_days: Number(maxAdvanceDays),
+              max_customers_per_slot: cleanMaxCustomers,
+              maxCustomersPerSlot: cleanMaxCustomers,
+            },
+          }),
+        });
+        if (!patchRes.ok) {
+          throw new Error("Failed to save operating rules.");
+        }
+      }
 
       // 2. Upsert business_hours for all 7 days
       for (const day of schedule) {

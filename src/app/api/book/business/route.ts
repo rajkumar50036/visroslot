@@ -619,10 +619,18 @@ export async function GET(request: Request) {
     }
 
     const business = sanitizePublicBusiness({ ...bData, id: busDoc.id });
+    let holidayDates: string[] = [];
+    try {
+      const holSnap = await db.collection("business_holidays").where("business_id", "==", busDoc.id).get();
+      holidayDates = holSnap.docs
+        .map((d: any) => String((d.data() as any)?.date || (d.data() as any)?.holiday_date || "").slice(0, 10))
+        .filter(Boolean);
+    } catch {}
 
     return NextResponse.json(
       {
         business,
+        holidayDates,
         services,
         quotaCheck,
         isRedirect,

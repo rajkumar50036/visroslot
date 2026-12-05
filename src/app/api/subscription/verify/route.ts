@@ -311,7 +311,14 @@ export async function POST(req: NextRequest) {
 
       const subSettings = await getSubscriptionSettings(db);
       const dynPricing = resolveDynamicPlanPricing(plan, cycle, subSettings);
-      const rzpSub = await fetchRazorpaySubscription(subscriptionId);
+      const [rzpSub, rzpPayMethodCheck] = await Promise.all([
+        fetchRazorpaySubscription(subscriptionId),
+        fetchRazorpayPayment(paymentId).catch(() => null),
+      ]);
+      const resolvedPaymentMethod = String(
+        rzpPayMethodCheck?.method || rzpSub?.payment_method || rzpSub?.notes?.paymentMethod || "upi"
+      ).toLowerCase();
+      const resolvedTokenId = rzpSub?.token_id || rzpPayMethodCheck?.token_id || null;
       const rzpStatus = String(rzpSub?.status || "").toLowerCase();
       if (!["authenticated", "active", "created"].includes(rzpStatus)) {
         return NextResponse.json(
@@ -397,6 +404,8 @@ export async function POST(req: NextRequest) {
             status: subDocStatus.toLowerCase(),
             subscriptionStatus: subDocStatus,
             mandateStatus: "AUTHORIZED",
+            payment_method: resolvedPaymentMethod,
+            token_id: resolvedTokenId,
             auto_debit_enabled: true,
             nextRenewalAt: firstBillingIso,
             expires_at: firstBillingIso,
@@ -428,6 +437,8 @@ export async function POST(req: NextRequest) {
               auto_debit_scheduled_at: firstBillingIso,
               auto_debit_amount: dynPricing.amountInRupees,
               mandateStatus: "AUTHORIZED",
+              payment_method: resolvedPaymentMethod,
+              token_id: resolvedTokenId,
               payment_verified: true,
               sharing_link_unlocked: true,
               razorpay_customer_id: rzpSub.customer_id || customerId || null,

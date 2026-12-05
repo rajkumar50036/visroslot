@@ -28,6 +28,8 @@ import {
   ShieldCheck,
   Lock,
   Unlock,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import QRCode from "qrcode";
 import { Business, Service, CustomerAppointmentSummary } from "@/types/database";
@@ -87,6 +89,11 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
   const [selectedStaff, setSelectedStaff] = useState<{ id: string; name: string; role?: string } | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [availableSlots, setAvailableSlots] = useState<SlotItem[]>([]);
+  const [holidayDates, setHolidayDates] = useState<string[]>([]);
+  const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number }>(() => {
+    const nowParts = getZonedNowParts(resolveBusinessTimezone(null)).dateStr.split("-");
+    return { year: Number(nowParts[0]), month: Number(nowParts[1]) - 1 };
+  });
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<SlotItem | null>(null);
 
@@ -197,6 +204,10 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
           setBusiness(data.business);
           setServices(data.services || []);
           setQuotaCheck(data.quotaCheck || null);
+          setHolidayDates(Array.isArray(data.holidayDates) ? data.holidayDates : []);
+          const zonedToday = getZonedNowParts(resolveBusinessTimezone(data.business)).dateStr;
+          const [zy, zm] = zonedToday.split("-").map(Number);
+          if (zy && zm) setCalendarMonth({ year: zy, month: zm - 1 });
           if (data.services && data.services.length > 0 && !selectedService) {
             setSelectedService(data.services[0]);
           }
@@ -1033,18 +1044,103 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                   </div>
                 )}
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Appointment Date
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    min={new Date().toISOString().split("T")[0]}
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    className="w-full sm:w-64 px-3.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:border-[#046A38]"
-                  />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Select Appointment Date
+                    </label>
+                    <span className="text-[11px] font-mono text-[#046A38] dark:text-emerald-400">
+                      {selectedDate}
+                    </span>
+                  </div>
+                  {(() => {
+                    const todayZonedStr = getZonedNowParts(resolveBusinessTimezone(business)).dateStr;
+                    const [curY, curM] = todayZonedStr.split("-").map(Number);
+                    const canGoPrev =
+                      calendarMonth.year > curY ||
+                      (calendarMonth.year === curY && calendarMonth.month > curM - 1);
+                    const firstWeekday = new Date(calendarMonth.year, calendarMonth.month, 1).getDay();
+                    const daysInMonth = new Date(calendarMonth.year, calendarMonth.month + 1, 0).getDate();
+                    const monthLabel = new Date(calendarMonth.year, calendarMonth.month, 1).toLocaleDateString("en-IN", {
+                      month: "long",
+                      year: "numeric",
+                    });
+                    const weekdayKeys = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+                    const wh = (business as any)?.working_hours || (business as any)?.business_hours || {};
+
+                    return (
+                      <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <button
+                            type="button"
+                            disabled={!canGoPrev}
+                            onClick={() =>
+                              setCalendarMonth((prev) =>
+                                prev.month === 0 ? { year: prev.year - 1, month: 11 } : { year: prev.year, month: prev.month - 1 }
+                              )
+                            }
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 disabled:opacity-30 hover:bg-white dark:hover:bg-slate-900 cursor-pointer"
+                            aria-label="Previous month"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <span className="text-xs font-bold text-slate-900 dark:text-white">{monthLabel}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCalendarMonth((prev) =>
+                                prev.month === 11 ? { year: prev.year + 1, month: 0 } : { year: prev.year, month: prev.month + 1 }
+                              )
+                            }
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-white dark:hover:bg-slate-900 cursor-pointer"
+                            aria-label="Next month"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-mono font-bold text-slate-400">
+                          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+                            <div key={d}>{d}</div>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-7 gap-1">
+                          {Array.from({ length: firstWeekday }).map((_, i) => (
+                            <div key={`pad_${i}`} />
+                          ))}
+                          {Array.from({ length: daysInMonth }).map((_, idx) => {
+                            const dayNum = idx + 1;
+                            const iso = `${calendarMonth.year}-${String(calendarMonth.month + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
+                            const isPast = iso < todayZonedStr;
+                            const dayOfWeekName = weekdayKeys[new Date(calendarMonth.year, calendarMonth.month, dayNum).getDay()];
+                            const dayHrs = wh?.[dayOfWeekName];
+                            const isClosed = Boolean(dayHrs && (dayHrs.isOpen === false || dayHrs.is_open === false || dayHrs.closed === true));
+                            const isHoliday = holidayDates.includes(iso);
+                            const isDisabled = isPast || isClosed || isHoliday;
+                            const isPicked = selectedDate === iso;
+
+                            return (
+                              <button
+                                key={iso}
+                                type="button"
+                                disabled={isDisabled}
+                                onClick={() => setSelectedDate(iso)}
+                                className={`h-9 rounded-lg text-xs font-semibold transition-all ${
+                                  isPicked
+                                    ? "bg-[#046A38] text-white shadow-xs"
+                                    : isDisabled
+                                    ? "text-slate-300 dark:text-slate-700 cursor-not-allowed line-through"
+                                    : "bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-[#046A38] cursor-pointer"
+                                }`}
+                                title={isPast ? "Past date unavailable" : isHoliday ? "Holiday / Blocked date" : isClosed ? "Closed" : `Select ${iso}`}
+                              >
+                                {dayNum}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="space-y-2 pt-2">

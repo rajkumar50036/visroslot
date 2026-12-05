@@ -414,6 +414,13 @@ service cloud.firestore {
       ));
       allow write: if isSuperAdmin();
     }
+    match /plan_changes/{pcId} {
+      allow read: if isSuperAdmin() || (isAuthenticated() && (
+        resource.data.user_id == request.auth.uid ||
+        isBusinessOwnerById(resource.data.business_id)
+      ));
+      allow write: if isSuperAdmin();
+    }
     match /email_notifications/{nid} {
       allow read, write: if isSuperAdmin();
     }

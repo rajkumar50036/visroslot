@@ -568,14 +568,30 @@ export async function POST(req: NextRequest) {
         const isStillIn7DayTrial = Boolean(
           isTrial && accessEndsAt && new Date(accessEndsAt) > now
         );
+        const hasRemainingPaidPeriod = Boolean(
+          !isTrial && accessEndsAt && new Date(accessEndsAt) > now
+        );
+        const hasRemainingAccess = isStillIn7DayTrial || hasRemainingPaidPeriod;
+        const resolvedMethod = String(
+          sData?.payment_method || sub?.notes?.paymentMethod || "upi"
+        ).toLowerCase();
+        const isUpiMandate = resolvedMethod === "upi";
+        const resolvedMandateStatus = isUpiMandate ? "REVOKED_VIA_UPI_APP" : "CANCELLED";
+        const nextStatusUpper = isStillIn7DayTrial
+          ? "TRIALING"
+          : hasRemainingPaidPeriod
+          ? "ACTIVE"
+          : "CANCELLED";
 
         if (subDocRef) {
           await subDocRef.update({
-            status: isStillIn7DayTrial ? "trialing" : "cancelled",
-            subscriptionStatus: isStillIn7DayTrial ? "TRIALING" : "CANCELLED",
-            mandateStatus: "REVOKED_VIA_UPI_APP",
+            status: nextStatusUpper.toLowerCase(),
+            subscriptionStatus: nextStatusUpper,
+            mandateStatus: resolvedMandateStatus,
             cancellationStatus: "CANCELLED",
-            cancellation_channel: "UPI_APP",
+            cancellation_channel: isUpiMandate ? "UPI_APP" : "PAYMENT_METHOD_OR_DASHBOARD",
+            payment_method: resolvedMethod,
+            token_id: sub?.token_id || sData?.token_id || null,
             auto_debit_enabled: false,
             cancelled_at: nowIso,
             cancel_at_cycle_end: true,
@@ -588,22 +604,29 @@ export async function POST(req: NextRequest) {
         }
 
         if (businessId) {
-          // NEVER pause booking link during 7-day trial; only record AutoPay OFF and pause AFTER 7 days if unpaid.
-          // User data (appointments, staff, services, reviews, tables) is 100% preserved and never deleted.
+          // Preserve paid features & active public booking link until the already-paid period or trial expires!
+          // User data (appointments, staff, services, reviews, tables, payment history) is 100% preserved.
           await db.collection("businesses").doc(businessId).update({
             cancellationStatus: "CANCELLED",
-            mandateStatus: "REVOKED_VIA_UPI_APP",
+            mandateStatus: resolvedMandateStatus,
+            payment_method: resolvedMethod,
             auto_debit_enabled: false,
-            publicBookingStatus: isStillIn7DayTrial ? "ACTIVE" : "PAUSED",
-            publicBookingPauseReason: isStillIn7DayTrial ? null : "AUTOPAY_CANCELLED_UPI",
-            subscription_status: isStillIn7DayTrial ? "trialing" : "cancelled",
+            publicBookingStatus: hasRemainingAccess ? "ACTIVE" : "PAUSED",
+            publicBookingPauseReason: hasRemainingAccess
+              ? null
+              : isUpiMandate
+              ? "AUTOPAY_CANCELLED_UPI"
+              : "AUTOPAY_CANCELLED",
+            subscription_status: nextStatusUpper.toLowerCase(),
+            subscriptionStatus: nextStatusUpper,
+            paid_through_date: accessEndsAt,
             updated_at: nowIso,
             updatedAt: nowIso,
           });
 
           await db.collection("autopay_verifications").doc(`autopay_${businessId}`).set({
-            mandate_status: "REVOKED_VIA_UPI_APP",
-            cancellation_channel: "UPI_APP",
+            mandate_status: resolvedMandateStatus,
+            cancellation_channel: isUpiMandate ? "UPI_APP" : "PAYMENT_METHOD_OR_DASHBOARD",
             auto_debit_enabled: false,
             revocation_date: nowIso,
             updated_at: nowIso,
@@ -612,10 +635,143 @@ export async function POST(req: NextRequest) {
           const cancelEmail = sub?.notes?.email || sData?.owner_email || null;
           if (cancelEmail) {
             sendLifecycleNotificationEmail({
-              eventType: "SUBSCRIPTION_CANCELLED",
+              eventType: "AUTOPAY_CANCELLED",
               customerEmail: cancelEmail,
               subscriptionId: subId,
+              nextBillingDate: accessEndsAt,
               customerUid: sub?.notes?.userId || sData?.user_id || undefined,
+              dedupKey: `autopay_cancel_${subId}`,
+            }).catch(() => {});
+          }
+        }
+      }
+    }
+
+    // -------------------------------------------------------------
+    // EVENT: token.cancelled / token.paused (Direct UPI App or Bank Mandate Revocation)
+    // -------------------------------------------------------------
+    else if (event === "token.cancelled" || event === "token.paused") {
+      const token = payload.payload?.token?.entity;
+      const tokenId = token?.id || null;
+      const tokenMethod = String(token?.method || "upi").toLowerCase();
+      const customerId = token?.customer_id || null;
+      const linkedSubId = token?.razorpay_subscription_id || token?.notes?.subscriptionId || null;
+
+      let subDocRef: any = null;
+      let sData: any = null;
+
+      if (linkedSubId) {
+        const subSnap = await db.collection("subscriptions").doc(linkedSubId).get().catch(() => null);
+        if (subSnap?.exists) {
+          subDocRef = subSnap.ref;
+          sData = subSnap.data();
+        } else {
+          const qSnap = await db.collection("subscriptions").where("razorpay_subscription_id", "==", linkedSubId).limit(1).get();
+          if (!qSnap.empty) {
+            subDocRef = qSnap.docs[0].ref;
+            sData = qSnap.docs[0].data();
+          }
+        }
+      }
+      if (!subDocRef && tokenId) {
+        const qTok = await db.collection("subscriptions").where("token_id", "==", tokenId).limit(1).get();
+        if (!qTok.empty) {
+          subDocRef = qTok.docs[0].ref;
+          sData = qTok.docs[0].data();
+        }
+      }
+      if (!subDocRef && customerId) {
+        const qCust = await db.collection("subscriptions").where("razorpay_customer_id", "==", customerId).limit(1).get();
+        if (!qCust.empty) {
+          subDocRef = qCust.docs[0].ref;
+          sData = qCust.docs[0].data();
+        }
+      }
+
+      if (sData || token?.notes?.businessId) {
+        const businessId = sData?.business_id || sData?.businessId || token?.notes?.businessId || null;
+        const isTrial = Boolean(
+          sData?.subscriptionStatus === "TRIALING" ||
+            sData?.status === "trialing" ||
+            sData?.is_trial === true
+        );
+        const accessEndsAt = isTrial
+          ? (sData?.trialEnd || sData?.trial_ends_at || sData?.expires_at || null)
+          : (sData?.paidThrough || sData?.paid_through_date || sData?.expires_at || sData?.nextRenewalAt || null);
+        const hasRemainingAccess = Boolean(accessEndsAt && new Date(accessEndsAt) > now);
+        const isPausedOnly = event === "token.paused";
+        const newMandateStatus = isPausedOnly
+          ? "PAUSED"
+          : tokenMethod === "upi"
+          ? "REVOKED_VIA_UPI_APP"
+          : "CANCELLED";
+        const nextStatusUpper = hasRemainingAccess
+          ? isTrial
+            ? "TRIALING"
+            : "ACTIVE"
+          : "CANCELLED";
+
+        if (subDocRef) {
+          await subDocRef.update({
+            status: nextStatusUpper.toLowerCase(),
+            subscriptionStatus: nextStatusUpper,
+            mandateStatus: newMandateStatus,
+            cancellationStatus: isPausedOnly ? "PAUSED" : "CANCELLED",
+            cancellation_channel: tokenMethod === "upi" ? "UPI_APP" : "BANK_OR_CARD_MANDATE",
+            payment_method: tokenMethod,
+            token_id: tokenId || sData?.token_id || null,
+            auto_debit_enabled: false,
+            cancel_at_cycle_end: true,
+            cancelled_at: nowIso,
+            updated_at: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+
+        if (businessId) {
+          await db.collection("businesses").doc(businessId).set(
+            {
+              mandateStatus: newMandateStatus,
+              cancellationStatus: isPausedOnly ? "PAUSED" : "CANCELLED",
+              payment_method: tokenMethod,
+              token_id: tokenId || null,
+              auto_debit_enabled: false,
+              publicBookingStatus: hasRemainingAccess ? "ACTIVE" : "PAUSED",
+              publicBookingPauseReason: hasRemainingAccess
+                ? null
+                : tokenMethod === "upi"
+                ? "MANDATE_REVOKED_VIA_UPI_APP"
+                : "MANDATE_CANCELLED",
+              subscription_status: nextStatusUpper.toLowerCase(),
+              subscriptionStatus: nextStatusUpper,
+              updated_at: nowIso,
+              updatedAt: nowIso,
+            },
+            { merge: true }
+          );
+
+          await db.collection("autopay_verifications").doc(`autopay_${businessId}`).set(
+            {
+              mandate_status: newMandateStatus,
+              payment_method: tokenMethod,
+              token_id: tokenId || null,
+              cancellation_channel: tokenMethod === "upi" ? "UPI_APP" : "BANK_OR_CARD_MANDATE",
+              auto_debit_enabled: false,
+              revocation_date: nowIso,
+              updated_at: nowIso,
+            },
+            { merge: true }
+          );
+
+          const ownerEmail = sData?.owner_email || sData?.customer_email || token?.notes?.email || null;
+          if (ownerEmail) {
+            sendLifecycleNotificationEmail({
+              eventType: "AUTOPAY_CANCELLED",
+              customerEmail: ownerEmail,
+              subscriptionId: sData?.razorpay_subscription_id || linkedSubId || undefined,
+              nextBillingDate: accessEndsAt || undefined,
+              customerUid: sData?.user_id || token?.notes?.userId || undefined,
+              dedupKey: `token_cancel_${tokenId || businessId}_${event}`,
             }).catch(() => {});
           }
         }

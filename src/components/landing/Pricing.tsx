@@ -60,6 +60,15 @@ export default function Pricing() {
   const [customerFullName, setCustomerFullName] = useState("");
   const [customerMobile, setCustomerMobile] = useState("");
   const [consentChecked, setConsentChecked] = useState(true);
+  const [activationStatus, setActivationStatus] = useState<
+    | null
+    | "Payment Pending"
+    | "Payment Verification in Progress"
+    | "Payment Successful"
+    | "Plan Activation in Progress"
+    | "Plan Active"
+    | "Payment Failed"
+  >(null);
   const [step1Status, setStep1Status] = useState<{
     paymentId: string;
     refundId?: string | null;
@@ -651,6 +660,7 @@ export default function Pricing() {
     }
     setActiveLoadingPlan(flowModal.plan);
     setCheckoutError(null);
+    setActivationStatus("Payment Pending");
     const isTrialFlow = !isOldUser && (serverClassification?.trialEligible ?? true) && (subSettings?.trialEnabled ?? true);
     try {
       const recurringAmt =
@@ -701,6 +711,7 @@ export default function Pricing() {
         },
       });
 
+      setActivationStatus("Payment Verification in Progress");
       const verifyRes = await authFetch("/api/subscription/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -724,19 +735,22 @@ export default function Pricing() {
       });
       const verifyData = await verifyRes.json();
       if (!verifyRes.ok) {
+        setActivationStatus("Payment Failed");
         throw new Error(verifyData?.error || "AutoPay authorization verification failed.");
       }
 
+      setActivationStatus("Plan Active");
       setFlowModal(null);
       setVerifiedNotice({
         message: verifyData.trialActivated
-          ? `Your ${subSettings?.trialDurationDays || 7}-day free trial is now active. First monthly payment is scheduled after Day ${subSettings?.trialDurationDays || 7}.`
-          : "Monthly AutoPay subscription activated cleanly.",
+          ? `Payment verified successfully! Your ${subSettings?.trialDurationDays || 7}-day free trial is now active and all included features have been unlocked.`
+          : "Payment verified successfully! Your VISRO plan is now active. All included features have been unlocked.",
         refundStatusLabel: step1Status?.refundStatusLabel || null,
         isTrial: Boolean(verifyData.trialActivated),
       });
       setTimeout(() => router.push("/app/overview"), 1500);
     } catch (err: any) {
+      setActivationStatus("Payment Failed");
       setCheckoutError(err?.message || "AutoPay authorization was cancelled or failed.");
     } finally {
       setActiveLoadingPlan(null);
@@ -1234,6 +1248,14 @@ export default function Pricing() {
                 </div>
               ) : (
                 <div className="space-y-3">
+                  <div className="rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 p-2.5 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                    Subscription payments are non-refundable. Cancelling AutoPay stops future recurring payments but does not refund previous subscription payments.
+                  </div>
+                  {activationStatus && (
+                    <div className="text-[11px] font-medium text-[#046A38] dark:text-[#C6A15B]">
+                      Status: {activationStatus}
+                    </div>
+                  )}
                   <label className="flex items-start gap-2.5 text-xs text-[#202923] dark:text-[#F2F4F2] cursor-pointer">
                     <input
                       type="checkbox"

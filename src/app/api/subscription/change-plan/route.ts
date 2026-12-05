@@ -185,11 +185,37 @@ export async function POST(req: NextRequest) {
             plan: nextPricing.planId,
             auto_debit_amount: nextPricing.amountInRupees,
             is_unlimited: nextPricing.planId === "business",
+            booking_quota_reached: false,
             updated_at: nowIso,
             updatedAt: nowIso,
           },
       { merge: true }
     );
+
+    // Record plan change audit log cleanly
+    const effectiveDateIso = pendingDowngradeOnly
+      ? currentSub?.nextRenewalAt || busData.paid_through_date || nowIso
+      : nowIso;
+    await db
+      .collection("plan_changes")
+      .doc(`pc_${businessId}_${Date.now()}`)
+      .set({
+        business_id: businessId,
+        user_id: auth.user.uid,
+        subscription_id: rzpSubId || null,
+        previous_plan: currentPricing.planId,
+        previous_plan_name: currentPricing.displayName,
+        new_plan: nextPricing.planId,
+        new_plan_name: nextPricing.displayName,
+        previous_amount_rupees: currentPricing.amountInRupees,
+        new_amount_rupees: nextPricing.amountInRupees,
+        billing_cycle: nextPricing.cycle,
+        change_type: changeType,
+        applied_immediately: !pendingDowngradeOnly,
+        effective_date: effectiveDateIso,
+        created_at: nowIso,
+      })
+      .catch(() => {});
 
     const targetEmail = busData.owner_email || auth.user.email || null;
     if (targetEmail) {

@@ -345,6 +345,20 @@ export async function POST(req: NextRequest) {
 
     const liveSub = await fetchRazorpaySubscription(razorpaySubId);
     const liveStatus = String(liveSub?.status || "").toLowerCase();
+    const liveTokenId = liveSub?.token_id || subData?.token_id || null;
+    const resolvedMethod = String(
+      liveSub?.payment_method || liveSub?.notes?.paymentMethod || subData?.payment_method || "upi"
+    ).toLowerCase();
+    const isUpiMethod = resolvedMethod === "upi";
+    const paidThroughIso =
+      subData.paidThrough ||
+      subData.paid_through_date ||
+      subData.expires_at ||
+      (liveSub?.current_end ? new Date(liveSub.current_end * 1000).toISOString() : null);
+    const hasRemainingPaidPeriod = Boolean(
+      !isStillWithin7DayTrial && paidThroughIso && new Date(paidThroughIso) > new Date()
+    );
+    const hasRemainingAccess = isStillWithin7DayTrial || hasRemainingPaidPeriod;
     const nowIso = new Date().toISOString();
 
     let mandateStatus = "AUTHORIZED";
@@ -356,17 +370,25 @@ export async function POST(req: NextRequest) {
 
     // Razorpay statuses: created, authenticated, active, pending, halted, cancelled, completed, expired
     if (liveStatus === "cancelled") {
-      mandateStatus = "REVOKED_VIA_UPI_APP";
-      subscriptionStatus = isStillWithin7DayTrial ? "TRIALING" : "CANCELLED";
+      mandateStatus = isUpiMethod ? "REVOKED_VIA_UPI_APP" : "CANCELLED";
+      subscriptionStatus = isStillWithin7DayTrial
+        ? "TRIALING"
+        : hasRemainingPaidPeriod
+        ? "ACTIVE"
+        : "CANCELLED";
       autoDebitEnabled = false;
-      publicBookingStatus = isStillWithin7DayTrial ? "ACTIVE" : "PAUSED";
-      publicBookingPauseReason = isStillWithin7DayTrial ? null : "MANDATE_REVOKED_VIA_UPI_APP";
+      publicBookingStatus = hasRemainingAccess ? "ACTIVE" : "PAUSED";
+      publicBookingPauseReason = hasRemainingAccess
+        ? null
+        : isUpiMethod
+        ? "MANDATE_REVOKED_VIA_UPI_APP"
+        : "MANDATE_CANCELLED";
     } else if (liveStatus === "halted") {
       mandateStatus = "HALTED";
-      subscriptionStatus = isStillWithin7DayTrial ? "TRIALING" : "HALTED";
+      subscriptionStatus = isStillWithin7DayTrial ? "TRIALING" : hasRemainingPaidPeriod ? "ACTIVE" : "HALTED";
       autoDebitEnabled = false;
-      publicBookingStatus = isStillWithin7DayTrial ? "ACTIVE" : "PAUSED";
-      publicBookingPauseReason = isStillWithin7DayTrial ? null : "RENEWAL_HALTED";
+      publicBookingStatus = hasRemainingAccess ? "ACTIVE" : "PAUSED";
+      publicBookingPauseReason = hasRemainingAccess ? null : "RENEWAL_HALTED";
     } else if (liveStatus === "completed" || liveStatus === "expired") {
       mandateStatus = "EXPIRED";
       subscriptionStatus = "EXPIRED";
@@ -384,6 +406,8 @@ export async function POST(req: NextRequest) {
     // 3. Persist updated status if changed
     await subDoc.ref.update({
       mandateStatus,
+      payment_method: resolvedMethod,
+      token_id: liveTokenId,
       status: subscriptionStatus.toLowerCase(),
       subscriptionStatus,
       auto_debit_enabled: autoDebitEnabled,
@@ -395,6 +419,8 @@ export async function POST(req: NextRequest) {
 
     await db.collection("businesses").doc(businessId).update({
       mandateStatus,
+      payment_method: resolvedMethod,
+      token_id: liveTokenId,
       auto_debit_enabled: autoDebitEnabled,
       subscription_status: subscriptionStatus.toLowerCase(),
       publicBookingStatus,

@@ -338,6 +338,7 @@ export type LifecycleEventType =
   | "RECURRING_PAYMENT_FAILED"
   | "PLAN_UPGRADED"
   | "PLAN_DOWNGRADED"
+  | "AUTOPAY_CANCELLED"
   | "SUBSCRIPTION_CANCELLED";
 
 export interface LifecycleNotificationParams {
@@ -494,6 +495,12 @@ export async function sendLifecycleNotificationEmail(
       badge: "Plan Updated",
       heading: "Your VISROSLOT plan downgrade is updated",
       body: `Your subscription has been updated to ${params.planName || "the selected plan"}${params.amountRupees ? ` (₹${params.amountRupees}/month)` : ""}. No new trial applies to existing customers.`,
+    },
+    AUTOPAY_CANCELLED: {
+      subject: "AutoPay Mandate Cancelled – VISROSLOT",
+      badge: "AutoPay Cancelled",
+      heading: "Recurring AutoPay has been stopped",
+      body: `Your VISROSLOT AutoPay mandate has been cancelled/revoked. No future recurring payments will be collected. You continue to keep access until your current paid/trial period ends (${params.nextBillingDate || "cycle end"}), and all business and appointment data remains preserved.`,
     },
   };
 

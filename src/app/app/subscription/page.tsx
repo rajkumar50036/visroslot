@@ -51,6 +51,9 @@ function SubscriptionContent() {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [classificationData, setClassificationData] = useState<any>(null);
   const [changingPlanLoading, setChangingPlanLoading] = useState(false);
+  const [confirmPlanModal, setConfirmPlanModal] = useState<{
+    targetPlan: "professional" | "business";
+  } | null>(null);
 
   const loadBillingWorkspace = async () => {
     const { db, auth } = getFirebaseClient();
@@ -421,7 +424,9 @@ function SubscriptionContent() {
               throw new Error(verifyData.error || "Payment verification failed.");
             }
 
-            setPaymentSuccessMessage(verifyData.message || "Plan updated successfully.");
+            setPaymentSuccessMessage(
+              "Payment verified successfully! Your VISRO plan is now active. All included features have been unlocked."
+            );
             await loadBillingWorkspace();
           } catch (verErr: any) {
             setPaymentErrorMessage(
@@ -840,24 +845,77 @@ function SubscriptionContent() {
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
-                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">AutoPay Status</div>
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">AutoPay &amp; Mandate Status</div>
                 <div className="font-semibold mt-0.5">
-                  {isAutoPayActive ? "Authorized (Monthly)" : mandateExplicitlyOff ? "Revoked / Inactive" : "Standard"}
+                  {mandateExplicitlyOff
+                    ? (String(subscription?.mandateStatus || (business as any)?.mandateStatus || "").toUpperCase() === "REVOKED_VIA_UPI_APP"
+                        ? "AutoPay Revoked (UPI App)"
+                        : "AutoPay Cancelled")
+                    : isAutoPayActive
+                    ? "AutoPay Active"
+                    : String(subscription?.status || "").toUpperCase() === "PENDING" ||
+                      String(subscription?.mandateStatus || "").toUpperCase() === "PENDING"
+                    ? "AutoPay Pending"
+                    : "AutoPay Inactive"}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Mandate ID &amp; Expiry Date</div>
+                <div className="font-mono font-semibold mt-0.5 truncate">
+                  {classificationData?.activeSubscription?.tokenId ||
+                    subscription?.token_id ||
+                    subscription?.razorpay_subscription_id ||
+                    "—"} • Exp: {renewalFormatted}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Last Successful Payment</div>
+                <div className="font-semibold mt-0.5">
+                  {classificationData?.lastSuccessfulPayment
+                    ? `₹${classificationData.lastSuccessfulPayment.amount} (${new Date(classificationData.lastSuccessfulPayment.date || Date.now()).toLocaleDateString("en-IN")})`
+                    : "None recorded"}
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
                 <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Cancellation Status</div>
                 <div className="font-semibold mt-0.5">
-                  {isCancelled ? "Cancelled" : subscription?.cancel_at_cycle_end ? "Cancels at Cycle End" : "Active (None)"}
+                  {isCancelled ? "Cancelled" : subscription?.cancel_at_cycle_end ? "Stops at Cycle End" : "Active (None)"}
                 </div>
               </div>
             </div>
+
+            {(() => {
+              const method = String(
+                classificationData?.activeSubscription?.paymentMethod ||
+                  subscription?.payment_method ||
+                  (business as any)?.payment_method ||
+                  ""
+              ).toLowerCase();
+              const isNonUpi = Boolean(method && method !== "upi");
+              if (isNonUpi) {
+                return (
+                  <div className="rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] p-3 text-[11px] text-[#161B18]/75 dark:text-[#FAF9F6]/75">
+                    <strong>Payment Mandate ({method.toUpperCase()}):</strong> Manage or update your recurring payment method via the Update Payment Details button or Razorpay subscription settings. Paid access continues until {renewalFormatted} if cancelled.
+                  </div>
+                );
+              }
+              return (
+                <div className="rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] p-3 text-[11px] text-[#161B18]/75 dark:text-[#FAF9F6]/75 space-y-1">
+                  <div className="font-semibold text-[#161B18] dark:text-white">
+                    Cancel UPI AutoPay directly in your UPI App:
+                  </div>
+                  <p>
+                    Open Google Pay, PhonePe, Paytm, or BHIM → go to <strong>Autopay / Mandates</strong> → select <strong>VISROSLOT</strong> → tap <strong>Cancel / Revoke</strong>. Cancelling stops future recurring debits while preserving your paid access until {renewalFormatted}.
+                  </p>
+                </div>
+              );
+            })()}
 
             <div className="flex flex-wrap gap-2 pt-1">
               {isProfessionalPlan ? (
                 <button
                   type="button"
-                  onClick={() => handlePlanUpgradeDowngrade("business")}
+                  onClick={() => setConfirmPlanModal({ targetPlan: "business" })}
                   disabled={changingPlanLoading}
                   className="px-3.5 py-2 rounded-xl bg-[#046A38] hover:bg-[#03542C] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
                 >
@@ -866,7 +924,7 @@ function SubscriptionContent() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => handlePlanUpgradeDowngrade("professional")}
+                  onClick={() => setConfirmPlanModal({ targetPlan: "professional" })}
                   disabled={changingPlanLoading}
                   className="px-3.5 py-2 rounded-xl border border-[#E6EBE5] dark:border-[#243630] hover:bg-[#FAF9F6] dark:hover:bg-[#192823] text-xs font-semibold cursor-pointer disabled:opacity-60"
                 >
@@ -1174,6 +1232,113 @@ function SubscriptionContent() {
           </div>
         )}
       </div>
+
+      {/* Plan-Change Audit History */}
+      {classificationData?.planChanges && classificationData.planChanges.length > 0 && (
+        <div className="rounded-2xl border border-[#E6EBE5] dark:border-[#243630] bg-white dark:bg-[#14201C] p-6 space-y-4">
+          <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
+            Plan-Change History
+          </h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#E6EBE5] dark:border-[#243630] uppercase text-[#161B18]/60 dark:text-[#FAF9F6]/60">
+                  <th className="py-2.5 px-3">Date</th>
+                  <th className="py-2.5 px-3">Change</th>
+                  <th className="py-2.5 px-3">From → To</th>
+                  <th className="py-2.5 px-3">New Amount</th>
+                  <th className="py-2.5 px-3">Effective Date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E6EBE5] dark:divide-[#243630]">
+                {classificationData.planChanges.map((pc: any) => (
+                  <tr key={pc.id}>
+                    <td className="py-2.5 px-3">
+                      {pc.created_at ? new Date(pc.created_at).toLocaleDateString("en-IN") : "—"}
+                    </td>
+                    <td className="py-2.5 px-3 font-semibold">{pc.change_type}</td>
+                    <td className="py-2.5 px-3">
+                      {pc.previous_plan_name || pc.previous_plan} → {pc.new_plan_name || pc.new_plan}
+                    </td>
+                    <td className="py-2.5 px-3 font-semibold">₹{pc.new_amount_rupees}/{pc.billing_cycle || "mo"}</td>
+                    <td className="py-2.5 px-3">
+                      {pc.effective_date ? new Date(pc.effective_date).toLocaleDateString("en-IN") : "Immediate"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Mandatory Non-Refundable Subscription Policy Notice */}
+      <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 p-4 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+        <strong>Subscription Refund Policy:</strong> Subscription payments are non-refundable. Cancelling AutoPay stops future recurring payments but does not refund previous subscription payments.
+      </div>
+
+      {/* Explicit Upgrade / Downgrade Confirmation Modal */}
+      {confirmPlanModal && (() => {
+        const isUp = confirmPlanModal.targetPlan === "business";
+        const targetLabel = isUp ? "Business Suite (Unlimited Bookings · 10 Staff)" : "Professional Starter (300 Bookings · 3 Staff)";
+        const targetPrice = isUp
+          ? Number(classificationData?.settings?.premiumMonthlyRupees) || 999
+          : Number(classificationData?.settings?.starterMonthlyRupees) || 499;
+        const effectiveText = isUp ? "Immediate upon verification" : `Next billing cycle (${renewalFormatted})`;
+        return (
+          <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl">
+              <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
+                Confirm Plan {isUp ? "Upgrade" : "Downgrade"}
+              </h3>
+              <div className="rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] p-3.5 text-xs space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-[#161B18]/65">Current Plan</span>
+                  <span className="font-semibold">{planName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#161B18]/65">Selected Plan</span>
+                  <span className="font-semibold">{targetLabel}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#161B18]/65">New Monthly Price</span>
+                  <span className="font-semibold">₹{targetPrice.toLocaleString("en-IN")}/month</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#161B18]/65">Effective Date</span>
+                  <span className="font-semibold">{effectiveText}</span>
+                </div>
+              </div>
+              <p className="text-[11px] text-[#161B18]/75 dark:text-[#FAF9F6]/75 leading-relaxed">
+                {isUp
+                  ? "Upgrading unlocks unlimited appointments and up to 10 staff immediately without double-charging your active cycle. Previous subscription payments remain non-refundable and no new free trial is granted."
+                  : "Downgrading keeps your existing plan active until the end of your current billing cycle and adjusts future monthly renewals automatically without refunding prior periods or restarting a free trial."}
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setConfirmPlanModal(null)}
+                  className="px-4 py-2 rounded-xl border border-[#E6EBE5] dark:border-[#243630] text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={changingPlanLoading}
+                  onClick={async () => {
+                    const tp = confirmPlanModal.targetPlan;
+                    setConfirmPlanModal(null);
+                    await handlePlanUpgradeDowngrade(tp);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#046A38] hover:bg-[#03542C] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  Confirm Plan {isUp ? "Upgrade" : "Downgrade"}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

@@ -54,8 +54,10 @@ async function handleClassify(req: NextRequest, input: Record<string, any> = {})
     // If authenticated user, also attach verification/refund & payment history summary for Subscriber Dashboard
     let verificationSummary: any = null;
     let paymentHistory: any[] = [];
+    let planChanges: any[] = [];
+    let lastSuccessfulPayment: any = null;
     if (db && (userId || resolvedBusinessId)) {
-      const [vpSnap, refSnap, paySnap, bizDoc] = await Promise.all([
+      const [vpSnap, refSnap, paySnap, bizDoc, pcSnap] = await Promise.all([
         userId
           ? db.collection("verification_payments").where("user_id", "==", userId).get().catch(() => null)
           : resolvedBusinessId
@@ -73,6 +75,9 @@ async function handleClassify(req: NextRequest, input: Record<string, any> = {})
           : Promise.resolve(null),
         resolvedBusinessId
           ? db.collection("businesses").doc(resolvedBusinessId).get().catch(() => null)
+          : Promise.resolve(null),
+        resolvedBusinessId
+          ? db.collection("plan_changes").where("business_id", "==", resolvedBusinessId).get().catch(() => null)
           : Promise.resolve(null),
       ]);
 
@@ -131,8 +136,25 @@ async function handleClassify(req: NextRequest, input: Record<string, any> = {})
           classification.activeSubscription.trialStartDate = b.trial_start_at || b.trialStartAt || b.trial_started_at || null;
           classification.activeSubscription.trialExpiryDate = b.trial_end_at || b.trialEndAt || b.trial_ends_at || null;
           classification.activeSubscription.cancellationStatus = b.cancellationStatus || (b.cancel_at_cycle_end ? "CANCELLED" : "ACTIVE");
+          if (!classification.activeSubscription.paymentMethod && b.payment_method) {
+            classification.activeSubscription.paymentMethod = b.payment_method;
+          }
+          if (!classification.activeSubscription.tokenId && b.token_id) {
+            classification.activeSubscription.tokenId = b.token_id;
+          }
         }
       }
+
+      planChanges = (pcSnap?.docs || [])
+        .map((d: any) => ({ id: d.id, ...d.data() }))
+        .sort((a: any, b: any) => String(b.created_at || "").localeCompare(String(a.created_at || "")))
+        .slice(0, 20);
+
+      lastSuccessfulPayment =
+        paymentHistory.find((p: any) => {
+          const st = String(p.status || "").toUpperCase();
+          return (st === "CAPTURED" || st === "PAID" || st === "SUCCESS") && Number(p.amount) > 2;
+        }) || null;
     }
 
     return NextResponse.json({
@@ -141,6 +163,8 @@ async function handleClassify(req: NextRequest, input: Record<string, any> = {})
       ...classification,
       verificationSummary,
       paymentHistory,
+      planChanges,
+      lastSuccessfulPayment,
     });
   } catch (err: any) {
     console.error("[Classify API Error]:", err);

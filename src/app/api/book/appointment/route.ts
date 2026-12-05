@@ -9,6 +9,15 @@ import { sendAppointmentNotification } from "@/lib/notifications/appointmentNoti
 import { setDocumentRest } from "@/lib/firebase/firestoreRest";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 import {
+  buildSlotLockSummary,
+  countOverlappingActiveAppointments,
+  isSlotExpired,
+  pickLeastBusyStaff,
+  resolveBusinessTimezone,
+  resolveMaxCustomersPerSlot,
+  timeToMinutes,
+} from "@/lib/booking/slotCapacity";
+import {
   evaluateChildDataSafeguard,
   recordConsentEvent,
   stripDangerousMarkup,
@@ -99,9 +108,28 @@ export async function POST(request: Request) {
     const customerFullName = stripDangerousMarkup(validated.customerName, 120);
     const safeNotes = validated.customerNotes ? stripDangerousMarkup(validated.customerNotes, 500) : "";
 
+    const reqStartMin = timeToMinutes(startTimeClean);
+    const reqEndMin = timeToMinutes(endTimeClean);
+
     const { db, isConfigured } = getFirebaseAdmin();
 
     if (!db || !isConfigured) {
+      const offlineExpiry = isSlotExpired({
+        appointmentDate: validated.appointmentDate,
+        slotStartMin: reqStartMin,
+        timeZone: "Asia/Kolkata",
+        minAdvanceHours: 0,
+      });
+      if (offlineExpiry.isExpired) {
+        return NextResponse.json(
+          {
+            error: "SLOT_EXPIRED",
+            message: "This time slot has already passed. Please select a future opening.",
+          },
+          { status: 400 }
+        );
+      }
+
       const apptId = `appt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const apptData = {
         id: apptId,
@@ -228,13 +256,6 @@ export async function POST(request: Request) {
     let assignedStaffName = "Assigned Team Member";
     let businessName = "VISROSLOT Business";
 
-    const toMinutes = (t: string) => {
-      const [h, m] = (t || "09:00").split(":").map(Number);
-      return (h || 0) * 60 + (m || 0);
-    };
-    const reqStartMin = toMinutes(startTimeClean);
-    const reqEndMin = toMinutes(endTimeClean);
-
     try {
       await db.runTransaction(async (transaction: any) => {
         const nowIso = new Date().toISOString();
@@ -245,11 +266,24 @@ export async function POST(request: Request) {
           .doc(`${validated.businessId}_${validated.appointmentDate}`);
         const lockSnap = await transaction.get(lockRef);
 
-        // B. Verify subscription & trial appointment quota inside transaction
+        // B. Verify business config, slot expiration, and subscription quota inside transaction
         const busRef = db.collection("businesses").doc(validated.businessId);
         const busSnap = await transaction.get(busRef);
         const busData = busSnap.data() || {};
         businessName = busData.name || businessName;
+
+        const timeZone = resolveBusinessTimezone(busData);
+        const maxCustomersPerSlot = resolveMaxCustomersPerSlot(busData);
+        const minAdvanceHours = Number(busData?.min_advance_hours ?? 0);
+        const expiryCheck = isSlotExpired({
+          appointmentDate: validated.appointmentDate,
+          slotStartMin: reqStartMin,
+          timeZone,
+          minAdvanceHours,
+        });
+        if (expiryCheck.isExpired) {
+          throw new Error("SLOT_EXPIRED");
+        }
 
         const subQuery = await db
           .collection("subscriptions")
@@ -301,7 +335,7 @@ export async function POST(request: Request) {
           });
         }
 
-        // C. Query overlapping appointments for this business and date inside transaction
+        // C. Enforce exact per-slot customer capacity limit (default 2) inside transaction
         const conflictQuery = await transaction.get(
           db
             .collection("appointments")
@@ -310,43 +344,52 @@ export async function POST(request: Request) {
             .where("status", "in", ["CONFIRMED", "PENDING"])
         );
 
-        const overlappingDocs = conflictQuery.docs.filter((doc: any) => {
-          const data = doc.data();
-          const exStart = toMinutes(data.start_time);
-          const exEnd = data.end_time ? toMinutes(data.end_time) : exStart + 30;
-          return reqStartMin < exEnd && reqEndMin > exStart;
-        });
+        const isSpecificStaff = Boolean(
+          validated.staffId && validated.staffId !== "any" && validated.staffId !== "all"
+        );
+        const scopedDocs = isSpecificStaff
+          ? conflictQuery.docs.filter((doc: any) => {
+              const sId = doc.data()?.staff_id;
+              return !sId || sId === validated.staffId;
+            })
+          : conflictQuery.docs;
 
-        const busyStaffIds = new Set(overlappingDocs.map((d: any) => d.data().staff_id).filter(Boolean));
+        const { bookedCount, overlappingItems } = countOverlappingActiveAppointments(
+          scopedDocs,
+          reqStartMin,
+          reqEndMin,
+          0
+        );
 
-        // If customer specifically selected a staff member
-        if (validated.staffId && validated.staffId !== "any") {
-          if (busyStaffIds.has(validated.staffId)) {
-            throw new Error("DOUBLE_BOOKING_CONFLICT");
-          }
-          const matched = availableStaffList.find((s) => s.id === validated.staffId);
-          assignedStaffId = validated.staffId;
-          assignedStaffName = matched ? matched.name : "Specialist";
-        } else if (availableStaffList.length > 0) {
-          const freeStaff = availableStaffList.filter((s) => !busyStaffIds.has(s.id));
-          if (freeStaff.length === 0) {
-            throw new Error("DOUBLE_BOOKING_CONFLICT");
-          }
-          const chosenStaff = freeStaff[0];
-          assignedStaffId = chosenStaff.id;
-          assignedStaffName = chosenStaff.name;
-        } else {
-          if (overlappingDocs.length > 0) {
-            throw new Error("DOUBLE_BOOKING_CONFLICT");
-          }
+        if (bookedCount >= maxCustomersPerSlot) {
+          throw new Error("DOUBLE_BOOKING_CONFLICT");
         }
 
-        // D. Bump slot lock guard + create appointment exclusively inside the same atomic :commit
+        const chosenStaff = pickLeastBusyStaff(
+          availableStaffList,
+          overlappingItems,
+          validated.staffId
+        );
+        assignedStaffId = chosenStaff.id;
+        assignedStaffName = chosenStaff.name;
+
+        // D. Bump slot lock guard + record locked slots + create appointment atomically
+        const activeDocsAfterInsert = [
+          ...conflictQuery.docs.map((d: any) => d.data()),
+          { status: "CONFIRMED", start_time: startTimeClean, end_time: endTimeClean },
+        ];
+        const { slotCounts, lockedSlots } = buildSlotLockSummary(
+          activeDocsAfterInsert,
+          maxCustomersPerSlot
+        );
         const prevSeq = lockSnap.exists ? Number(lockSnap.data()?.seq || 0) : 0;
         transaction.set(lockRef, {
           business_id: validated.businessId,
           appointment_date: validated.appointmentDate,
           seq: prevSeq + 1,
+          max_customers_per_slot: maxCustomersPerSlot,
+          slot_counts: slotCounts,
+          locked_slots: lockedSlots,
           updated_at: nowIso,
         });
 
@@ -422,11 +465,20 @@ export async function POST(request: Request) {
           { status: 403 }
         );
       }
+      if (txErr.message === "SLOT_EXPIRED") {
+        return NextResponse.json(
+          {
+            error: "SLOT_EXPIRED",
+            message: "This time slot has already passed. Please select a future time slot.",
+          },
+          { status: 400 }
+        );
+      }
       if (txErr.message === "DOUBLE_BOOKING_CONFLICT") {
         return NextResponse.json(
           {
             error: "SLOT_UNAVAILABLE",
-            message: "The requested time slot was just booked by another client. Please select another opening.",
+            message: "This time slot is now full (maximum capacity reached). Please select another opening.",
           },
           { status: 409 }
         );

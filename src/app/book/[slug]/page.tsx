@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -37,12 +37,17 @@ import { CustomerAiExploreServices } from "@/components/booking/CustomerAiExplor
 import { CustomerAiMyAppointments } from "@/components/booking/CustomerAiMyAppointments";
 import { CustomerAiReschedule } from "@/components/booking/CustomerAiReschedule";
 import { CustomerAiCancel } from "@/components/booking/CustomerAiCancel";
+import { getZonedNowParts, resolveBusinessTimezone } from "@/lib/booking/slotCapacity";
 
 interface SlotItem {
   startTime: string;
   endTime: string;
   formattedTime: string;
   available: boolean;
+  bookedCount?: number;
+  maxCapacity?: number;
+  remainingSpots?: number;
+  statusLabel?: string;
 }
 
 export default function PublicBookingPage({ params }: { params: { slug: string } }) {
@@ -104,19 +109,15 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Initialize today's date in YYYY-MM-DD & enforce clean Light Theme by default on booking page
+  // Initialize today's date in YYYY-MM-DD (Asia/Kolkata) & enforce clean Light Theme by default on booking page
   useEffect(() => {
-    const today = new Date();
-    const y = today.getFullYear();
-    const m = String(today.getMonth() + 1).padStart(2, "0");
-    const d = String(today.getDate()).padStart(2, "0");
-    setSelectedDate(`${y}-${m}-${d}`);
+    setSelectedDate(getZonedNowParts(resolveBusinessTimezone(business)).dateStr);
 
     if (typeof document !== "undefined") {
       document.documentElement.classList.remove("dark");
       document.documentElement.classList.add("light");
     }
-  }, []);
+  }, [business]);
 
   // Fetch Business and active services by slug with instant cache-first speed boost
   useEffect(() => {
@@ -248,34 +249,46 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
     };
   }, [slug]);
 
-  // Fetch Available Slots whenever date, business, service, or staff changes
-  useEffect(() => {
-    async function fetchSlots() {
-      if (!business?.id || !selectedService?.id || !selectedDate) return;
+  // Real-time Available Slots loader (hides expired & full slots)
+  const fetchSlots = useCallback(async () => {
+    if (!business?.id || !selectedService?.id || !selectedDate) return;
 
-      setLoadingSlots(true);
-      setSelectedSlot(null);
+    setLoadingSlots(true);
+    setSelectedSlot(null);
 
-      try {
-        const staffParam = selectedStaff?.id ? `&staffId=${encodeURIComponent(selectedStaff.id)}` : "";
-        const url = `/api/book/slots?businessId=${encodeURIComponent(business.id)}&serviceId=${encodeURIComponent(selectedService.id)}&date=${encodeURIComponent(selectedDate)}&serviceDuration=${selectedService.duration_minutes || 30}${staffParam}`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error("Could not retrieve availability slots");
-        const data = await res.json();
-        setAvailableSlots(data.slots || []);
-        if (data.staff && Array.isArray(data.staff)) {
-          setStaffList(data.staff);
-        }
-      } catch (err) {
-        console.error("Slots fetch error:", err);
-        setAvailableSlots([]);
-      } finally {
-        setLoadingSlots(false);
+    try {
+      const staffParam = selectedStaff?.id ? `&staffId=${encodeURIComponent(selectedStaff.id)}` : "";
+      const url = `/api/book/slots?businessId=${encodeURIComponent(business.id)}&serviceId=${encodeURIComponent(selectedService.id)}&date=${encodeURIComponent(selectedDate)}&serviceDuration=${selectedService.duration_minutes || 30}${staffParam}`;
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error("Could not retrieve availability slots");
+      const data = await res.json();
+      const openSlots = (data.slots || []).filter(
+        (s: SlotItem) => s.available !== false && (s.remainingSpots ?? 1) > 0
+      );
+      setAvailableSlots(openSlots);
+      if (data.staff && Array.isArray(data.staff)) {
+        setStaffList(data.staff);
       }
+    } catch (err) {
+      console.error("Slots fetch error:", err);
+      setAvailableSlots([]);
+    } finally {
+      setLoadingSlots(false);
     }
+  }, [business?.id, selectedService?.id, selectedService?.duration_minutes, selectedDate, selectedStaff]);
 
+  useEffect(() => {
     fetchSlots();
-  }, [business?.id, selectedService?.id, selectedDate, selectedStaff]);
+  }, [fetchSlots]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || step !== 2) return;
+    const onFocus = () => {
+      fetchSlots();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [step, fetchSlots]);
 
   // Generate QR Code upon confirmation
   useEffect(() => {
@@ -327,16 +340,19 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
           setQuotaCheck({ isQuotaReached: true, quota: 300, currentUsage: data.usage || 300 });
           throw new Error("Monthly booking quota reached. No new appointments can be booked at this time.");
         }
-        if (res.status === 409) {
-          // Double booking collision handled atomically
+        if (res.status === 409 || data.error === "SLOT_EXPIRED") {
+          // Double booking / capacity lock / expiration handled atomically — immediately refresh slots
+          void fetchSlots();
           setStep(2); // take back to slot selection
-          throw new Error(data.message || "This slot was just booked by another customer. Please select another time.");
+          throw new Error(data.message || "This slot is no longer available. Please select another time.");
         }
         throw new Error(data.message || data.error || "Failed to confirm booking.");
       }
 
       setConfirmationData(data);
       setStep(5);
+      // Immediately refresh slot availability in background after booking confirmation
+      void fetchSlots();
     } catch (err: any) {
       setSubmitError(err.message || "Something went wrong. Please try again.");
     } finally {
@@ -1055,20 +1071,33 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                       {availableSlots.map((slot) => {
                         const isSelected = selectedSlot?.startTime === slot.startTime;
+                        const hasSpotBadge = Boolean(
+                          slot.statusLabel && slot.statusLabel !== "Available"
+                        );
                         return (
                           <button
                             key={slot.startTime}
-                            disabled={!slot.available}
                             onClick={() => setSelectedSlot(slot)}
-                            className={`p-2.5 rounded-xl text-xs font-medium border text-center transition-all ${
+                            className={`p-2.5 rounded-xl text-xs font-medium border text-center transition-all flex flex-col items-center justify-center gap-0.5 ${
                               isSelected
                                 ? "bg-[#046A38] text-white border-[#046A38]"
-                                : slot.available
-                                ? "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white hover:border-[#046A38]"
-                                : "bg-slate-100 dark:bg-slate-900/40 border-transparent text-slate-400 cursor-not-allowed line-through"
+                                : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white hover:border-[#046A38]"
                             }`}
                           >
-                            {slot.formattedTime}
+                            <span>{slot.formattedTime}</span>
+                            {hasSpotBadge && (
+                              <span
+                                className={`text-[10px] font-mono font-semibold ${
+                                  isSelected
+                                    ? "text-emerald-100"
+                                    : slot.remainingSpots === 1
+                                    ? "text-amber-600 dark:text-amber-400"
+                                    : "text-[#046A38] dark:text-emerald-400"
+                                }`}
+                              >
+                                {slot.statusLabel}
+                              </span>
+                            )}
                           </button>
                         );
                       })}

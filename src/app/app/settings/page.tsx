@@ -99,11 +99,12 @@ export default function SettingsPage() {
   const [rulesForm, setRulesForm] = useState({
     slot_interval_minutes: 30,
     buffer_minutes: 5,
-    min_advance_hours: 2,
+    min_advance_hours: 0,
     max_advance_days: 30,
     cancellation_notice_hours: 4,
     confirmation_mode: "instant",
     publicBookingStatus: "ACTIVE",
+    max_customers_per_slot: 2,
   });
 
   const businessCategories = [
@@ -195,14 +196,21 @@ export default function SettingsPage() {
               longitude: (bus as any).longitude ? String((bus as any).longitude) : "",
             });
 
+            const rawMaxPerSlot = Number(
+              (bus as any).max_customers_per_slot ?? (bus as any).maxCustomersPerSlot ?? 2
+            );
             setRulesForm({
               slot_interval_minutes: bus.slot_interval_minutes || 30,
-              buffer_minutes: bus.buffer_minutes || 5,
-              min_advance_hours: bus.min_advance_hours || 2,
+              buffer_minutes: bus.buffer_minutes ?? 5,
+              min_advance_hours: bus.min_advance_hours ?? 0,
               max_advance_days: bus.max_advance_days || 30,
               cancellation_notice_hours: (bus as any).cancellation_notice_hours || 4,
               confirmation_mode: (bus as any).confirmation_mode || "instant",
               publicBookingStatus: (bus as any).publicBookingStatus || "ACTIVE",
+              max_customers_per_slot:
+                Number.isFinite(rawMaxPerSlot) && rawMaxPerSlot >= 1
+                  ? Math.min(100, Math.floor(rawMaxPerSlot))
+                  : 2,
             });
           }
         } else {
@@ -454,10 +462,25 @@ export default function SettingsPage() {
         cancellation_notice_hours: rulesForm.cancellation_notice_hours,
         confirmation_mode: rulesForm.confirmation_mode,
         publicBookingStatus: rulesForm.publicBookingStatus,
+        max_customers_per_slot: Math.min(100, Math.max(1, Math.floor(Number(rulesForm.max_customers_per_slot) || 2))),
+        maxCustomersPerSlot: Math.min(100, Math.max(1, Math.floor(Number(rulesForm.max_customers_per_slot) || 2))),
 
         updated_at: nowIso,
         updatedAt: nowIso,
       };
+
+      const slotLimitRes = await authFetch("/api/business/slot-limit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessId: business.id,
+          maxCustomersPerSlot: updatedBusinessData.max_customers_per_slot,
+        }),
+      }).catch(() => null);
+      if (slotLimitRes && !slotLimitRes.ok) {
+        const errJson = await slotLimitRes.json().catch(() => ({}));
+        throw new Error(errJson.message || errJson.error || "Failed to update slot customer limit.");
+      }
 
       await updateDoc(doc(db, "businesses", business.id), updatedBusinessData);
       setBusiness((prev) => (prev ? ({ ...prev, ...updatedBusinessData } as any) : null));
@@ -1237,6 +1260,7 @@ export default function SettingsPage() {
                 onChange={(e) => setRulesForm({ ...rulesForm, min_advance_hours: parseInt(e.target.value, 10) })}
                 className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
               >
+                <option value={0}>Instant / Same-hour (0 hrs)</option>
                 <option value={1}>1 hour in advance</option>
                 <option value={2}>2 hours in advance</option>
                 <option value={4}>4 hours in advance</option>
@@ -1274,6 +1298,59 @@ export default function SettingsPage() {
                 <option value={12}>Allow cancel up to 12 hours before</option>
                 <option value={24}>Allow cancel up to 24 hours before</option>
               </select>
+            </div>
+
+            <div className="md:col-span-2 p-4 sm:p-5 rounded-2xl bg-[#FAF9F3] dark:bg-navy-950 border border-[#D8DED8] dark:border-navy-800 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <label className="block text-xs font-mono uppercase text-[#046A38] dark:text-[#9EF6B6] font-bold">
+                    Maximum Customers Per Time Slot
+                  </label>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Controls how many customers can book the same time slot. Once full, the slot locks and hides automatically. Changes apply to future bookings without affecting existing appointments.
+                  </p>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-[#046A38]/10 text-[#046A38] dark:text-[#9EF6B6] font-mono text-xs font-bold shrink-0 self-start sm:self-center">
+                  {rulesForm.max_customers_per_slot} {rulesForm.max_customers_per_slot === 1 ? "Customer" : "Customers"} / Slot
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {[1, 2, 3, 4, 5, 10].map((preset) => {
+                  const active = rulesForm.max_customers_per_slot === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setRulesForm({ ...rulesForm, max_customers_per_slot: preset })}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                        active
+                          ? "bg-[#046A38] text-white border-[#046A38] shadow-xs"
+                          : "bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-200 border-[#D8DED8] dark:border-navy-700 hover:border-[#046A38]"
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
+                <div className="flex items-center gap-2 ml-0 sm:ml-2">
+                  <span className="text-[11px] font-mono text-slate-500">Custom:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={rulesForm.max_customers_per_slot}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      setRulesForm({
+                        ...rulesForm,
+                        max_customers_per_slot: Number.isFinite(val) ? Math.min(100, Math.max(1, val)) : 1,
+                      });
+                    }}
+                    className="w-20 px-3 py-2 text-xs font-mono font-bold bg-white dark:bg-navy-900 border border-[#D8DED8] dark:border-navy-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:border-[#046A38]"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </div>

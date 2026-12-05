@@ -98,9 +98,13 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
         const url = `/api/book/slots?businessId=${encodeURIComponent(appointment.business_id)}&serviceId=${encodeURIComponent(
           appointment.service_id
         )}&date=${encodeURIComponent(newDate)}&serviceDuration=${appointment.duration_minutes || 30}${staffParam}`;
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: "no-store" });
         const data = await res.json();
-        setSlots((data.slots || []).filter((s: any) => s.available !== false));
+        setSlots(
+          (data.slots || []).filter(
+            (s: any) => s.available !== false && (s.remainingSpots ?? 1) > 0
+          )
+        );
       } catch {
         setSlots([]);
       } finally {
@@ -328,18 +332,29 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
                       <div className="py-3 text-xs text-slate-500">No slots open on this date. Please pick another day.</div>
                     ) : (
                       <div className="grid grid-cols-3 gap-2 max-h-44 overflow-y-auto">
-                        {slots.map((slot) => (
+                        {slots.map((slot: any) => (
                           <button
                             key={slot.startTime}
                             type="button"
                             onClick={() => setSelectedSlot(slot)}
-                            className={`py-2 px-2 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer ${
+                            className={`py-2 px-2 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
                               selectedSlot?.startTime === slot.startTime
                                 ? "bg-[#046A38] text-white border-[#046A38]"
                                 : "bg-white dark:bg-[#043D2E] text-slate-800 dark:text-slate-100 border-slate-200 dark:border-[#D8DED8]/20 hover:border-[#046A38]"
                             }`}
                           >
-                            {slot.formattedTime}
+                            <span>{slot.formattedTime}</span>
+                            {slot.statusLabel && slot.statusLabel !== "Available" && (
+                              <span
+                                className={`text-[10px] ${
+                                  selectedSlot?.startTime === slot.startTime
+                                    ? "text-emerald-100"
+                                    : "text-amber-600 dark:text-amber-400"
+                                }`}
+                              >
+                                {slot.statusLabel}
+                              </span>
+                            )}
                           </button>
                         ))}
                       </div>

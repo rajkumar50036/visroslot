@@ -66,6 +66,8 @@ export interface Business {
   buffer_minutes: number;
   min_advance_hours: number;
   max_advance_days: number;
+  max_customers_per_slot?: number;
+  maxCustomersPerSlot?: number;
   plan?: string;
   subscription_status?: string;
   subscription_expires_at?: string;

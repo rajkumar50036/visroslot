@@ -20,6 +20,8 @@ interface SlotItem {
   endTime: string;
   formattedTime: string;
   available: boolean;
+  remainingSpots?: number;
+  statusLabel?: string;
 }
 
 interface CustomerAiRescheduleProps {
@@ -124,9 +126,13 @@ export function CustomerAiReschedule({
         const url = `/api/book/slots?businessId=${encodeURIComponent(business.id)}&serviceId=${encodeURIComponent(
           selectedAppt.service_id
         )}&date=${encodeURIComponent(newDate)}&serviceDuration=${selectedAppt.duration_minutes || 30}${staffParam}`;
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: "no-store" });
         const data = await res.json();
-        setAvailableSlots(data.slots || []);
+        setAvailableSlots(
+          (data.slots || []).filter(
+            (s: SlotItem) => s.available !== false && (s.remainingSpots ?? 1) > 0
+          )
+        );
       } catch (e) {
         setAvailableSlots([]);
       } finally {
@@ -322,20 +328,29 @@ export function CustomerAiReschedule({
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                 {availableSlots.map((slot, idx) => {
                   const isSelected = selectedSlot?.startTime === slot.startTime;
+                  const hasSpotBadge = Boolean(
+                    slot.statusLabel && slot.statusLabel !== "Available"
+                  );
                   return (
                     <button
                       key={idx}
-                      disabled={!slot.available}
                       onClick={() => setSelectedSlot(slot)}
-                      className={`p-2.5 rounded-xl text-xs font-mono text-center border transition-all ${
-                        !slot.available
-                          ? "opacity-35 bg-slate-100 dark:bg-slate-800/40 border-slate-200 cursor-not-allowed line-through"
-                          : isSelected
+                      className={`p-2.5 rounded-xl text-xs font-mono text-center border transition-all flex flex-col items-center justify-center gap-0.5 ${
+                        isSelected
                           ? "bg-[#046A38] text-white border-[#046A38] font-bold shadow-xs"
                           : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-[#046A38]"
                       }`}
                     >
-                      {slot.formattedTime || slot.startTime.slice(0, 5)}
+                      <span>{slot.formattedTime || slot.startTime.slice(0, 5)}</span>
+                      {hasSpotBadge && (
+                        <span
+                          className={`text-[10px] font-semibold ${
+                            isSelected ? "text-emerald-100" : "text-amber-600 dark:text-amber-400"
+                          }`}
+                        >
+                          {slot.statusLabel}
+                        </span>
+                      )}
                     </button>
                   );
                 })}

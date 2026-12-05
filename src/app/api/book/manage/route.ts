@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
+import {
+  buildSlotLockSummary,
+  countOverlappingActiveAppointments,
+  isSlotExpired,
+  resolveBusinessTimezone,
+  resolveMaxCustomersPerSlot,
+  syncDateSlotLock,
+  timeToMinutes,
+} from "@/lib/booking/slotCapacity";
 
 export async function GET(req: NextRequest) {
   try {
@@ -142,6 +151,7 @@ export async function POST(req: NextRequest) {
         cancelled_at: nowIso,
         updated_at: nowIso,
       });
+      await syncDateSlotLock(db, apptData.business_id, apptData.appointment_date);
       return NextResponse.json({ success: true, message: "Appointment cancelled successfully." });
     }
 
@@ -152,12 +162,9 @@ export async function POST(req: NextRequest) {
 
       const startTimeClean = String(newStartTime).length === 5 ? `${newStartTime}:00` : String(newStartTime);
       const endTimeClean = String(newEndTime).length === 5 ? `${newEndTime}:00` : String(newEndTime);
-      const toMin = (t: string) => {
-        const [h, m] = (t || "09:00").split(":").map(Number);
-        return (h || 0) * 60 + (m || 0);
-      };
-      const nStart = toMin(startTimeClean);
-      const nEnd = toMin(endTimeClean);
+      const nStart = timeToMinutes(startTimeClean);
+      const nEnd = timeToMinutes(endTimeClean);
+      const previousDate = apptData.appointment_date;
 
       const nowIso = new Date().toISOString();
       try {
@@ -168,36 +175,60 @@ export async function POST(req: NextRequest) {
           const lockSnap = lockRef ? await tx.get(lockRef) : null;
 
           if (apptData.business_id) {
-            let q = db
-              .collection("appointments")
-              .where("business_id", "==", apptData.business_id)
-              .where("appointment_date", "==", newDate);
-            if (apptData.staff_id) {
-              q = q.where("staff_id", "==", apptData.staff_id);
-            }
-            const snap = await tx.get(q);
-            const clash = snap.docs.find((d: any) => {
-              if (d.id === apptDoc.id) return false;
-              const ex = d.data();
-              const st = String(ex.status || "").toUpperCase();
-              if (st === "CANCELLED" || st === "NO_SHOW") return false;
-              const eStart = toMin(ex.start_time);
-              const eEnd = ex.end_time ? toMin(ex.end_time) : eStart + 30;
-              return nStart < eEnd && nEnd > eStart;
+            const busDoc = await tx.get(db.collection("businesses").doc(apptData.business_id));
+            const busData = busDoc.exists ? busDoc.data() || {} : {};
+            const timeZone = resolveBusinessTimezone(busData);
+            const maxCustomersPerSlot = resolveMaxCustomersPerSlot(busData);
+            const minAdvanceHours = Number(busData?.min_advance_hours ?? 0);
+
+            const expiryCheck = isSlotExpired({
+              appointmentDate: newDate,
+              slotStartMin: nStart,
+              timeZone,
+              minAdvanceHours,
             });
-            if (clash) {
+            if (expiryCheck.isExpired) {
+              throw new Error("SLOT_EXPIRED");
+            }
+
+            const snap = await tx.get(
+              db
+                .collection("appointments")
+                .where("business_id", "==", apptData.business_id)
+                .where("appointment_date", "==", newDate)
+                .where("status", "in", ["CONFIRMED", "PENDING"])
+            );
+            const scopedDocs = apptData.staff_id
+              ? snap.docs.filter((d: any) => !d.data()?.staff_id || d.data()?.staff_id === apptData.staff_id)
+              : snap.docs;
+            const { bookedCount } = countOverlappingActiveAppointments(
+              scopedDocs,
+              nStart,
+              nEnd,
+              0,
+              apptDoc.id
+            );
+            if (bookedCount >= maxCustomersPerSlot) {
               throw new Error("DOUBLE_BOOKING_CONFLICT");
             }
-          }
 
-          if (lockRef && lockSnap) {
-            const prevSeq = lockSnap.exists ? Number(lockSnap.data()?.seq || 0) : 0;
-            tx.set(lockRef, {
-              business_id: apptData.business_id,
-              appointment_date: newDate,
-              seq: prevSeq + 1,
-              updated_at: nowIso,
-            });
+            if (lockRef && lockSnap) {
+              const activeAfter = [
+                ...snap.docs.filter((d: any) => d.id !== apptDoc.id).map((d: any) => d.data()),
+                { status: "CONFIRMED", start_time: startTimeClean, end_time: endTimeClean },
+              ];
+              const { slotCounts, lockedSlots } = buildSlotLockSummary(activeAfter, maxCustomersPerSlot);
+              const prevSeq = lockSnap.exists ? Number(lockSnap.data()?.seq || 0) : 0;
+              tx.set(lockRef, {
+                business_id: apptData.business_id,
+                appointment_date: newDate,
+                seq: prevSeq + 1,
+                max_customers_per_slot: maxCustomersPerSlot,
+                slot_counts: slotCounts,
+                locked_slots: lockedSlots,
+                updated_at: nowIso,
+              });
+            }
           }
 
           tx.update(apptDoc.ref, {
@@ -209,10 +240,20 @@ export async function POST(req: NextRequest) {
             updated_at: nowIso,
           });
         });
+
+        if (apptData.business_id && previousDate && previousDate !== newDate) {
+          await syncDateSlotLock(db, apptData.business_id, previousDate);
+        }
       } catch (txErr: any) {
+        if (txErr.message === "SLOT_EXPIRED") {
+          return NextResponse.json(
+            { error: "Selected time slot has already passed. Please choose a future time." },
+            { status: 400 }
+          );
+        }
         if (txErr.message === "DOUBLE_BOOKING_CONFLICT") {
           return NextResponse.json(
-            { error: "Selected slot overlaps another booking. Please pick a different time." },
+            { error: "Selected slot is now full. Please pick a different time." },
             { status: 409 }
           );
         }

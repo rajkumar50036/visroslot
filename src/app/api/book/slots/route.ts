@@ -2,6 +2,20 @@ import { NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { verifyPostTrialDeductionAndEnforcePause } from "@/lib/subscription/autopayLifecycle";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
+import {
+  countOverlappingActiveAppointments,
+  DEFAULT_MAX_CUSTOMERS_PER_SLOT,
+  format12Hour,
+  formatSpotsRemainingLabel,
+  isSlotExpired,
+  minutesToTime,
+  normalizeDateString,
+  resolveBusinessTimezone,
+  resolveMaxCustomersPerSlot,
+  timeToMinutes,
+} from "@/lib/booking/slotCapacity";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const rl = await checkDistributedRateLimit({
@@ -31,24 +45,15 @@ export async function GET(request: Request) {
     );
   }
 
-  // Parse target date and day of week safely for both YYYY-MM-DD and DD-MM-YYYY
-  const parts = dateStr.split("-").map(Number);
-  let year: number, month: number, day: number;
-  if (parts[0] > 1000) {
-    // YYYY-MM-DD
-    [year, month, day] = parts;
-  } else {
-    // DD-MM-YYYY
-    [day, month, year] = parts;
-  }
-  const normalizedDate = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const normalizedDate = normalizeDateString(dateStr);
+  const [year, month, day] = normalizedDate.split("-").map(Number);
   const targetDate = new Date(Date.UTC(year, month - 1, day));
   const dayOfWeek = targetDate.getUTCDay(); // 0 = Sunday, 1 = Monday...
 
   const { db, isConfigured } = getFirebaseAdmin();
   if (!db || !isConfigured) {
     const res = generateLocalFallbackSlots(normalizedDate, 30);
-    res.headers.set("Cache-Control", "public, max-age=60, s-maxage=300");
+    res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
     return res;
   }
 
@@ -132,15 +137,20 @@ export async function GET(request: Request) {
     }
 
     const interval = business.slot_interval_minutes || 30;
-    const buffer = business.buffer_minutes || 0;
+    const maxCustomersPerSlot = resolveMaxCustomersPerSlot(business);
+    const timeZone = resolveBusinessTimezone(business);
 
     // 3. Check for Holiday
     if (!holidaySnap.empty) {
-      return NextResponse.json({
-        available: false,
-        reason: `Business is closed for holiday: ${holidaySnap.docs[0].data().reason || "Public Holiday"}`,
-        slots: [],
-      });
+      return NextResponse.json(
+        {
+          available: false,
+          reason: `Business is closed for holiday: ${holidaySnap.docs[0].data().reason || "Public Holiday"}`,
+          slots: [],
+          maxCustomersPerSlot,
+        },
+        { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" } }
+      );
     }
 
     // 4. Fetch Operating Hours for dayOfWeek (fallback to 09:00 - 19:00 if not configured)
@@ -150,45 +160,28 @@ export async function GET(request: Request) {
     if (!hoursSnap.empty) {
       const operatingHours = hoursSnap.docs[0].data();
       if (operatingHours.is_open === false) {
-        return NextResponse.json({
-          available: false,
-          reason: "Business is closed on this day of the week.",
-          slots: [],
-        });
+        return NextResponse.json(
+          {
+            available: false,
+            reason: "Business is closed on this day of the week.",
+            slots: [],
+            maxCustomersPerSlot,
+          },
+          { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" } }
+        );
       }
       openTimeStr = operatingHours.open_time || "09:00:00";
       closeTimeStr = operatingHours.close_time || "19:00:00";
     }
 
-    // Convert time strings to minutes from midnight
-    const timeToMin = (t: string) => {
-      const [h, m] = t.split(":").map(Number);
-      return h * 60 + m;
-    };
-
-    const minToTime = (min: number) => {
-      const h = Math.floor(min / 60);
-      const m = min % 60;
-      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`;
-    };
-
-    const format12Hour = (min: number) => {
-      let h = Math.floor(min / 60);
-      const m = min % 60;
-      const ampm = h >= 12 ? "PM" : "AM";
-      h = h % 12;
-      h = h ? h : 12;
-      return `${h}:${String(m).padStart(2, "0")} ${ampm}`;
-    };
-
-    const openMin = timeToMin(openTimeStr);
-    const closeMin = timeToMin(closeTimeStr);
+    const openMin = timeToMinutes(openTimeStr);
+    const closeMin = timeToMinutes(closeTimeStr);
 
     const breakRanges = breaksSnap.docs.map((d: any) => {
       const data = d.data();
       return {
-        start: timeToMin(data.start_time),
-        end: timeToMin(data.end_time),
+        start: timeToMinutes(data.start_time),
+        end: timeToMinutes(data.end_time),
       };
     });
 
@@ -198,57 +191,50 @@ export async function GET(request: Request) {
       role: d.data().role_title || d.data().role || "Staff Member",
     }));
 
-    // Filter appointments according to selected staff member or business capacity
-    const relevantAppts = apptsSnap.docs.map((d: any) => {
-      const data = d.data();
-      return {
-        staffId: data.staff_id,
-        start: timeToMin(data.start_time),
-        end: timeToMin(data.end_time),
-      };
-    });
-
     const isSpecificStaff = Boolean(staffId && staffId !== "any" && staffId !== "all");
+    const activeAppts = apptsSnap.docs
+      .map((d: any) => ({ id: d.id, ...d.data() }))
+      .filter((a: any) => !isSpecificStaff || !a.staff_id || a.staff_id === staffId);
 
-    // 7. Check if target date is today in strict IST (UTC+5:30) and enforce min_advance_hours / max_advance_days
-    const now = new Date();
-    const istOffsetMs = (5 * 60 + 30) * 60 * 1000;
-    const istNow = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + istOffsetMs);
-    const todayY = istNow.getFullYear();
-    const todayM = String(istNow.getMonth() + 1).padStart(2, "0");
-    const todayD = String(istNow.getDate()).padStart(2, "0");
-    const todayIstStr = `${todayY}-${todayM}-${todayD}`;
-
-    const isToday = normalizedDate === todayIstStr || dateStr === todayIstStr;
-    const isPastDate = normalizedDate < todayIstStr;
-    if (isPastDate) {
-      return NextResponse.json({ slots: [], businessHours: null, reason: "PAST_DATE" });
+    // 7. Enforce live current time in Asia/Kolkata + advance booking notice
+    const minAdvanceHours = Number(business?.min_advance_hours ?? 0);
+    const expiryInfo = isSlotExpired({
+      appointmentDate: normalizedDate,
+      slotStartMin: 0,
+      timeZone,
+      minAdvanceHours,
+    });
+    if (expiryInfo.isPastDate) {
+      return NextResponse.json(
+        { slots: [], businessHours: null, reason: "PAST_DATE", maxCustomersPerSlot },
+        { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" } }
+      );
     }
 
-    const minAdvanceHours = Number(business?.min_advance_hours ?? 0);
     const maxAdvanceDays = Number(business?.max_advance_days ?? 60);
     const targetDateObj = new Date(`${normalizedDate}T00:00:00+05:30`);
-    const todayDateObj = new Date(`${todayIstStr}T00:00:00+05:30`);
+    const todayDateObj = new Date(`${expiryInfo.todayStr}T00:00:00+05:30`);
     const diffDaysFromToday = Math.round((targetDateObj.getTime() - todayDateObj.getTime()) / 86400000);
     if (maxAdvanceDays > 0 && diffDaysFromToday > maxAdvanceDays) {
-      return NextResponse.json({
-        slots: [],
-        businessHours: { openTime: openTimeStr, closeTime: closeTimeStr },
-        reason: "BEYOND_ADVANCE_LIMIT",
-      });
+      return NextResponse.json(
+        {
+          slots: [],
+          businessHours: { openTime: openTimeStr, closeTime: closeTimeStr },
+          reason: "BEYOND_ADVANCE_LIMIT",
+          maxCustomersPerSlot,
+        },
+        { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" } }
+      );
     }
 
-    const currentMinutesFromMidnight = istNow.getHours() * 60 + istNow.getMinutes();
-    const earliestAllowedTodayMin = currentMinutesFromMidnight + Math.max(0, minAdvanceHours) * 60;
-
-    // 8. Generate Candidate Slots
+    // 8. Generate Candidate Slots (hide expired and hide locked/full >= maxCustomersPerSlot)
     const availableSlots = [];
     for (let cur = openMin; cur + duration <= closeMin; cur += interval) {
       const slotStart = cur;
       const slotEnd = cur + duration;
 
-      // RULE: If target date is today and slot start is in the past or inside minAdvanceHours notice, skip
-      if (isToday && slotStart <= earliestAllowedTodayMin) {
+      // Hide past / expired time slots relative to current real-world Asia/Kolkata time
+      if (expiryInfo.isToday && slotStart <= expiryInfo.earliestAllowedMin) {
         continue;
       }
 
@@ -256,37 +242,29 @@ export async function GET(request: Request) {
       const inBreak = breakRanges.some((b: any) => slotStart < b.end && slotEnd > b.start);
       if (inBreak) continue;
 
-      // Check appointment collisions
-      if (isSpecificStaff) {
-        // Must check if this specific staff member is busy
-        const staffBusy = relevantAppts.some((appt: any) => {
-          if (appt.staffId && appt.staffId !== staffId) return false;
-          const bufferedStart = appt.start - buffer;
-          const bufferedEnd = appt.end + buffer;
-          return slotStart < bufferedEnd && slotEnd > bufferedStart;
-        });
-        if (staffBusy) continue;
-      } else {
-        // Any staff: Slot is unavailable ONLY if all active staff members are busy
-        const totalCapacity = Math.max(activeStaffList.length, 1);
-        const overlappingAppointments = relevantAppts.filter((appt: any) => {
-          const bufferedStart = appt.start - buffer;
-          const bufferedEnd = appt.end + buffer;
-          return slotStart < bufferedEnd && slotEnd > bufferedStart;
-        });
+      // Enforce per-slot customer capacity limit (default 2, customizable per business)
+      const { bookedCount } = countOverlappingActiveAppointments(
+        activeAppts,
+        slotStart,
+        slotEnd,
+        0
+      );
+      const remainingSpots = Math.max(0, maxCustomersPerSlot - bookedCount);
 
-        // Count unique busy staff
-        const busyStaffIds = new Set(overlappingAppointments.map((a: any) => a.staffId).filter(Boolean));
-        if (busyStaffIds.size >= totalCapacity || overlappingAppointments.length >= totalCapacity) {
-          continue;
-        }
+      // Automatically lock & remove fully booked slots from customer booking screen
+      if (remainingSpots <= 0) {
+        continue;
       }
 
       availableSlots.push({
-        startTime: minToTime(slotStart),
-        endTime: minToTime(slotEnd),
+        startTime: minutesToTime(slotStart),
+        endTime: minutesToTime(slotEnd),
         formattedTime: format12Hour(slotStart),
         available: true,
+        bookedCount,
+        maxCapacity: maxCustomersPerSlot,
+        remainingSpots,
+        statusLabel: formatSpotsRemainingLabel(remainingSpots, maxCustomersPerSlot),
       });
     }
 
@@ -295,13 +273,16 @@ export async function GET(request: Request) {
         available: true,
         businessId,
         date: dateStr,
+        timezone: timeZone,
         serviceDuration: duration,
+        maxCustomersPerSlot,
         slots: availableSlots,
         staff: activeStaffList,
       },
       {
         headers: {
-          "Cache-Control": "public, max-age=5, s-maxage=20, stale-while-revalidate=60",
+          "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+          Pragma: "no-cache",
         },
       }
     );
@@ -330,42 +311,42 @@ function generateLocalFallbackSlots(dateStr: string, durationMinutes: number) {
     { start: "18:30:00", formatted: "6:30 PM" },
   ];
 
-  const now = new Date();
-  const istOffsetMs = (5 * 60 + 30) * 60 * 1000;
-  const istNow = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + istOffsetMs);
-  const todayY = istNow.getFullYear();
-  const todayM = String(istNow.getMonth() + 1).padStart(2, "0");
-  const todayD = String(istNow.getDate()).padStart(2, "0");
-  const todayIstStr = `${todayY}-${todayM}-${todayD}`;
-  const serverTodayStr = now.toISOString().split("T")[0];
-
-  const isToday = dateStr === todayIstStr || dateStr === serverTodayStr;
-  const currentMinutesFromMidnight = istNow.getHours() * 60 + istNow.getMinutes();
+  const expiryInfo = isSlotExpired({
+    appointmentDate: dateStr,
+    slotStartMin: 0,
+    timeZone: "Asia/Kolkata",
+    minAdvanceHours: 0,
+  });
 
   const slots = standardTimes
     .filter((st) => {
-      // RULE: In a day if the slot start time (e.g. 9 AM) is over, do not show available slot!
-      if (!isToday) return true;
-      const [h, m] = st.start.split(":").map(Number);
-      return h * 60 + m > currentMinutesFromMidnight;
+      if (expiryInfo.isPastDate) return false;
+      if (!expiryInfo.isToday) return true;
+      return timeToMinutes(st.start) > expiryInfo.earliestAllowedMin;
     })
     .map((st) => {
-      const [h, m] = st.start.split(":").map(Number);
-      const endMin = h * 60 + m + durationMinutes;
-      const endH = Math.floor(endMin / 60);
-      const endM = endMin % 60;
+      const startMin = timeToMinutes(st.start);
+      const endMin = startMin + durationMinutes;
       return {
         startTime: st.start,
-        endTime: `${String(endH).padStart(2, "0")}:${String(endM).padStart(2, "0")}:00`,
+        endTime: minutesToTime(endMin),
         formattedTime: st.formatted,
         available: true,
+        bookedCount: 0,
+        maxCapacity: DEFAULT_MAX_CUSTOMERS_PER_SLOT,
+        remainingSpots: DEFAULT_MAX_CUSTOMERS_PER_SLOT,
+        statusLabel: "Available",
       };
     });
 
-  return NextResponse.json({
-    available: true,
-    date: dateStr,
-    serviceDuration: durationMinutes,
-    slots,
-  });
+  return NextResponse.json(
+    {
+      available: true,
+      date: dateStr,
+      serviceDuration: durationMinutes,
+      maxCustomersPerSlot: DEFAULT_MAX_CUSTOMERS_PER_SLOT,
+      slots,
+    },
+    { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" } }
+  );
 }

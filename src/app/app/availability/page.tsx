@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 import {
   collection,
   query,
@@ -49,8 +50,9 @@ export default function AvailabilityPage() {
 
   const [slotInterval, setSlotInterval] = useState(30);
   const [bufferTime, setBufferTime] = useState(5);
-  const [minAdvanceHours, setMinAdvanceHours] = useState(2);
+  const [minAdvanceHours, setMinAdvanceHours] = useState(0);
   const [maxAdvanceDays, setMaxAdvanceDays] = useState(30);
+  const [maxCustomersPerSlot, setMaxCustomersPerSlot] = useState(2);
 
   const daysOfWeek = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const [schedule, setSchedule] = useState<DaySchedule[]>([
@@ -107,9 +109,13 @@ export default function AvailabilityPage() {
           if (bId) {
             setBusinessId(bId);
             setSlotInterval(busData.slot_interval_minutes || 30);
-            setBufferTime(busData.buffer_minutes || 5);
-            setMinAdvanceHours(busData.min_advance_hours || 2);
+            setBufferTime(busData.buffer_minutes ?? 5);
+            setMinAdvanceHours(busData.min_advance_hours ?? 0);
             setMaxAdvanceDays(busData.max_advance_days || 30);
+            const rawMax = Number(busData.max_customers_per_slot ?? busData.maxCustomersPerSlot ?? 2);
+            setMaxCustomersPerSlot(
+              Number.isFinite(rawMax) && rawMax >= 1 ? Math.min(100, Math.floor(rawMax)) : 2
+            );
 
             // Fetch business_hours
             const hoursSnap = await getDocs(
@@ -175,12 +181,30 @@ export default function AvailabilityPage() {
     }
 
     try {
-      // 1. Update business timing buffer config
+      const cleanMaxCustomers = Math.min(100, Math.max(1, Math.floor(Number(maxCustomersPerSlot) || 2)));
+
+      // 1. Sync slot customer limit through authenticated server API
+      const slotLimitRes = await authFetch("/api/business/slot-limit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessId,
+          maxCustomersPerSlot: cleanMaxCustomers,
+        }),
+      }).catch(() => null);
+      if (slotLimitRes && !slotLimitRes.ok) {
+        const errJson = await slotLimitRes.json().catch(() => ({}));
+        throw new Error(errJson.message || errJson.error || "Failed to save customer limit.");
+      }
+
+      // 2. Update business timing buffer config
       await updateDoc(doc(db, "businesses", businessId), {
         slot_interval_minutes: Number(slotInterval),
         buffer_minutes: Number(bufferTime),
         min_advance_hours: Number(minAdvanceHours),
         max_advance_days: Number(maxAdvanceDays),
+        max_customers_per_slot: cleanMaxCustomers,
+        maxCustomersPerSlot: cleanMaxCustomers,
         updated_at: new Date().toISOString(),
       });
 
@@ -349,6 +373,7 @@ export default function AvailabilityPage() {
               onChange={(e) => setMinAdvanceHours(Number(e.target.value))}
               className="w-full px-4 py-2.5 text-xs bg-navy-50/50 border border-navy-200 rounded-xl text-navy-950 font-mono font-bold focus:outline-none focus:border-gold-500"
             >
+              <option value="0">0 Hours (Same-hour booking)</option>
               <option value="1">1 Hour</option>
               <option value="2">2 Hours</option>
               <option value="4">4 Hours</option>
@@ -371,6 +396,56 @@ export default function AvailabilityPage() {
               <option value="60">60 Days</option>
               <option value="90">90 Days</option>
             </select>
+          </div>
+        </div>
+
+        {/* Maximum Customers Per Time Slot */}
+        <div className="pt-4 border-t border-navy-100 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#046A38] font-bold">
+                Maximum Customers Per Time Slot
+              </label>
+              <p className="text-xs text-navy-600 mt-0.5">
+                Limit how many clients can book the same time slot. Full slots lock and disappear automatically; cancellations restore capacity. Applies to future bookings without deleting existing appointments.
+              </p>
+            </div>
+            <span className="px-3 py-1 rounded-full bg-[#046A38]/10 text-[#046A38] font-mono text-xs font-bold shrink-0 self-start sm:self-center">
+              {maxCustomersPerSlot} {maxCustomersPerSlot === 1 ? "Customer" : "Customers"} / Slot
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {[1, 2, 3, 4, 5, 10].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setMaxCustomersPerSlot(preset)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                  maxCustomersPerSlot === preset
+                    ? "bg-[#046A38] text-white border-[#046A38] shadow-xs"
+                    : "bg-navy-50/50 text-navy-900 border-navy-200 hover:border-[#046A38]"
+                }`}
+              >
+                {preset}
+              </button>
+            ))}
+            <div className="flex items-center gap-2 ml-0 sm:ml-2">
+              <span className="text-xs font-mono text-navy-600">Custom:</span>
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={maxCustomersPerSlot}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  setMaxCustomersPerSlot(
+                    Number.isFinite(val) ? Math.min(100, Math.max(1, val)) : 1
+                  );
+                }}
+                className="w-20 px-3 py-2 text-xs font-mono font-bold bg-navy-50/50 border border-navy-200 rounded-xl text-navy-950 focus:outline-none focus:border-[#046A38]"
+              />
+            </div>
           </div>
         </div>
       </div>

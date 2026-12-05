@@ -5,6 +5,12 @@ import {
   sendAppointmentNotification,
   sendReviewInvitation,
 } from "@/lib/notifications/appointmentNotifications";
+import {
+  countOverlappingActiveAppointments,
+  resolveMaxCustomersPerSlot,
+  syncDateSlotLock,
+  timeToMinutes,
+} from "@/lib/booking/slotCapacity";
 
 export const dynamic = "force-dynamic";
 
@@ -137,6 +143,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
       await apptDoc.ref.update(updatePayload);
 
+      if (newStatus === "CANCELLED" || newStatus === "NO_SHOW") {
+        await syncDateSlotLock(db, apptData.business_id, apptData.appointment_date);
+      }
+
       // Dispatch appropriate notification to customer
       if (apptData.customer_email) {
         const notifType =
@@ -219,7 +229,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       const formattedEnd = newEndTime.length === 5 ? `${newEndTime}:00` : newEndTime;
       const targetStaffId = staffId !== undefined ? staffId : apptData.staff_id;
 
-      // Conflict validation for target staff member
+      const maxCustomersPerSlot = resolveMaxCustomersPerSlot(bData);
+      const nStartMin = timeToMinutes(formattedStart);
+      const nEndMin = timeToMinutes(formattedEnd);
+
+      // Conflict & capacity validation
       const conflictSnap = await db
         .collection("appointments")
         .where("business_id", "==", apptData.business_id)
@@ -227,22 +241,23 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         .where("status", "in", ["CONFIRMED", "PENDING"])
         .get();
 
-      const hasConflict = conflictSnap.docs.some((doc: any) => {
-        if (doc.id === id) return false; // exclude self
-        const d = doc.data();
-        const overlaps = formattedStart < d.end_time && formattedEnd > d.start_time;
-        if (!overlaps) return false;
-        if (targetStaffId && d.staff_id) {
-          return d.staff_id === targetStaffId;
-        }
-        return true;
-      });
+      const scopedDocs = targetStaffId
+        ? conflictSnap.docs.filter((doc: any) => !doc.data()?.staff_id || doc.data()?.staff_id === targetStaffId)
+        : conflictSnap.docs;
 
-      if (hasConflict) {
+      const { bookedCount } = countOverlappingActiveAppointments(
+        scopedDocs,
+        nStartMin,
+        nEndMin,
+        0,
+        id
+      );
+
+      if (bookedCount >= maxCustomersPerSlot) {
         return NextResponse.json(
           {
             error: "DOUBLE_BOOKING_CONFLICT",
-            message: "This specialist already has an active appointment at that time. Please select another slot.",
+            message: "This time slot has reached maximum customer capacity. Please select another slot.",
           },
           { status: 409 }
         );
@@ -267,6 +282,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         rescheduled_at: nowIso,
         updated_at: nowIso,
       });
+
+      await syncDateSlotLock(db, apptData.business_id, newDate, maxCustomersPerSlot);
+      if (previousDate && previousDate !== newDate) {
+        await syncDateSlotLock(db, apptData.business_id, previousDate, maxCustomersPerSlot);
+      }
 
       // Dispatch reschedule email
       if (apptData.customer_email) {

@@ -4,6 +4,13 @@ import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { resolveAuthorizedBusiness } from "@/lib/auth/serverAuth";
 import { sendAppointmentNotification } from "@/lib/notifications/appointmentNotifications";
+import {
+  buildSlotLockSummary,
+  countOverlappingActiveAppointments,
+  pickLeastBusyStaff,
+  resolveMaxCustomersPerSlot,
+  timeToMinutes,
+} from "@/lib/booking/slotCapacity";
 
 export const dynamic = "force-dynamic";
 
@@ -161,37 +168,32 @@ export async function POST(req: NextRequest) {
       }
     } catch {}
 
-    // 2. Resolve Staff Member
+    // 2. Fetch Active Staff Members
     let staffId = validated.staffId || null;
     let staffName = "Unassigned Staff";
-    if (staffId) {
-      try {
-        const staffDoc = await db.collection("staff").doc(staffId).get();
-        if (staffDoc.exists) {
-          staffName = staffDoc.data()?.name || staffName;
-        }
-      } catch {}
-    } else {
-      // Pick first active staff if available
-      try {
-        const staffSnap = await db
-          .collection("staff")
-          .where("business_id", "==", validated.businessId)
-          .where("is_active", "!=", false)
-          .limit(1)
-          .get();
-        if (!staffSnap.empty) {
-          staffId = staffSnap.docs[0].id;
-          staffName = staffSnap.docs[0].data()?.name || "Specialist";
-        }
-      } catch {}
-    }
+    let activeStaffList: Array<{ id: string; name: string }> = [];
+    try {
+      const staffSnap = await db
+        .collection("staff")
+        .where("business_id", "==", validated.businessId)
+        .where("is_active", "!=", false)
+        .get();
+      if (!staffSnap.empty) {
+        activeStaffList = staffSnap.docs.map((d: any) => ({
+          id: d.id,
+          name: d.data()?.name || "Specialist",
+        }));
+      }
+    } catch {}
 
-    // 3. Atomically check double-booking conflict and save
+    // 3. Atomically check slot capacity (max_customers_per_slot) and save
     const bookingReference = generateBookingReference();
     const managementToken = crypto.randomBytes(24).toString("hex");
     let newApptId = "";
     let customerId = "";
+    const reqStartMin = timeToMinutes(startTimeClean);
+    const reqEndMin = timeToMinutes(endTimeClean);
+    const maxCustomersPerSlot = resolveMaxCustomersPerSlot(bData);
 
     await db.runTransaction(async (transaction: any) => {
       const nowIso = new Date().toISOString();
@@ -200,7 +202,6 @@ export async function POST(req: NextRequest) {
         .doc(`${validated.businessId}_${validated.appointmentDate}`);
       const lockSnap = await transaction.get(lockRef);
 
-      // Check for overlapping appointments on this date and staff member
       const conflictQuery = await transaction.get(
         db
           .collection("appointments")
@@ -209,20 +210,25 @@ export async function POST(req: NextRequest) {
           .where("status", "in", ["CONFIRMED", "PENDING"])
       );
 
-      const conflicts = conflictQuery.docs.filter((doc: any) => {
-        const d = doc.data();
-        const overlaps = startTimeClean < d.end_time && endTimeClean > d.start_time;
-        if (!overlaps) return false;
-        // If specific staff assigned, conflict only if same staff
-        if (staffId && d.staff_id) {
-          return d.staff_id === staffId;
-        }
-        return true;
-      });
+      const isSpecificStaff = Boolean(staffId && staffId !== "any" && staffId !== "all");
+      const scopedDocs = isSpecificStaff
+        ? conflictQuery.docs.filter((doc: any) => !doc.data()?.staff_id || doc.data()?.staff_id === staffId)
+        : conflictQuery.docs;
 
-      if (conflicts.length > 0) {
+      const { bookedCount, overlappingItems } = countOverlappingActiveAppointments(
+        scopedDocs,
+        reqStartMin,
+        reqEndMin,
+        0
+      );
+
+      if (bookedCount >= maxCustomersPerSlot) {
         throw new Error("DOUBLE_BOOKING_CONFLICT");
       }
+
+      const picked = pickLeastBusyStaff(activeStaffList, overlappingItems, staffId);
+      staffId = picked.id;
+      staffName = picked.name;
 
       // Check/create customer
       const custQuery = await db
@@ -262,11 +268,19 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      const activeAfterInsert = [
+        ...conflictQuery.docs.map((d: any) => d.data()),
+        { status: validated.status || "CONFIRMED", start_time: startTimeClean, end_time: endTimeClean },
+      ];
+      const { slotCounts, lockedSlots } = buildSlotLockSummary(activeAfterInsert, maxCustomersPerSlot);
       const prevSeq = lockSnap.exists ? Number(lockSnap.data()?.seq || 0) : 0;
       transaction.set(lockRef, {
         business_id: validated.businessId,
         appointment_date: validated.appointmentDate,
         seq: prevSeq + 1,
+        max_customers_per_slot: maxCustomersPerSlot,
+        slot_counts: slotCounts,
+        locked_slots: lockedSlots,
         updated_at: nowIso,
       });
 

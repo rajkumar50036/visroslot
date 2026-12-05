@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { sendAppointmentNotification } from "@/lib/notifications/appointmentNotifications";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
+import { syncDateSlotLock } from "@/lib/booking/slotCapacity";
 
 export const dynamic = "force-dynamic";
 
@@ -127,6 +128,9 @@ export async function POST(req: NextRequest) {
       cancellation_reason: cancellationReason,
       updated_at: nowIso,
     });
+
+    // Restore available slot capacity & unlock if full
+    await syncDateSlotLock(db, businessId, apptData.appointment_date);
 
     // 5. Send Cancellation Notification
     try {

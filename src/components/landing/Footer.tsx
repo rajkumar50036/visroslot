@@ -55,7 +55,7 @@ export default function Footer() {
             <ul className="space-y-2.5 text-sm">
               <li>
                 <Link
-                  href="/#features"
+                  href="/features"
                   className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
                   Features
@@ -63,7 +63,15 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/#pricing"
+                  href="/how-it-works"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
+                >
+                  How It Works
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/pricing"
                   className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
                   Pricing
@@ -71,10 +79,26 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/#faq"
+                  href="/solutions"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
+                >
+                  Solutions
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/faq"
                   className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
                   FAQ
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/help"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
+                >
+                  Help Center
                 </Link>
               </li>
               <li>

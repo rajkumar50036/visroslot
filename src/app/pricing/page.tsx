@@ -7,6 +7,7 @@ import FAQ from "@/components/landing/FAQ";
 export const metadata = {
   title: "Pricing Plans — VisroSlot",
   description: "Simple and transparent pricing for VisroSlot. Starter plan at ₹499/month and Premium plan at ₹999/month, with 2 months free on annual plans.",
+  alternates: { canonical: "/pricing" },
 };
 
 export default function PricingPage() {

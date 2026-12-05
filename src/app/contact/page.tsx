@@ -6,6 +6,7 @@ import ContactSection from "@/components/landing/ContactSection";
 export const metadata = {
   title: "Contact Us — VisroSlot",
   description: "Talk to our team. Call +91 93913 54003 or message us on Instagram @visroslot.",
+  alternates: { canonical: "/contact" },
 };
 
 export default function ContactPage() {

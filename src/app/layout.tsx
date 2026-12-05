@@ -47,9 +47,6 @@ export const metadata: Metadata = {
     "online slot booking QR",
     "business scheduling platform",
   ],
-  alternates: {
-    canonical: "/",
-  },
   robots: {
     index: true,
     follow: true,

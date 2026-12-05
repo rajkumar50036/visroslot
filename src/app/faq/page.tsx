@@ -6,6 +6,7 @@ import FAQ from "@/components/landing/FAQ";
 export const metadata = {
   title: "Frequently Asked Questions — VisroSlot",
   description: "Find clear answers to questions about online bookings, automatic staff assignment, pricing, and getting started on VisroSlot.",
+  alternates: { canonical: "/faq" },
 };
 
 export default function FAQPage() {

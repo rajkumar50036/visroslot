@@ -1,112 +1,12 @@
-"use client";
+import type { Metadata } from "next";
+import LandingHomeClient from "@/components/landing/LandingHomeClient";
 
-import React, { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
-import Navbar from "@/components/landing/Navbar";
-import Hero from "@/components/landing/Hero";
-
-// Code-split below-the-fold sections for fast initial load and mobile performance
-const Features = dynamic(() => import("@/components/landing/Features"), {
-  ssr: true,
-});
-const Pricing = dynamic(() => import("@/components/landing/Pricing"), {
-  ssr: true,
-});
-const FAQ = dynamic(() => import("@/components/landing/FAQ"), {
-  ssr: true,
-});
-const FinalCTA = dynamic(() => import("@/components/landing/FinalCTA"), {
-  ssr: true,
-});
-const Footer = dynamic(() => import("@/components/landing/Footer"), {
-  ssr: true,
-});
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 export default function VisroSlotLandingPage() {
-  const router = useRouter();
-  const [isSignedInUnpaid, setIsSignedInUnpaid] = useState(false);
-
-  useEffect(() => {
-    const hasCookie =
-      typeof document !== "undefined" &&
-      (document.cookie.includes("visroslot_session=") ||
-        document.cookie.includes("slotora_session="));
-    if (!hasCookie) return;
-
-    let isMounted = true;
-    let unsubscribe = () => {};
-
-    Promise.all([
-      import("@/lib/firebase/client"),
-      import("@/lib/auth/resolveFlowDestination"),
-    ])
-      .then(([{ getFirebaseClient }, { resolveFlowDestination }]) => {
-        if (!isMounted) return;
-        const { auth, db, isConfigured } = getFirebaseClient();
-        if (!isConfigured || !auth) return;
-
-        unsubscribe = auth.onAuthStateChanged(async (user) => {
-          if (!isMounted) return;
-          if (!user) {
-            setIsSignedInUnpaid(false);
-            return;
-          }
-
-          if (typeof document !== "undefined") {
-            document.cookie = `visroslot_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
-            document.cookie = `slotora_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
-          }
-          import("@/lib/auth/clientAuthFetch").then(({ syncServerSessionCookie }) =>
-            syncServerSessionCookie(user)
-          ).catch(() => {});
-
-          if (!db) {
-            setIsSignedInUnpaid(true);
-            return;
-          }
-
-          try {
-            const res = await resolveFlowDestination(
-              db,
-              user.uid,
-              user.email || "",
-              "owner",
-              null
-            );
-            if (!isMounted) return;
-
-            if (!res.hasPlan && res.role === "OWNER") {
-              setIsSignedInUnpaid(true);
-            } else {
-              router.replace(res.destination);
-            }
-          } catch {
-            if (isMounted) setIsSignedInUnpaid(true);
-          }
-        });
-      })
-      .catch(() => {});
-
-    return () => {
-      isMounted = false;
-      unsubscribe();
-    };
-  }, [router]);
-
-  return (
-    <div className="min-h-screen bg-[#FAF9F6] text-[#161B18] dark:bg-[#0E1513] dark:text-[#F2F4F2] font-sans transition-colors duration-200 selection:bg-[#123C30] selection:text-white">
-      <Navbar />
-
-      <main>
-        <Hero isSignedIn={isSignedInUnpaid} />
-        <Features />
-        <Pricing />
-        <FAQ />
-        <FinalCTA isSignedIn={isSignedInUnpaid} />
-      </main>
-
-      <Footer />
-    </div>
-  );
+  return <LandingHomeClient />;
 }

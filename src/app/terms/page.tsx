@@ -8,6 +8,7 @@ import { ShieldCheck, ArrowRight } from "lucide-react";
 export const metadata = {
   title: "Terms of Service — VISROSLOT",
   description: "Terms and conditions of service for the VISROSLOT digital appointment booking platform.",
+  alternates: { canonical: "/terms" },
 };
 
 export default function TermsPage() {

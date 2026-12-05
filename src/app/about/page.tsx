@@ -9,6 +9,7 @@ export const metadata = {
   title: "About VisroSlot — Founded by Naitik Sharma",
   description:
     "VisroSlot (Visro Slot) was founded by Naitik Sharma to make appointment booking, staff scheduling, and customer management simple for service businesses in India.",
+  alternates: { canonical: "/about" },
 };
 
 export default function AboutPage() {

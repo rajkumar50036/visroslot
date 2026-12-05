@@ -8,6 +8,7 @@ import { ArrowRight, Phone, Instagram } from "lucide-react";
 export const metadata = {
   title: "How It Works — VisroSlot",
   description: "Get started with VisroSlot in three simple steps. Create your profile, add services, and share your booking link.",
+  alternates: { canonical: "/how-it-works" },
 };
 
 export default function HowItWorksPage() {

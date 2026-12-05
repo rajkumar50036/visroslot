@@ -7,6 +7,7 @@ import { ShieldCheck, Lock, UserCheck, FileText, AlertCircle, ArrowRight, CheckC
 export const metadata = {
   title: "Privacy Notice (DPDP Act 2023) — VISROSLOT",
   description: "Comprehensive statutory privacy notice in compliance with India's Digital Personal Data Protection Act, 2023 and DPDP Rules, 2025.",
+  alternates: { canonical: "/privacy" },
 };
 
 export default function PrivacyPage() {

@@ -7,6 +7,7 @@ import { Scissors, Stethoscope, Sparkles, Dumbbell, Briefcase, GraduationCap, Ch
 export const metadata = {
   title: "Solutions — VisroSlot",
   description: "Made for salons, clinics, fitness studios, consultants, and tutors who work by appointment.",
+  alternates: { canonical: "/solutions" },
 };
 
 export default function SolutionsPage() {

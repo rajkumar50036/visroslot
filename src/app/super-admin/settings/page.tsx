@@ -1,11 +1,57 @@
 "use client";
 
-import React, { useState } from "react";
-import { Settings, ShieldCheck, User, Key, Lock, Bell, CheckCircle2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Settings, ShieldCheck, User, Key, Lock, Bell, CheckCircle2, RefreshCw, Send } from "lucide-react";
 
 export default function SuperAdminSettingsPage() {
   const [notificationEmail, setNotificationEmail] = useState("rajkumar50036@gmail.com");
   const [saved, setSaved] = useState(false);
+  const [releaseForm, setReleaseForm] = useState({
+    webVersion: "2.1.0",
+    releaseTitle: "VISROSLOT Live Update",
+    releaseNotes: "Latest features, billing updates, and booking improvements are live.",
+    exeVersionNum: 2100,
+    apkVersionCode: 2,
+  });
+  const [publishingUpdate, setPublishingUpdate] = useState(false);
+  const [publishStatus, setPublishStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/app-version")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success) {
+          setReleaseForm({
+            webVersion: String(d.webVersion || "2.1.0"),
+            releaseTitle: String(d.releaseTitle || `VISROSLOT v${d.webVersion || "2.1.0"}`),
+            releaseNotes: String(d.releaseNotes || ""),
+            exeVersionNum: Number(d.exeVersionNum) || 2100,
+            apkVersionCode: Number(d.apkVersionCode) || 2,
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handlePublishClientUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPublishingUpdate(true);
+    setPublishStatus(null);
+    try {
+      const res = await fetch("/api/app-version", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(releaseForm),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to publish client update.");
+      setPublishStatus(data.message || "Live update notification pushed to all connected clients.");
+    } catch (err: any) {
+      setPublishStatus(err?.message || "Error publishing client update.");
+    } finally {
+      setPublishingUpdate(false);
+    }
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,6 +140,75 @@ export default function SuperAdminSettingsPage() {
           </div>
         </div>
       </div>
+
+      {/* Push Live Update Notification to All PC / Android / Web Clients */}
+      <form
+        onSubmit={handlePublishClientUpdate}
+        className="p-6 rounded-3xl bg-white dark:bg-[#101A2B] border border-slate-200/80 dark:border-navy-800 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <RefreshCw className="w-4 h-4 text-[#046A38] dark:text-[#C49A46]" />
+              <span>Push App Update &amp; Client Notification</span>
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Whenever you deploy or publish changes here, all active PC, Android, and Web clients immediately get notified to update.
+            </p>
+          </div>
+        </div>
+
+        {publishStatus && (
+          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-300">
+            {publishStatus}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <label className="block font-semibold text-slate-700 dark:text-slate-300">
+            App Version
+            <input
+              type="text"
+              value={releaseForm.webVersion}
+              onChange={(e) => setReleaseForm({ ...releaseForm, webVersion: e.target.value })}
+              className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-navy-700 bg-[#FAF9F6] dark:bg-navy-950 font-mono"
+              placeholder="2.1.1"
+            />
+          </label>
+          <label className="block font-semibold text-slate-700 dark:text-slate-300">
+            Update Notification Title
+            <input
+              type="text"
+              value={releaseForm.releaseTitle}
+              onChange={(e) => setReleaseForm({ ...releaseForm, releaseTitle: e.target.value })}
+              className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-navy-700 bg-[#FAF9F6] dark:bg-navy-950"
+              placeholder="New VISROSLOT Update Available"
+            />
+          </label>
+        </div>
+
+        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+          What Changed (Shown to Clients)
+          <textarea
+            rows={2}
+            value={releaseForm.releaseNotes}
+            onChange={(e) => setReleaseForm({ ...releaseForm, releaseNotes: e.target.value })}
+            className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-navy-700 bg-[#FAF9F6] dark:bg-navy-950"
+            placeholder="Describe new features or fixes..."
+          />
+        </label>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={publishingUpdate}
+            className="px-4 py-2 rounded-xl bg-[#046A38] hover:bg-[#03522B] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>{publishingUpdate ? "Publishing..." : "Notify Clients of Update"}</span>
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

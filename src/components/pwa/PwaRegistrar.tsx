@@ -15,7 +15,9 @@ declare global {
 }
 
 export const APP_SHELL_SESSION_KEY = "visroslot_installed_app";
-const STORED_WEB_VERSION_KEY = "visroslot_web_version";
+export const STORED_WEB_VERSION_KEY = "visroslot_web_version";
+export const STORED_RELEASE_ID_KEY = "visroslot_release_id";
+export const AUTO_NOTIFY_UPDATES_KEY = "visroslot_auto_notify_updates";
 
 export function detectInstalledAppContext(): boolean {
   if (typeof window === "undefined") return false;
@@ -49,14 +51,17 @@ export function detectInstalledAppContext(): boolean {
 export function PwaRegistrar() {
   const [updateAvailable, setUpdateAvailable] = useState<{
     webVersion: string;
+    releaseId: string;
+    title: string;
     notes?: string;
   } | null>(null);
   const [updatingNow, setUpdatingNow] = useState(false);
 
-  const applyLiveUpdate = async (newVer: string) => {
+  const applyLiveUpdate = async (newVer: string, newReleaseId: string) => {
     setUpdatingNow(true);
     try {
       window.localStorage.setItem(STORED_WEB_VERSION_KEY, newVer);
+      window.localStorage.setItem(STORED_RELEASE_ID_KEY, newReleaseId);
       if ("caches" in window) {
         const keys = await window.caches.keys().catch(() => []);
         await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {})));
@@ -90,27 +95,62 @@ export function PwaRegistrar() {
         });
     }
 
+    let lastNotifiedReleaseId = "";
+
     const checkAppVersion = async (isInitialMount: boolean) => {
       try {
         const res = await fetch(`/api/app-version?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
         const serverVer = String(data?.webVersion || "").trim();
-        if (!serverVer) return;
+        const serverReleaseId = String(data?.releaseId || serverVer).trim();
+        if (!serverVer || !serverReleaseId) return;
 
         const prevVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY);
-        if (!prevVer) {
+        const prevRel = window.localStorage.getItem(STORED_RELEASE_ID_KEY);
+        if (!prevVer || !prevRel) {
           window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
+          window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
           return;
         }
 
-        if (prevVer !== serverVer) {
+        const hasUpdate = prevVer !== serverVer || prevRel !== serverReleaseId;
+        if (hasUpdate) {
           swReg?.update().catch(() => {});
+          window.dispatchEvent(new CustomEvent("visroslot-update-available", { detail: data }));
+
+          const notifyPref = window.localStorage.getItem(AUTO_NOTIFY_UPDATES_KEY) !== "false";
           if (isInitialMount && detectInstalledAppContext()) {
-            // Silently upgrade installed PC/Android shell right on app launch
-            await applyLiveUpdate(serverVer);
-          } else {
-            setUpdateAvailable({ webVersion: serverVer, notes: data?.notes });
+            await applyLiveUpdate(serverVer, serverReleaseId);
+            return;
+          }
+
+          if (notifyPref) {
+            const title = String(data?.releaseTitle || `VISROSLOT Update v${serverVer}`);
+            const notes = String(data?.releaseNotes || "Tap Update Now to load the latest changes.");
+            setUpdateAvailable({
+              webVersion: serverVer,
+              releaseId: serverReleaseId,
+              title,
+              notes,
+            });
+
+            if (
+              lastNotifiedReleaseId !== serverReleaseId &&
+              "Notification" in window &&
+              Notification.permission === "granted"
+            ) {
+              lastNotifiedReleaseId = serverReleaseId;
+              try {
+                new Notification(title, {
+                  body: notes,
+                  icon: "/assets/visroslot-logo.png",
+                  tag: `visro-update-${serverReleaseId}`,
+                });
+              } catch {
+                // Ignore Notification errors on restricted WebViews
+              }
+            }
           }
         }
       } catch {
@@ -119,7 +159,7 @@ export function PwaRegistrar() {
     };
 
     checkAppVersion(true);
-    const intervalId = window.setInterval(() => checkAppVersion(false), 60000);
+    const intervalId = window.setInterval(() => checkAppVersion(false), 30000);
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
         checkAppVersion(false);
@@ -164,22 +204,22 @@ export function PwaRegistrar() {
 
   return (
     <div
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[150] max-w-md w-[92%] rounded-2xl bg-[#123C30] text-white border border-[#C6A15B]/60 shadow-2xl px-4 py-3 flex items-center justify-between gap-3"
+      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[150] max-w-lg w-[94%] rounded-2xl bg-[#123C30] text-white border border-[#C6A15B]/60 shadow-2xl px-4 py-3 flex items-center justify-between gap-3"
       role="status"
       aria-live="polite"
     >
       <div className="min-w-0">
-        <div className="text-xs font-bold text-[#C6A15B]">
-          New VISROSLOT Update Ready (v{updateAvailable.webVersion})
+        <div className="text-xs font-bold text-[#C6A15B] truncate">
+          {updateAvailable.title}
         </div>
         <div className="text-[11px] text-white/85 truncate">
-          Tap Update Now to load the latest features cleanly.
+          {updateAvailable.notes || "Tap Update Now to load the latest changes."}
         </div>
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
-          onClick={() => applyLiveUpdate(updateAvailable.webVersion)}
+          onClick={() => applyLiveUpdate(updateAvailable.webVersion, updateAvailable.releaseId)}
           disabled={updatingNow}
           className="px-3 py-1.5 rounded-lg bg-[#C6A15B] text-[#123C30] font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
         >

@@ -400,6 +400,10 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isSuperAdmin();
     }
+    match /app_release/{docId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
     match /verification_payments/{vpId} {
       allow read: if isSuperAdmin() || (isAuthenticated() && (
         resource.data.user_id == request.auth.uid ||

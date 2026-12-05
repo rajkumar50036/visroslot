@@ -25,7 +25,16 @@ import {
   User,
   Sliders,
   LogOut,
+  RefreshCw,
+  Download,
+  Bell,
 } from "lucide-react";
+import {
+  APP_SHELL_SESSION_KEY,
+  STORED_WEB_VERSION_KEY,
+  STORED_RELEASE_ID_KEY,
+  AUTO_NOTIFY_UPDATES_KEY,
+} from "@/components/pwa/PwaRegistrar";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { collection, query, where, getDocs, doc, updateDoc, getDoc } from "firebase/firestore";
 import { Business } from "@/types/database";
@@ -44,7 +53,57 @@ export default function SettingsPage() {
   const logoInputRef = useRef<HTMLInputElement>(null);
   const ownerAvatarInputRef = useRef<HTMLInputElement>(null);
 
-  const [activeTab, setActiveTab] = useState<"business" | "location" | "owner" | "rules" | "privacy">("business");
+  const [activeTab, setActiveTab] = useState<"business" | "location" | "owner" | "rules" | "privacy" | "updates">("business");
+  const [liveVersionInfo, setLiveVersionInfo] = useState<any>(null);
+  const [installedWebVersion, setInstalledWebVersion] = useState<string>("2.1.0");
+  const [installedReleaseId, setInstalledReleaseId] = useState<string>("");
+  const [clientShellType, setClientShellType] = useState<string>("Web App");
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [applyingUpdate, setApplyingUpdate] = useState(false);
+  const [autoNotifyUpdates, setAutoNotifyUpdates] = useState(true);
+  const [updateCheckMessage, setUpdateCheckMessage] = useState<string | null>(null);
+
+  const checkForClientUpdates = async (manual = false) => {
+    setCheckingUpdates(true);
+    if (manual) setUpdateCheckMessage(null);
+    try {
+      const res = await fetch(`/api/app-version?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error("Could not reach update server.");
+      const data = await res.json();
+      setLiveVersionInfo(data);
+      const localVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY) || String(data.webVersion || "2.1.0");
+      const localRel = window.localStorage.getItem(STORED_RELEASE_ID_KEY) || String(data.releaseId || "");
+      setInstalledWebVersion(localVer);
+      setInstalledReleaseId(localRel);
+      const hasNew = Boolean(
+        (data.webVersion && localVer !== data.webVersion) ||
+          (data.releaseId && localRel && localRel !== data.releaseId)
+      );
+      if (manual) {
+        setUpdateCheckMessage(
+          hasNew
+            ? `Update available: ${data.releaseTitle || `v${data.webVersion}`} — tap Apply Update Now.`
+            : `Your VISROSLOT app is up to date (v${data.webVersion}).`
+        );
+      }
+    } catch (err: any) {
+      if (manual) setUpdateCheckMessage(err?.message || "Failed to check for updates.");
+    } finally {
+      setCheckingUpdates(false);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("tab") === "updates") {
+      setActiveTab("updates");
+    }
+    const shell = window.sessionStorage.getItem(APP_SHELL_SESSION_KEY);
+    setClientShellType(shell === "pc" ? "PC Desktop App" : shell === "android" ? "Android App" : "Web App");
+    setAutoNotifyUpdates(window.localStorage.getItem(AUTO_NOTIFY_UPDATES_KEY) !== "false");
+    checkForClientUpdates(false);
+  }, []);
   const [business, setBusiness] = useState<Business | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -708,6 +767,27 @@ export default function SettingsPage() {
         >
           <ShieldCheck className="w-3.5 h-3.5" />
           <span>Privacy &amp; Data (DPDP)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("updates");
+            checkForClientUpdates(true);
+          }}
+          className={`px-4 py-2 rounded-xl text-xs font-mono font-bold transition-all flex items-center gap-2 cursor-pointer ${
+            activeTab === "updates"
+              ? "bg-[#046A38] text-white dark:bg-[#9EF6B6] dark:text-[#043D2E] shadow-xs"
+              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-navy-900"
+          }`}
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          <span>App Updates</span>
+          {liveVersionInfo &&
+            ((liveVersionInfo.webVersion && installedWebVersion !== liveVersionInfo.webVersion) ||
+              (liveVersionInfo.releaseId && installedReleaseId && installedReleaseId !== liveVersionInfo.releaseId)) && (
+              <span className="w-2 h-2 rounded-full bg-amber-400" title="New update available" />
+            )}
         </button>
       </div>
 
@@ -1522,6 +1602,198 @@ export default function SettingsPage() {
       )}
 
       {/* Account Session & Logout Card */}
+      {/* TAB 6: App Updates */}
+      {activeTab === "updates" && (() => {
+        const latestWeb = liveVersionInfo?.webVersion || installedWebVersion;
+        const latestReleaseId = liveVersionInfo?.releaseId || installedReleaseId;
+        const hasNewUpdate = Boolean(
+          liveVersionInfo &&
+            ((installedReleaseId && latestReleaseId && installedReleaseId !== latestReleaseId) ||
+              (installedWebVersion && latestWeb && installedWebVersion !== latestWeb))
+        );
+
+        const applyClientUpdateNow = async () => {
+          setApplyingUpdate(true);
+          try {
+            if ("caches" in window) {
+              const keys = await window.caches.keys();
+              await Promise.all(keys.map((k) => window.caches.delete(k)));
+            }
+            if ("serviceWorker" in navigator) {
+              const regs = await navigator.serviceWorker.getRegistrations();
+              await Promise.all(regs.map((r) => r.update().catch(() => undefined)));
+            }
+            if (liveVersionInfo) {
+              localStorage.setItem(STORED_WEB_VERSION_KEY, liveVersionInfo.webVersion);
+              localStorage.setItem(STORED_RELEASE_ID_KEY, liveVersionInfo.releaseId);
+            }
+          } catch {
+            // Proceed with clean reload
+          } finally {
+            window.location.reload();
+          }
+        };
+
+        return (
+          <div className="space-y-5">
+            <div className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-xs space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <RefreshCw className="w-5 h-5 text-brand-500" />
+                    App Updates & Notifications
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Receive instant alerts when updates are published to VISROSLOT across Web, PC, and Android.
+                  </p>
+                </div>
+
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+                    hasNewUpdate
+                      ? "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30"
+                      : "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30"
+                  }`}
+                >
+                  {hasNewUpdate ? "Update Available" : "Up to Date"}
+                </span>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-3">
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-navy-800/60 border border-slate-200 dark:border-navy-700">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Installed Version
+                  </p>
+                  <p className="text-base font-bold text-slate-900 dark:text-white mt-1">
+                    v{installedWebVersion || liveVersionInfo?.webVersion || "1.0.0"}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 capitalize">
+                    Platform: {clientShellType === "pc" ? "PC App (.exe)" : clientShellType === "android" ? "Android App (.apk)" : "Web / PWA"}
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-navy-800/60 border border-slate-200 dark:border-navy-700">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Latest Published
+                  </p>
+                  <p className="text-base font-bold text-slate-900 dark:text-white mt-1">
+                    v{latestWeb || "1.0.0"}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                    {liveVersionInfo?.releaseTitle || "Live cloud release"}
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-navy-800/60 border border-slate-200 dark:border-navy-700">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    PC & Android Builds
+                  </p>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white mt-1">
+                    PC v{liveVersionInfo?.exeVersionNum ?? 2} / APK v{liveVersionInfo?.apkVersionCode ?? 2}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Updated UI loads automatically
+                  </p>
+                </div>
+              </div>
+
+              {liveVersionInfo?.releaseNotes && (
+                <div className="p-4 rounded-xl bg-brand-500/5 border border-brand-500/20 text-xs text-slate-700 dark:text-slate-200">
+                  <p className="font-semibold text-brand-700 dark:text-brand-300 mb-1">
+                    Latest Release Notes
+                  </p>
+                  <p>{liveVersionInfo.releaseNotes}</p>
+                </div>
+              )}
+
+              {updateCheckMessage && (
+                <p className="text-xs font-medium text-brand-600 dark:text-brand-400">
+                  {updateCheckMessage}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => checkForClientUpdates(true)}
+                  disabled={checkingUpdates}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold transition-colors disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdates ? "animate-spin" : ""}`} />
+                  {checkingUpdates ? "Checking..." : "Check for Updates"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={applyClientUpdateNow}
+                  disabled={applyingUpdate}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition-colors disabled:opacity-60"
+                >
+                  {applyingUpdate ? "Updating..." : hasNewUpdate ? "Update App Now" : "Refresh App Cache"}
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-xs space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-brand-500/10 flex items-center justify-center shrink-0">
+                    <Bell className="w-4 h-4 text-brand-500" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                      Automatic Update Notifications
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Show an instant banner & desktop alert whenever new updates are released from admin.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const next = !autoNotifyUpdates;
+                    setAutoNotifyUpdates(next);
+                    localStorage.setItem(AUTO_NOTIFY_UPDATES_KEY, next ? "true" : "false");
+                    if (next && "Notification" in window && Notification.permission === "default") {
+                      await Notification.requestPermission().catch(() => undefined);
+                    }
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                    autoNotifyUpdates
+                      ? "bg-emerald-500 text-white"
+                      : "bg-slate-100 dark:bg-navy-800 text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  {autoNotifyUpdates ? "Enabled" : "Disabled"}
+                </button>
+              </div>
+
+              {clientShellType === "web" && (
+                <div className="pt-4 border-t border-slate-100 dark:border-navy-800 flex flex-wrap items-center gap-3">
+                  <a
+                    href={liveVersionInfo?.pcDownloadUrl || "/downloads/visroslot.exe"}
+                    download="visroslot.exe"
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download PC Installer (visroslot.exe)
+                  </a>
+                  <a
+                    href={liveVersionInfo?.androidDownloadUrl || "/downloads/visroslot.apk"}
+                    download="visroslot.apk"
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download Android APK (visroslot.apk)
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
       <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">

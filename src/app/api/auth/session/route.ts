@@ -48,6 +48,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => null);
     const idToken = typeof body?.idToken === "string" ? body.idToken.trim() : "";
+    const profile = body?.profile && typeof body.profile === "object" ? body.profile : null;
 
     const verified = await verifyFirebaseIdToken(idToken);
     if (!verified) {
@@ -63,18 +64,56 @@ export async function POST(req: NextRequest) {
         const userRef = db.collection("users").doc(verified.uid);
         const existing = await userRef.get();
         const nowIso = new Date().toISOString();
+        const cleanEmail = (verified.email || "").toLowerCase().trim();
+        const isOwnerEmail = cleanEmail === "rajkumar50036@gmail.com";
+        const accountType = profile?.accountType === "customer" ? "customer" : "owner";
+        const fullName =
+          typeof profile?.fullName === "string" && profile.fullName.trim()
+            ? profile.fullName.trim().slice(0, 120)
+            : "";
+        const phone =
+          typeof profile?.phone === "string" ? profile.phone.replace(/\D/g, "").slice(-10) : "";
+        const photoURL =
+          typeof profile?.photoURL === "string" && profile.photoURL.startsWith("https://")
+            ? profile.photoURL.slice(0, 500)
+            : "";
+        const authProvider = profile?.authProvider === "google" ? "google" : "email";
+
         if (!existing.exists) {
           await userRef.set({
+            id: verified.uid,
             uid: verified.uid,
             email: verified.email,
+            fullName: fullName || (accountType === "owner" ? "Business Owner" : "Customer"),
+            ...(phone ? { phone } : {}),
+            ...(photoURL ? { photoURL } : {}),
+            role: accountType === "owner" || isOwnerEmail ? "OWNER" : "CUSTOMER",
+            is_owner: accountType === "owner" || isOwnerEmail,
+            lifetime_free: isOwnerEmail,
+            authProvider,
+            dpdp_consent: profile?.dpdpConsent !== false,
+            consent_timestamp: nowIso,
             created_at: nowIso,
+            createdAt: nowIso,
             updated_at: nowIso,
+            updatedAt: nowIso,
           });
         } else {
-          await userRef.update({
-            email: verified.email || existing.data()?.email || "",
-            last_login_at: nowIso,
-          });
+          const existingData = existing.data() || {};
+          await userRef.set(
+            {
+              id: verified.uid,
+              uid: verified.uid,
+              email: verified.email || existingData.email || "",
+              ...(fullName ? { fullName } : {}),
+              ...(photoURL ? { photoURL } : {}),
+              ...(isOwnerEmail ? { is_owner: true, lifetime_free: true } : {}),
+              last_login_at: nowIso,
+              updated_at: nowIso,
+              updatedAt: nowIso,
+            },
+            { merge: true }
+          );
         }
       } catch {
         // Session minting stays operational even if optional user sync fails

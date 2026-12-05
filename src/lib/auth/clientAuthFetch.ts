@@ -10,9 +10,19 @@ let inFlightSync: Promise<boolean> | null = null;
  * Mints/refreshes the server-verified HttpOnly session cookie (`visroslot_user_sig`)
  * from a live Firebase User's ID Token.
  */
+export interface SessionProfilePayload {
+  fullName?: string;
+  phone?: string;
+  photoURL?: string;
+  accountType?: "owner" | "customer";
+  authProvider?: "google" | "email";
+  dpdpConsent?: boolean;
+}
+
 export async function syncServerSessionCookie(
   user?: { uid: string; getIdToken: (forceRefresh?: boolean) => Promise<string> } | null,
-  forceRefresh = false
+  forceRefresh = false,
+  profile?: SessionProfilePayload
 ): Promise<boolean> {
   if (typeof window === "undefined") return false;
   const activeUser = user || getFirebaseClient().auth?.currentUser || null;
@@ -32,7 +42,7 @@ export async function syncServerSessionCookie(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ idToken }),
+        body: JSON.stringify(profile ? { idToken, profile } : { idToken }),
       });
       if (res.ok) {
         lastSyncedUid = activeUser.uid;

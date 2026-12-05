@@ -271,43 +271,49 @@ export function BookingAlarmManager({
         where("business_id", "==", businessId)
       );
 
-      const unsubscribe = onSnapshot(q, (snapshot) => {
-        // Skip first snapshot so existing appointments don't trigger sound on load
-        if (isInitialLoad.current) {
-          isInitialLoad.current = false;
-          return;
-        }
-
-        snapshot.docChanges().forEach((change) => {
-          if (change.type === "added") {
-            const data = change.doc.data();
-            if (soundEnabled) {
-              playFullAlarm(false);
-            }
-
-            const customer = data.customer_name || data.customerName || "Customer";
-            const time = data.slot_start_time || data.startTime || new Date().toLocaleTimeString();
-
-            setRecentAlert({ customer, time });
-
-            // If tab is in background and permission is granted, trigger desktop notification
-            if (
-              document.visibilityState === "hidden" &&
-              Notification.permission === "granted" &&
-              navigator.serviceWorker.controller
-            ) {
-              navigator.serviceWorker.controller.postMessage({
-                type: "TRIGGER_NOTIFICATION",
-                title: `🔔 New Booking: ${customer}`,
-                body: `Appointment scheduled for ${time}. Tap to view.`,
-                url: "/app/overview",
-              });
-            }
-
-            setTimeout(() => setRecentAlert(null), 9000);
+      const unsubscribe = onSnapshot(
+        q,
+        (snapshot) => {
+          // Skip first snapshot so existing appointments don't trigger sound on load
+          if (isInitialLoad.current) {
+            isInitialLoad.current = false;
+            return;
           }
-        });
-      });
+
+          snapshot.docChanges().forEach((change) => {
+            if (change.type === "added") {
+              const data = change.doc.data();
+              if (soundEnabled) {
+                playFullAlarm(false);
+              }
+
+              const customer = data.customer_name || data.customerName || "Customer";
+              const time = data.slot_start_time || data.startTime || new Date().toLocaleTimeString();
+
+              setRecentAlert({ customer, time });
+
+              // If tab is in background and permission is granted, trigger desktop notification
+              if (
+                document.visibilityState === "hidden" &&
+                Notification.permission === "granted" &&
+                navigator.serviceWorker.controller
+              ) {
+                navigator.serviceWorker.controller.postMessage({
+                  type: "TRIGGER_NOTIFICATION",
+                  title: `🔔 New Booking: ${customer}`,
+                  body: `Appointment scheduled for ${time}. Tap to view.`,
+                  url: "/app/overview",
+                });
+              }
+
+              setTimeout(() => setRecentAlert(null), 9000);
+            }
+          });
+        },
+        (err) => {
+          console.warn("[BookingAlarmManager listener fallback]:", err?.code || err);
+        }
+      );
 
       return () => unsubscribe();
     } catch (e) {

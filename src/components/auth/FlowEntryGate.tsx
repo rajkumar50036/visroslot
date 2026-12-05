@@ -161,55 +161,51 @@ export default function FlowEntryGate({
       const user = userCredential.user;
       const cleanEmail = (user.email || "").toLowerCase();
 
+      const isOwnerEmail = cleanEmail === OWNER_EMAIL;
       setSessionCookies(user.uid);
-      await syncServerSessionCookie(user, true);
+      await syncServerSessionCookie(user, true, {
+        fullName:
+          user.displayName || (accountType === "owner" ? "Business Owner" : "Customer"),
+        photoURL: user.photoURL || "",
+        accountType,
+        authProvider: "google",
+        dpdpConsent: true,
+      });
 
       if (db) {
-        const userRef = doc(db, "users", user.uid);
-        const userSnap = await getDoc(userRef);
-        const isOwnerEmail = cleanEmail === OWNER_EMAIL;
-
-        if (!userSnap.exists()) {
-          await setDoc(userRef, {
-            id: user.uid,
-            email: user.email,
-            fullName:
-              user.displayName ||
-              (accountType === "owner" ? "Business Owner" : "Customer"),
-            photoURL: user.photoURL || "",
-            role: accountType === "owner" ? "OWNER" : "CUSTOMER",
-            is_owner: accountType === "owner" || isOwnerEmail,
-            lifetime_free: isOwnerEmail,
-            authProvider: "google",
-            dpdp_consent: true,
-            consent_timestamp: new Date().toISOString(),
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          });
-        } else {
+        try {
+          const userRef = doc(db, "users", user.uid);
           await setDoc(
             userRef,
             {
+              id: user.uid,
               email: user.email,
               fullName:
-                user.displayName || userSnap.data()?.fullName || "Business Owner",
-              photoURL: user.photoURL || userSnap.data()?.photoURL || "",
+                user.displayName ||
+                (accountType === "owner" ? "Business Owner" : "Customer"),
+              photoURL: user.photoURL || "",
+              authProvider: "google",
+              dpdp_consent: true,
               updatedAt: new Date().toISOString(),
             },
             { merge: true }
           );
+        } catch {
+          // Server /api/auth/session already provisioned users/{uid} safely
         }
 
-        const userCtx = await getUserPersonalBusiness(db, user.uid, user.email);
-        if (
-          userCtx.business &&
-          userCtx.business.owner_id !== user.uid &&
-          isOwnerEmail
-        ) {
-          await updateDoc(doc(db, "businesses", userCtx.business.id), {
-            owner_id: user.uid,
-            updated_at: new Date().toISOString(),
-          });
+        if (isOwnerEmail) {
+          try {
+            const userCtx = await getUserPersonalBusiness(db, user.uid, user.email);
+            if (userCtx.business && userCtx.business.owner_id !== user.uid) {
+              await updateDoc(doc(db, "businesses", userCtx.business.id), {
+                owner_id: user.uid,
+                updated_at: new Date().toISOString(),
+              });
+            }
+          } catch {
+            // Non-blocking ownership sync
+          }
         }
 
         await navigateAfterAuth(db, user.uid, cleanEmail);
@@ -297,28 +293,33 @@ export default function FlowEntryGate({
         await updateProfile(cred.user, { displayName: fullName.trim() }).catch(() => {});
         await sendEmailVerification(cred.user).catch(() => {});
         setSessionCookies(cred.user.uid);
-        await syncServerSessionCookie(cred.user, true);
+        await syncServerSessionCookie(cred.user, true, {
+          fullName: fullName.trim(),
+          phone: cleanDigits,
+          accountType,
+          authProvider: "email",
+          dpdpConsent: true,
+        });
 
-        const isOwnerEmail = cleanEmail === OWNER_EMAIL;
         if (db) {
-          await setDoc(
-            doc(db, "users", cred.user.uid),
-            {
-              id: cred.user.uid,
-              email: cleanEmail,
-              fullName: fullName.trim(),
-              phone: cleanDigits,
-              role: accountType === "owner" ? "OWNER" : "CUSTOMER",
-              is_owner: accountType === "owner" || isOwnerEmail,
-              lifetime_free: isOwnerEmail,
-              authProvider: "email",
-              dpdp_consent: true,
-              consent_timestamp: new Date().toISOString(),
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            },
-            { merge: true }
-          );
+          try {
+            await setDoc(
+              doc(db, "users", cred.user.uid),
+              {
+                id: cred.user.uid,
+                email: cleanEmail,
+                fullName: fullName.trim(),
+                phone: cleanDigits,
+                authProvider: "email",
+                dpdp_consent: true,
+                consent_timestamp: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              },
+              { merge: true }
+            );
+          } catch {
+            // Server /api/auth/session already provisioned users/{uid} safely
+          }
           await navigateAfterAuth(db, cred.user.uid, cleanEmail);
         } else {
           router.push(accountType === "owner" ? "/#pricing" : "/profile");

@@ -106,11 +106,6 @@ export async function getOnboardingResumeState(
     );
     userSubSnap.docs.forEach((d) => candidateSubs.push(d.data()));
 
-    const uidSubSnap = await getDocs(
-      query(collection(db, "subscriptions"), where("uid", "==", uid))
-    );
-    uidSubSnap.docs.forEach((d) => candidateSubs.push(d.data()));
-
     const isDocActive = (sd: any) => {
       if (!sd) return false;
       const st = String(sd.status || sd.subscriptionStatus || "").toLowerCase();

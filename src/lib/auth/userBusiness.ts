@@ -110,11 +110,6 @@ export async function getUserPersonalBusiness(
           query(collection(db, "subscriptions"), where("user_id", "==", uid))
         );
       }
-      if (subSnap.empty && userEmail) {
-        subSnap = await getDocs(
-          query(collection(db, "subscriptions"), where("user_email", "==", userEmail))
-        );
-      }
       if (!subSnap.empty) {
         result.subscription = pickPrimarySubscriptionData(subSnap.docs);
       }

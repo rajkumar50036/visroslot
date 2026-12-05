@@ -36,8 +36,13 @@ export async function resolveFlowDestination(
     };
   }
 
-  const userSnap = await getDoc(doc(db, "users", uid));
-  const uData = userSnap.exists() ? userSnap.data() : null;
+  let uData: Record<string, any> | null = null;
+  try {
+    const userSnap = await getDoc(doc(db, "users", uid));
+    uData = userSnap.exists() ? userSnap.data() : null;
+  } catch {
+    uData = null;
+  }
 
   if (uData?.role === "SUPER_ADMIN") {
     return {

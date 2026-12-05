@@ -134,7 +134,7 @@ export default function Navbar() {
                     }
                   }
                 } catch (e) {
-                  console.error("Error loading user context in navbar:", e);
+                  console.warn("Navbar user context fallback:", (e as any)?.code || e);
                 }
               }
 

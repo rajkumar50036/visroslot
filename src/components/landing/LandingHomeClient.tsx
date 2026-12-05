@@ -32,7 +32,13 @@ export default function LandingHomeClient() {
       typeof document !== "undefined" &&
       (document.cookie.includes("visroslot_session=") ||
         document.cookie.includes("slotora_session="));
-    if (!hasCookie) return;
+    const hasRememberedAuth =
+      typeof window !== "undefined" &&
+      (window.localStorage.getItem("visroslot_has_account") === "1" ||
+        window.matchMedia?.("(display-mode: standalone)")?.matches ||
+        (window.navigator as { standalone?: boolean }).standalone === true);
+
+    if (!hasCookie && !hasRememberedAuth) return;
 
     let isMounted = true;
     let unsubscribe = () => {};

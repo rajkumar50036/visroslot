@@ -73,6 +73,7 @@ export default function FlowEntryGate({
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const manualAuthInFlightRef = useRef(false);
 
   useEffect(() => {
     if (searchParams.get("logout") === "true") {
@@ -82,6 +83,9 @@ export default function FlowEntryGate({
         document.cookie =
           "slotora_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
       }
+      try {
+        window.localStorage.removeItem("visroslot_has_account");
+      } catch {}
       clearServerSessionCookie();
       try {
         const { auth } = getFirebaseClient();
@@ -89,7 +93,32 @@ export default function FlowEntryGate({
           import("firebase/auth").then(({ signOut }) => signOut(auth));
         }
       } catch (e) {}
+      return;
     }
+
+    let isMounted = true;
+    let unsubscribe = () => {};
+    try {
+      const { auth, db, isConfigured } = getFirebaseClient();
+      if (isConfigured && auth) {
+        unsubscribe = auth.onAuthStateChanged(async (user) => {
+          if (!isMounted || !user || manualAuthInFlightRef.current) return;
+          setSessionCookies(user.uid);
+          await syncServerSessionCookie(user);
+          if (!isMounted || manualAuthInFlightRef.current) return;
+          if (db) {
+            await navigateAfterAuth(db, user.uid, (user.email || "").toLowerCase());
+          } else {
+            router.replace("/app/overview");
+          }
+        });
+      }
+    } catch {}
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
   }, [searchParams]);
 
   const setSessionCookies = (uid: string) => {
@@ -97,6 +126,9 @@ export default function FlowEntryGate({
       document.cookie = `visroslot_session=${uid}; path=/; max-age=604800; SameSite=Lax`;
       document.cookie = `slotora_session=${uid}; path=/; max-age=604800; SameSite=Lax`;
     }
+    try {
+      window.localStorage.setItem("visroslot_has_account", "1");
+    } catch {}
   };
 
   const navigateAfterAuth = async (db: any, uid: string, userEmail: string) => {
@@ -153,6 +185,7 @@ export default function FlowEntryGate({
       }
     }
 
+    manualAuthInFlightRef.current = true;
     setGoogleLoading(true);
     try {
       const { auth, db, isConfigured } = getFirebaseClient();
@@ -233,6 +266,7 @@ export default function FlowEntryGate({
         );
       }
     } finally {
+      manualAuthInFlightRef.current = false;
       setGoogleLoading(false);
     }
   };
@@ -271,6 +305,7 @@ export default function FlowEntryGate({
       }
     }
 
+    manualAuthInFlightRef.current = true;
     setLoading(true);
     try {
       const { auth, db, isConfigured } = getFirebaseClient();
@@ -350,6 +385,7 @@ export default function FlowEntryGate({
       }
       setErrorMessage(msg);
     } finally {
+      manualAuthInFlightRef.current = false;
       setLoading(false);
     }
   };
@@ -499,6 +535,8 @@ export default function FlowEntryGate({
                       <User className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#4B5751]" />
                       <input
                         type="text"
+                        name="name"
+                        autoComplete="name"
                         required
                         placeholder="Full name"
                         value={fullName}
@@ -510,6 +548,8 @@ export default function FlowEntryGate({
                       <Phone className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#4B5751]" />
                       <input
                         type="tel"
+                        name="tel"
+                        autoComplete="tel"
                         required
                         maxLength={10}
                         placeholder="10-digit mobile number"
@@ -526,6 +566,8 @@ export default function FlowEntryGate({
                   <input
                     ref={emailInputRef}
                     type="email"
+                    name="email"
+                    autoComplete="email"
                     required
                     placeholder={
                       accountType === "owner"
@@ -542,6 +584,8 @@ export default function FlowEntryGate({
                   <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#4B5751]" />
                   <input
                     type={showPassword ? "text" : "password"}
+                    name="password"
+                    autoComplete={authMode === "signup" ? "new-password" : "current-password"}
                     required
                     placeholder={
                       authMode === "signup"

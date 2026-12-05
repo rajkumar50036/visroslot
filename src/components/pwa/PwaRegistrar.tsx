@@ -69,12 +69,21 @@ export function PwaRegistrar() {
       window.dispatchEvent(new CustomEvent("visroslot-app-installed"));
     };
 
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "h") {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("visroslot-open-shortcut"));
+      }
+    };
+
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleAppInstalled);
+    window.addEventListener("keydown", handleKeyDown);
 
     return () => {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
 

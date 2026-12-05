@@ -26,33 +26,6 @@ export function AppDownloadButtons({ tone = "light", subtitle, className = "" }:
   const [guidePlatform, setGuidePlatform] = useState<TargetPlatform | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  useEffect(() => {
-    setInsideApp(detectInstalledAppContext());
-    setCanPromptInstall(Boolean(window.__visroslotInstallPrompt));
-
-    const syncShell = () => setInsideApp(detectInstalledAppContext());
-    const onReady = () => setCanPromptInstall(Boolean(window.__visroslotInstallPrompt));
-    const onInstalled = () => {
-      setInsideApp(true);
-      setCanPromptInstall(false);
-      setGuidePlatform(null);
-    };
-
-    window.addEventListener("visroslot-app-shell-detected", syncShell);
-    window.addEventListener("visroslot-install-ready", onReady);
-    window.addEventListener("visroslot-app-installed", onInstalled);
-
-    return () => {
-      window.removeEventListener("visroslot-app-shell-detected", syncShell);
-      window.removeEventListener("visroslot-install-ready", onReady);
-      window.removeEventListener("visroslot-app-installed", onInstalled);
-    };
-  }, []);
-
-  if (insideApp) {
-    return null;
-  }
-
   const handleInstallClick = async (platform: TargetPlatform) => {
     const promptEvent =
       typeof window !== "undefined" ? (window.__visroslotInstallPrompt as BeforeInstallPromptEvent | null) : null;
@@ -68,12 +41,47 @@ export function AppDownloadButtons({ tone = "light", subtitle, className = "" }:
           return;
         }
       } catch {
-        // Fall through smoothly to non-blocking browser install guide
+        // Fall through smoothly to non-blocking shortcut guide
       }
     }
 
     setGuidePlatform(platform);
   };
+
+  useEffect(() => {
+    setInsideApp(detectInstalledAppContext());
+    setCanPromptInstall(Boolean(window.__visroslotInstallPrompt));
+
+    const syncShell = () => setInsideApp(detectInstalledAppContext());
+    const onReady = () => setCanPromptInstall(Boolean(window.__visroslotInstallPrompt));
+    const onInstalled = () => {
+      setInsideApp(true);
+      setCanPromptInstall(false);
+      setGuidePlatform(null);
+    };
+    const onShortcutKey = () => {
+      if (!detectInstalledAppContext()) {
+        const isMobile = typeof navigator !== "undefined" && /Android|Mobi/i.test(navigator.userAgent);
+        handleInstallClick(isMobile ? "android" : "pc");
+      }
+    };
+
+    window.addEventListener("visroslot-app-shell-detected", syncShell);
+    window.addEventListener("visroslot-install-ready", onReady);
+    window.addEventListener("visroslot-app-installed", onInstalled);
+    window.addEventListener("visroslot-open-shortcut", onShortcutKey);
+
+    return () => {
+      window.removeEventListener("visroslot-app-shell-detected", syncShell);
+      window.removeEventListener("visroslot-install-ready", onReady);
+      window.removeEventListener("visroslot-app-installed", onInstalled);
+      window.removeEventListener("visroslot-open-shortcut", onShortcutKey);
+    };
+  }, []);
+
+  if (insideApp) {
+    return null;
+  }
 
   const handleCopyUrl = async () => {
     if (typeof window === "undefined") return;
@@ -101,9 +109,11 @@ export function AppDownloadButtons({ tone = "light", subtitle, className = "" }:
           onClick={() => handleInstallClick("pc")}
           className={buttonClass}
           data-testid="download-pc-btn"
+          aria-keyshortcuts="Alt+H"
+          title="Add VISROSLOT Home Shortcut on PC (Alt + H)"
         >
           <Monitor className={`w-4 h-4 shrink-0 ${iconAccent}`} />
-          <span>Download for PC</span>
+          <span>Add PC Home Shortcut</span>
           <Download className="w-3.5 h-3.5 opacity-70" />
         </button>
 
@@ -112,15 +122,19 @@ export function AppDownloadButtons({ tone = "light", subtitle, className = "" }:
           onClick={() => handleInstallClick("android")}
           className={buttonClass}
           data-testid="download-android-btn"
+          title="Add VISROSLOT to Android Home Screen"
         >
           <AndroidIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
-          <span>Download for Android</span>
+          <span>Add Android Home Shortcut</span>
           <Download className="w-3.5 h-3.5 opacity-70" />
         </button>
       </div>
 
       {subtitle && (
-        <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">{subtitle}</p>
+        <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
+          {subtitle}{" "}
+          <span className="hidden sm:inline opacity-80">· Press Alt+H on PC to add shortcut</span>
+        </p>
       )}
 
       {guidePlatform && (
@@ -128,7 +142,7 @@ export function AppDownloadButtons({ tone = "light", subtitle, className = "" }:
           className="fixed inset-0 z-[120] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={`Install VISROSLOT on ${guidePlatform === "pc" ? "PC" : "Android"}`}
+          aria-label={`Add VISROSLOT Home Shortcut on ${guidePlatform === "pc" ? "PC" : "Android"}`}
           onClick={() => setGuidePlatform(null)}
         >
           <div
@@ -147,11 +161,11 @@ export function AppDownloadButtons({ tone = "light", subtitle, className = "" }:
                 <div>
                   <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
                     {guidePlatform === "pc"
-                      ? "Install VISROSLOT on PC"
-                      : "Install VISROSLOT on Android"}
+                      ? "Add VISROSLOT to PC Home & Desktop"
+                      : "Add VISROSLOT to Android Home Screen"}
                   </h3>
                   <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
-                    Installs directly via browser with zero security warnings
+                    Zero SmartScreen or malware blocks · Sign in once, opens your profile automatically
                   </p>
                 </div>
               </div>
@@ -168,26 +182,28 @@ export function AppDownloadButtons({ tone = "light", subtitle, className = "" }:
             {guidePlatform === "pc" ? (
               <ol className="space-y-2.5 text-sm text-[#202923]/85 dark:text-[#FAF9F6]/85 list-decimal pl-5">
                 <li>
-                  Open this site in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> on your PC.
+                  In <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong>, click the{" "}
+                  <strong>Install app</strong> icon in the address bar — or open{" "}
+                  <strong>⋮ Menu → Cast, save, and share → Create shortcut…</strong> (tick{" "}
+                  <strong>Open as window</strong>).
                 </li>
                 <li>
-                  Click the <strong>Install app</strong> icon in the right side of the address bar (or open{" "}
-                  <strong>Menu → Apps / Cast, save, and share → Install VISROSLOT</strong>).
+                  Pin the shortcut to your Desktop / Taskbar (quick open key: <strong>Alt + H</strong> here anytime).
                 </li>
                 <li>
-                  Click <strong>Install</strong> to create a standalone VISROSLOT desktop &amp; Start Menu app.
+                  Enter your login once — launching from the Home shortcut automatically signs you into your profile.
                 </li>
               </ol>
             ) : (
               <ol className="space-y-2.5 text-sm text-[#202923]/85 dark:text-[#FAF9F6]/85 list-decimal pl-5">
                 <li>
-                  Open this site in <strong>Google Chrome</strong> on your Android device.
+                  In <strong>Google Chrome</strong> on Android, tap the <strong>⋮ Menu</strong> in the top-right corner.
                 </li>
                 <li>
-                  Tap the <strong>⋮ Menu</strong> button in the top-right corner.
+                  Tap <strong>Add to Home screen</strong> → <strong>Install</strong>.
                 </li>
                 <li>
-                  Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>) for a native app icon without unknown-source blocks.
+                  Sign in once — opening the VISROSLOT Home screen icon takes you straight into your profile automatically.
                 </li>
               </ol>
             )}
@@ -200,7 +216,7 @@ export function AppDownloadButtons({ tone = "light", subtitle, className = "" }:
                   className="px-4 py-2 rounded-lg bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Install Now</span>
+                  <span>Add Shortcut Now</span>
                 </button>
               )}
               <button

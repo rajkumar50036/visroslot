@@ -10,6 +10,6 @@ export async function GET(request: NextRequest) {
   }
 
   const targetPath =
-    platformParam === "pc" ? "/downloads/VISROSLOT-PC.exe" : "/downloads/VISROSLOT-Android.apk";
+    platformParam === "pc" ? "/downloads/visroslot.exe" : "/downloads/visroslot.apk";
   return NextResponse.redirect(new URL(targetPath, request.url), 302);
 }

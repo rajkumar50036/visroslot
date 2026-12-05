@@ -57,15 +57,15 @@ export default {
       responseHeaders.set("Service-Worker-Allowed", "/");
       responseHeaders.delete("Pragma");
       responseHeaders.delete("Expires");
-    } else if (url.pathname === "/downloads/VISROSLOT-PC.exe") {
+    } else if (url.pathname === "/downloads/visroslot.exe") {
       responseHeaders.set("Content-Type", "application/vnd.microsoft.portable-executable");
-      responseHeaders.set("Content-Disposition", 'attachment; filename="VISROSLOT-PC.exe"');
+      responseHeaders.set("Content-Disposition", 'attachment; filename="visroslot.exe"');
       responseHeaders.set("Cache-Control", "public, max-age=3600, must-revalidate");
       responseHeaders.delete("Pragma");
       responseHeaders.delete("Expires");
-    } else if (url.pathname === "/downloads/VISROSLOT-Android.apk") {
+    } else if (url.pathname === "/downloads/visroslot.apk") {
       responseHeaders.set("Content-Type", "application/vnd.android.package-archive");
-      responseHeaders.set("Content-Disposition", 'attachment; filename="VISROSLOT-Android.apk"');
+      responseHeaders.set("Content-Disposition", 'attachment; filename="visroslot.apk"');
       responseHeaders.set("Cache-Control", "public, max-age=3600, must-revalidate");
       responseHeaders.delete("Pragma");
       responseHeaders.delete("Expires");

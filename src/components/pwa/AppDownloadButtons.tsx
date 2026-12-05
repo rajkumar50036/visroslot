@@ -27,8 +27,8 @@ export function AppDownloadButtons({ tone = "light", className = "" }: AppDownlo
   return (
     <div className={`flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 ${className}`}>
       <a
-        href="/downloads/VISROSLOT-PC.exe"
-        download="VISROSLOT-PC.exe"
+        href="/downloads/visroslot.exe"
+        download="visroslot.exe"
         className={buttonClass}
         data-testid="download-pc-btn"
       >
@@ -38,8 +38,8 @@ export function AppDownloadButtons({ tone = "light", className = "" }: AppDownlo
       </a>
 
       <a
-        href="/downloads/VISROSLOT-Android.apk"
-        download="VISROSLOT-Android.apk"
+        href="/downloads/visroslot.apk"
+        download="visroslot.apk"
         className={buttonClass}
         data-testid="download-android-btn"
       >

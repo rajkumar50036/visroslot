@@ -97,12 +97,11 @@ export default function Hero({ isSignedIn: isSignedInProp }: HeroProps) {
           </button>
         </div>
 
-        <div className="pt-1 space-y-2">
-          <AppDownloadButtons tone="light" />
-          <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
-            Available across PC, Android, iOS, macOS, and all web browsers.
-          </p>
-        </div>
+        <AppDownloadButtons
+          tone="light"
+          subtitle="Available across PC, Android, iOS, macOS, and all web browsers."
+          className="pt-1"
+        />
 
         <div className="pt-6 border-t border-[#E8EDE9] dark:border-[#22322D] flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[14px] text-[#66736A] dark:text-[#A6B5AD]">
           <span className="inline-flex items-center gap-1.5">

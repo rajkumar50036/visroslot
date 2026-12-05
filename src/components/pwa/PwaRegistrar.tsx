@@ -13,9 +13,44 @@ declare global {
   }
 }
 
+export const APP_SHELL_SESSION_KEY = "visroslot_installed_app";
+
+export function detectInstalledAppContext(): boolean {
+  if (typeof window === "undefined") return false;
+
+  const params = new URLSearchParams(window.location.search);
+  const appParam = (params.get("app") || "").toLowerCase();
+  if (appParam === "pc" || appParam === "android") {
+    try {
+      window.sessionStorage.setItem(APP_SHELL_SESSION_KEY, appParam);
+    } catch {
+      // Ignore storage access restrictions cleanly
+    }
+    return true;
+  }
+
+  try {
+    if (window.sessionStorage.getItem(APP_SHELL_SESSION_KEY)) {
+      return true;
+    }
+  } catch {
+    // Ignore storage access restrictions cleanly
+  }
+
+  const standalone =
+    window.matchMedia?.("(display-mode: standalone)")?.matches ||
+    (window.navigator as { standalone?: boolean }).standalone === true;
+
+  return Boolean(standalone);
+}
+
 export function PwaRegistrar() {
   useEffect(() => {
     if (typeof window === "undefined") return;
+
+    if (detectInstalledAppContext()) {
+      window.dispatchEvent(new CustomEvent("visroslot-app-shell-detected"));
+    }
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {

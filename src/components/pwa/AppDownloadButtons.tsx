@@ -1,10 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Download, Monitor } from "lucide-react";
+import { detectInstalledAppContext } from "./PwaRegistrar";
 
 interface AppDownloadButtonsProps {
   tone?: "light" | "emerald";
+  subtitle?: string;
   className?: string;
 }
 
@@ -16,7 +18,24 @@ function AndroidIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
-export function AppDownloadButtons({ tone = "light", className = "" }: AppDownloadButtonsProps) {
+export function AppDownloadButtons({ tone = "light", subtitle, className = "" }: AppDownloadButtonsProps) {
+  const [insideApp, setInsideApp] = useState(false);
+
+  useEffect(() => {
+    setInsideApp(detectInstalledAppContext());
+    const sync = () => setInsideApp(detectInstalledAppContext());
+    window.addEventListener("visroslot-app-shell-detected", sync);
+    window.addEventListener("visroslot-app-installed", sync);
+    return () => {
+      window.removeEventListener("visroslot-app-shell-detected", sync);
+      window.removeEventListener("visroslot-app-installed", sync);
+    };
+  }, []);
+
+  if (insideApp) {
+    return null;
+  }
+
   const buttonClass =
     tone === "emerald"
       ? "w-full sm:w-auto px-5 py-2.5 rounded-[10px] text-sm font-medium text-[#FFFFFF] bg-[#FFFFFF]/10 hover:bg-[#FFFFFF]/20 border border-[#FFFFFF]/25 transition-colors duration-150 inline-flex items-center justify-center gap-2 cursor-pointer"
@@ -25,28 +44,34 @@ export function AppDownloadButtons({ tone = "light", className = "" }: AppDownlo
   const iconAccent = tone === "emerald" ? "text-[#C6A15B]" : "text-[#046A38] dark:text-[#C6A15B]";
 
   return (
-    <div className={`flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 ${className}`}>
-      <a
-        href="/downloads/visroslot.exe"
-        download="visroslot.exe"
-        className={buttonClass}
-        data-testid="download-pc-btn"
-      >
-        <Monitor className={`w-4 h-4 shrink-0 ${iconAccent}`} />
-        <span>Download for PC</span>
-        <Download className="w-3.5 h-3.5 opacity-70" />
-      </a>
+    <div className={`space-y-2 ${className}`}>
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
+        <a
+          href="/downloads/visroslot.exe"
+          download="visroslot.exe"
+          className={buttonClass}
+          data-testid="download-pc-btn"
+        >
+          <Monitor className={`w-4 h-4 shrink-0 ${iconAccent}`} />
+          <span>Download for PC</span>
+          <Download className="w-3.5 h-3.5 opacity-70" />
+        </a>
 
-      <a
-        href="/downloads/visroslot.apk"
-        download="visroslot.apk"
-        className={buttonClass}
-        data-testid="download-android-btn"
-      >
-        <AndroidIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
-        <span>Download for Android</span>
-        <Download className="w-3.5 h-3.5 opacity-70" />
-      </a>
+        <a
+          href="/downloads/visroslot.apk"
+          download="visroslot.apk"
+          className={buttonClass}
+          data-testid="download-android-btn"
+        >
+          <AndroidIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
+          <span>Download for Android</span>
+          <Download className="w-3.5 h-3.5 opacity-70" />
+        </a>
+      </div>
+
+      {subtitle && (
+        <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">{subtitle}</p>
+      )}
     </div>
   );
 }

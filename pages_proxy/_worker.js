@@ -46,6 +46,17 @@ export default {
       responseHeaders.delete("Pragma");
       responseHeaders.delete("Expires");
       responseHeaders.delete("Vary");
+    } else if (url.pathname === "/manifest.json") {
+      responseHeaders.set("Content-Type", "application/manifest+json; charset=utf-8");
+      responseHeaders.set("Cache-Control", "public, max-age=3600, must-revalidate");
+      responseHeaders.delete("Pragma");
+      responseHeaders.delete("Expires");
+    } else if (url.pathname === "/sw.js") {
+      responseHeaders.set("Content-Type", "application/javascript; charset=utf-8");
+      responseHeaders.set("Cache-Control", "no-cache, max-age=0, must-revalidate");
+      responseHeaders.set("Service-Worker-Allowed", "/");
+      responseHeaders.delete("Pragma");
+      responseHeaders.delete("Expires");
     } else if (url.pathname.startsWith("/assets/")) {
       responseHeaders.set("Cache-Control", "public, max-age=3600, must-revalidate");
     } else {

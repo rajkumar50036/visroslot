@@ -139,13 +139,8 @@ export default function FlowEntryGate({
       const inApp = /Instagram|FBAN|FBAV|Twitter|Line|BytedanceWebview/i.test(ua);
       const isAndroid = /Android/i.test(ua);
       if (inApp) {
-        if (isAndroid) {
-          const cleanUrl = window.location.href.replace(/^https?:\/\//, "");
-          window.location.href = `intent://${cleanUrl}#Intent;scheme=https;package=com.android.chrome;end;`;
-          return;
-        }
         setErrorMessage(
-          "Google sign-in is restricted inside in-app browsers. Please open in Chrome or Safari, or continue with email below."
+          "Google sign-in is restricted inside in-app browsers. Tap 'Open in Chrome / Safari' at the top, or sign in with email below."
         );
         return;
       }

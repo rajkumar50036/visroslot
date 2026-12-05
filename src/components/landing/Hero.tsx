@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check } from "lucide-react";
+import { AppDownloadButtons } from "@/components/pwa/AppDownloadButtons";
 
 interface HeroProps {
   isSignedIn?: boolean;
@@ -94,6 +95,13 @@ export default function Hero({ isSignedIn: isSignedInProp }: HeroProps) {
           >
             Explore Features
           </button>
+        </div>
+
+        <div className="pt-1 space-y-2">
+          <AppDownloadButtons tone="light" />
+          <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
+            Available across Windows, Android, iOS, macOS, and all web browsers.
+          </p>
         </div>
 
         <div className="pt-6 border-t border-[#E8EDE9] dark:border-[#22322D] flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[14px] text-[#66736A] dark:text-[#A6B5AD]">

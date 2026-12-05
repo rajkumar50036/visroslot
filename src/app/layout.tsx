@@ -6,6 +6,7 @@ import { GlobalDeploySignoutGuard } from "@/components/auth/GlobalDeploySignoutG
 import { VisroSlotTracker } from "@/components/analytics/VisroSlotTracker";
 import { InAppBrowserBreakout } from "@/components/browser/InAppBrowserBreakout";
 import { BrandLaunchSplash } from "@/components/brand/BrandLaunchSplash";
+import { PwaRegistrar } from "@/components/pwa/PwaRegistrar";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -198,6 +199,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased min-h-screen bg-[#FAF9F6] text-[#161B18] dark:bg-[#0E1513] dark:text-[#F2F4F2] font-sans transition-colors duration-200 selection:bg-[#123C30] selection:text-white">
         <ThemeProvider>
+          <PwaRegistrar />
           <BrandLaunchSplash />
           <InAppBrowserBreakout />
           <GlobalDeploySignoutGuard />

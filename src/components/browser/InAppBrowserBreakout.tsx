@@ -35,12 +35,6 @@ export function InAppBrowserBreakout() {
         setIsAndroid(true);
         const intent = `intent://${cleanUrl}#Intent;scheme=https;package=com.android.chrome;end;`;
         setChromeIntentUrl(intent);
-        // Automatic immediate redirect to Google Chrome on Android
-        try {
-          window.location.href = intent;
-        } catch (e) {
-          console.warn("Intent redirect error:", e);
-        }
       } else if (isIOSDevice) {
         setIsIOS(true);
       }

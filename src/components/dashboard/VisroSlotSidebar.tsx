@@ -344,12 +344,12 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
                     : "Public booking link is provided after subscribing to a plan or starting your 7-day free trial."}
                 </p>
                 <Link
-                  href="/pricing"
+                  href="/app/subscription#plans"
                   onClick={() => onClose?.()}
                   className="w-full py-1.5 px-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-900 dark:text-amber-200 text-[10px] font-mono font-bold tracking-wider uppercase flex items-center justify-center gap-1 transition-all"
                 >
                   <Lock className="w-3 h-3 text-amber-500" />
-                  <span>{isExpired ? "Reactivate Plan to Resume" : "Unlock Public Link"}</span>
+                  <span>{isExpired ? "Reactivate Plan to Resume" : "Renew Plan to Unlock"}</span>
                 </Link>
               </div>
             )}

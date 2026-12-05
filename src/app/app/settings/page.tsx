@@ -146,11 +146,11 @@ export default function SettingsPage() {
 
         if (uid) {
           const [userSnap, userCtx] = await Promise.all([
-            getDoc(doc(db, "users", uid)),
+            getDoc(doc(db, "users", uid)).catch(() => null),
             getUserPersonalBusiness(db, uid, auth?.currentUser?.email),
           ]);
 
-          const uData = userSnap.exists() ? userSnap.data() : null;
+          const uData = userSnap?.exists() ? userSnap.data() : null;
           setCurrentUser({ uid, email: uData?.email || auth?.currentUser?.email, ...uData });
 
           const isFounder = userCtx.isOwner || userCtx.isFounder || userCtx.userEmail === OWNER_EMAIL;
@@ -482,7 +482,18 @@ export default function SettingsPage() {
         throw new Error(errJson.message || errJson.error || "Failed to update slot customer limit.");
       }
 
-      await updateDoc(doc(db, "businesses", business.id), updatedBusinessData);
+      try {
+        await updateDoc(doc(db, "businesses", business.id), updatedBusinessData);
+      } catch {
+        const patchRes = await authFetch("/api/business/context", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ businessId: business.id, updates: updatedBusinessData }),
+        });
+        if (!patchRes.ok) {
+          throw new Error("Failed to save business settings.");
+        }
+      }
       setBusiness((prev) => (prev ? ({ ...prev, ...updatedBusinessData } as any) : null));
 
       // 2. Update Owner Record
@@ -491,7 +502,7 @@ export default function SettingsPage() {
           fullName: ownerForm.fullName.trim(),
           phone: ownerForm.phone.trim(),
           updatedAt: nowIso,
-        });
+        }).catch(() => {});
       }
 
       setBizForm((prev) => ({ ...prev, slug: cleanSlug }));
@@ -683,7 +694,7 @@ export default function SettingsPage() {
           }`}
         >
           <Sliders className="w-3.5 h-3.5" />
-          <span>Booking Rules & Policies</span>
+          <span>Booking Settings</span>
         </button>
 
         <button
@@ -1191,13 +1202,13 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* TAB 4: Booking Rules & Policies */}
+      {/* TAB 4: Booking Settings */}
       {activeTab === "rules" && (
         <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-sm space-y-6">
           <div className="pb-3 border-b border-slate-100 dark:border-navy-800">
             <h2 className="font-display text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Sliders className="w-4 h-4 text-[#C49A46]" />
-              <span>Booking Rules & Operating Policies</span>
+              <span>Booking Settings & Operating Policies</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Configure slot intervals, buffer times, and public booking status.

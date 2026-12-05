@@ -1,5 +1,6 @@
 import { Firestore, collection, query, where, getDocs, doc, getDoc } from "firebase/firestore";
 import { Business } from "@/types/database";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 
 export interface UserBusinessContext {
   userId: string;
@@ -181,7 +182,56 @@ export async function getUserPersonalBusiness(
       }
     }
   } catch (err) {
-    console.error("Error loading user personal business:", err);
+    console.warn("Client Firestore lookup blocked/unavailable, falling back to authenticated server context:", err);
+  }
+
+  // Fallback to authenticated server API when client Firestore rules deny direct collection reads
+  if (!result.business && typeof window !== "undefined") {
+    try {
+      const ctxRes = await authFetch("/api/business/context", { cache: "no-store" });
+      if (ctxRes.ok) {
+        const ctxJson = await ctxRes.json().catch(() => null);
+        if (ctxJson?.userData?.email && !result.userEmail) {
+          result.userEmail = String(ctxJson.userData.email).toLowerCase().trim();
+        }
+        const emailLower = (result.userEmail || "").toLowerCase().trim();
+        const isPlatOwner =
+          emailLower === OWNER_EMAIL ||
+          (ctxJson?.userData?.role === "OWNER" && ctxJson?.userData?.lifetime_free === true);
+        if (isPlatOwner) {
+          result.isOwner = true;
+          result.isFounder = true;
+          result.lifetimeFree = true;
+          result.plan = "business";
+        }
+        if (ctxJson?.business) {
+          result.business = ctxJson.business as Business;
+        }
+        if (ctxJson?.subscription) {
+          result.subscription = ctxJson.subscription;
+        }
+        if (result.business) {
+          const bData: any = result.business;
+          const sData: any = result.subscription;
+          const subPlan = String(sData?.plan || sData?.plan_id || "").toLowerCase();
+          const busPlan = String(bData.plan || "").toLowerCase();
+          const isBusinessPlan =
+            isPlatOwner ||
+            bData.lifetime_free === true ||
+            bData.is_unlimited === true ||
+            sData?.is_unlimited === true ||
+            sData?.amount === 999 ||
+            sData?.amount === 9990 ||
+            busPlan.includes("business") ||
+            busPlan.includes("999") ||
+            subPlan.includes("business") ||
+            subPlan.includes("999");
+          result.plan = isBusinessPlan ? "business" : "professional";
+        }
+      }
+    } catch {
+      // Ignore fallback error; caller handles empty state cleanly
+    }
   }
 
   return result;

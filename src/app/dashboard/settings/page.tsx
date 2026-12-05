@@ -248,9 +248,9 @@ export default function SettingsPage() {
 
             {!isPaid ? (
               <Link
-                href="/pricing"
+                href="/app/subscription#plans"
                 className="px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold flex items-center gap-1.5"
-                title="Paid subscription required to activate public sharing link"
+                title="Renew or activate subscription plan to unlock public sharing link"
               >
                 <Lock className="w-3.5 h-3.5 text-amber-500" />
                 <span>Sharing Link Locked</span>

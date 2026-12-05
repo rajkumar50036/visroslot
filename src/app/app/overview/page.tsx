@@ -116,11 +116,11 @@ export default function OverviewPage() {
             setAuthDisplayName(auth.currentUser.displayName);
           }
           const [userSnap, userCtx] = await Promise.all([
-            getDoc(doc(db, "users", uid)),
+            getDoc(doc(db, "users", uid)).catch(() => null),
             getUserPersonalBusiness(db, uid, auth?.currentUser?.email),
           ]);
 
-          if (userSnap.exists()) {
+          if (userSnap?.exists()) {
             setUserData(userSnap.data());
           }
 
@@ -132,36 +132,54 @@ export default function OverviewPage() {
             const bId = userCtx.business.id;
             setBusiness(userCtx.business);
 
-            const [apptsSnap, servicesSnap, staffSnap, subSnap] = await Promise.all([
-              getDocs(query(collection(db, "appointments"), where("business_id", "==", bId))),
-              getDocs(query(collection(db, "services"), where("business_id", "==", bId))),
-              getDocs(query(collection(db, "staff"), where("business_id", "==", bId))),
-              userCtx.subscription
-                ? Promise.resolve(null)
-                : getDocs(query(collection(db, "subscriptions"), where("business_id", "==", bId))),
-            ]);
+            try {
+              const [apptsSnap, servicesSnap, staffSnap, subSnap] = await Promise.all([
+                getDocs(query(collection(db, "appointments"), where("business_id", "==", bId))),
+                getDocs(query(collection(db, "services"), where("business_id", "==", bId))),
+                getDocs(query(collection(db, "staff"), where("business_id", "==", bId))),
+                userCtx.subscription
+                  ? Promise.resolve(null)
+                  : getDocs(query(collection(db, "subscriptions"), where("business_id", "==", bId))),
+              ]);
 
-            setHasServices(!servicesSnap.empty);
-            setHasStaff(!staffSnap.empty);
+              setHasServices(!servicesSnap.empty);
+              setHasStaff(!staffSnap.empty);
 
-            const list = apptsSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as Appointment[];
-            list.sort((a, b) => {
-              const dateDiff = (b.appointment_date || "").localeCompare(a.appointment_date || "");
-              if (dateDiff !== 0) return dateDiff;
-              return (b.start_time || "").localeCompare(a.start_time || "");
-            });
-            setAppointments(list);
+              const list = apptsSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as Appointment[];
+              list.sort((a, b) => {
+                const dateDiff = (b.appointment_date || "").localeCompare(a.appointment_date || "");
+                if (dateDiff !== 0) return dateDiff;
+                return (b.start_time || "").localeCompare(a.start_time || "");
+              });
+              setAppointments(list);
 
-            if (userCtx.subscription) {
-              setSubscription(userCtx.subscription);
-            } else if (subSnap && !subSnap.empty) {
-              setSubscription(subSnap.docs[0].data());
-            } else if (uid) {
-              const userSubSnap = await getDocs(
-                query(collection(db, "subscriptions"), where("user_id", "==", uid))
-              );
-              if (!userSubSnap.empty) {
-                setSubscription(userSubSnap.docs[0].data());
+              if (userCtx.subscription) {
+                setSubscription(userCtx.subscription);
+              } else if (subSnap && !subSnap.empty) {
+                setSubscription(subSnap.docs[0].data());
+              } else if (uid) {
+                const userSubSnap = await getDocs(
+                  query(collection(db, "subscriptions"), where("user_id", "==", uid))
+                );
+                if (!userSubSnap.empty) {
+                  setSubscription(userSubSnap.docs[0].data());
+                }
+              }
+            } catch {
+              const ctxRes = await authFetch("/api/business/context?includeOverview=1", { cache: "no-store" }).catch(() => null);
+              if (ctxRes?.ok) {
+                const ctxJson = await ctxRes.json().catch(() => null);
+                if (ctxJson?.userData) setUserData(ctxJson.userData);
+                if (ctxJson?.subscription) setSubscription(ctxJson.subscription);
+                setHasServices(Boolean(ctxJson?.hasServices));
+                setHasStaff(Boolean(ctxJson?.hasStaff));
+                const list = (ctxJson?.appointments || []) as Appointment[];
+                list.sort((a, b) => {
+                  const dateDiff = (b.appointment_date || "").localeCompare(a.appointment_date || "");
+                  if (dateDiff !== 0) return dateDiff;
+                  return (b.start_time || "").localeCompare(a.start_time || "");
+                });
+                setAppointments(list);
               }
             }
           } else {
@@ -774,9 +792,9 @@ export default function OverviewPage() {
           {/* Client Booking Sharing Link */}
           {!isBookingLinkUnlocked ? (
             <Link
-              href={isBookingLinkPaused ? "/app/subscription#plans" : "/create-business-profile"}
+              href="/app/subscription#plans"
               className="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-xs font-mono font-bold flex items-center gap-1.5 hover:bg-amber-500/20 transition-all shadow-xs"
-              title={isBookingLinkPaused ? "Booking link paused - Repay or renew your chosen plan to unpause" : "Create your business account and booking link."}
+              title="Renew or activate your subscription plan to unlock your public booking link."
             >
               <Lock className="w-4 h-4 text-amber-500" />
               <span>{isBookingLinkPaused ? "Sharing Link Paused (Repay to Unpause)" : "Sharing Link Locked"}</span>

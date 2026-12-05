@@ -1,15 +1,24 @@
 /**
- * VISROSLOT Background Push & Alarm Service Worker
- * Enables loud audio chime, vibration alerts, and lock-screen notifications
- * even when the phone screen is OFF and website is CLOSED.
+ * VISROSLOT Background Push, Offline & Live Update Service Worker (v2.1.0)
+ * Enables loud audio chime, vibration alerts, lock-screen notifications,
+ * and automatic cache invalidation whenever a new VISROSLOT build is deployed.
  */
+const VISRO_SW_VERSION = "visro-2.1.0";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys
+          .filter((k) => k !== VISRO_SW_VERSION)
+          .map((k) => caches.delete(k))
+      )
+    ).then(() => self.clients.claim())
+  );
 });
 
 // Handle incoming Web Push Notifications from server

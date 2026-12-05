@@ -113,40 +113,44 @@ export function AppDownloadButtons({
   const iconAccent = tone === "emerald" ? "text-[#C6A15B]" : "text-[#046A38] dark:text-[#C6A15B]";
 
   return (
-    <div className={`space-y-2 ${className}`}>
+    <div className={`space-y-2.5 ${className}`}>
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
+        <a
+          href="/api/download?platform=pc"
+          download="visroslot.exe"
+          className={buttonClass}
+          data-testid="download-pc-btn"
+          title="Download VISROSLOT PC Installer (1.8 MB .exe) — installs to Desktop & Start Menu with auto-updates"
+        >
+          <Monitor className={`w-4 h-4 shrink-0 ${iconAccent}`} />
+          <span>Download for PC (1.8 MB)</span>
+          <Download className="w-3.5 h-3.5 opacity-70" />
+        </a>
+
+        <a
+          href="/api/download?platform=android"
+          download="visroslot.apk"
+          className={buttonClass}
+          data-testid="download-android-btn"
+          title="Download VISROSLOT Android App (2.4 MB .apk) with live updates"
+        >
+          <AndroidIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
+          <span>Download for Android (2.4 MB)</span>
+          <Download className="w-3.5 h-3.5 opacity-70" />
+        </a>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#66736A] dark:text-[#A6B5AD]">
         <button
           type="button"
           onClick={() => handleInstallClick("pc")}
-          className={buttonClass}
-          data-testid="download-pc-btn"
+          className="underline underline-offset-2 hover:text-[#046A38] dark:hover:text-[#C6A15B] cursor-pointer"
           aria-keyshortcuts="Alt+H"
-          title="Add VISROSLOT Home Shortcut on PC (Alt + H)"
         >
-          <Monitor className={`w-4 h-4 shrink-0 ${iconAccent}`} />
-          <span>Add PC Home Shortcut</span>
-          <Download className="w-3.5 h-3.5 opacity-70" />
+          Or add instant Browser Home Shortcut (Alt+H)
         </button>
-
-        <button
-          type="button"
-          onClick={() => handleInstallClick("android")}
-          className={buttonClass}
-          data-testid="download-android-btn"
-          title="Add VISROSLOT to Android Home Screen"
-        >
-          <AndroidIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
-          <span>Add Android Home Shortcut</span>
-          <Download className="w-3.5 h-3.5 opacity-70" />
-        </button>
+        {subtitle && <span className="opacity-80">· {subtitle}</span>}
       </div>
-
-      {subtitle && (
-        <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
-          {subtitle}{" "}
-          <span className="hidden sm:inline opacity-80">· Press Alt+H on PC to add shortcut</span>
-        </p>
-      )}
 
       {guidePlatform && (
         <div

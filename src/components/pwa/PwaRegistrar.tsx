@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import React, { useEffect, useState } from "react";
+import { RefreshCw, X } from "lucide-react";
 
 export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -14,6 +15,7 @@ declare global {
 }
 
 export const APP_SHELL_SESSION_KEY = "visroslot_installed_app";
+const STORED_WEB_VERSION_KEY = "visroslot_web_version";
 
 export function detectInstalledAppContext(): boolean {
   if (typeof window === "undefined") return false;
@@ -45,6 +47,29 @@ export function detectInstalledAppContext(): boolean {
 }
 
 export function PwaRegistrar() {
+  const [updateAvailable, setUpdateAvailable] = useState<{
+    webVersion: string;
+    notes?: string;
+  } | null>(null);
+  const [updatingNow, setUpdatingNow] = useState(false);
+
+  const applyLiveUpdate = async (newVer: string) => {
+    setUpdatingNow(true);
+    try {
+      window.localStorage.setItem(STORED_WEB_VERSION_KEY, newVer);
+      if ("caches" in window) {
+        const keys = await window.caches.keys().catch(() => []);
+        await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {})));
+      }
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+        await reg?.update().catch(() => {});
+      }
+    } finally {
+      window.location.reload();
+    }
+  };
+
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -52,11 +77,54 @@ export function PwaRegistrar() {
       window.dispatchEvent(new CustomEvent("visroslot-app-shell-detected"));
     }
 
+    let swReg: ServiceWorkerRegistration | null = null;
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
-        // Non-blocking fallback for unsupported browsers/webviews
-      });
+      navigator.serviceWorker
+        .register("/sw.js", { scope: "/" })
+        .then((reg) => {
+          swReg = reg;
+          reg.update().catch(() => {});
+        })
+        .catch(() => {
+          // Non-blocking fallback for unsupported browsers/webviews
+        });
     }
+
+    const checkAppVersion = async (isInitialMount: boolean) => {
+      try {
+        const res = await fetch(`/api/app-version?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        const serverVer = String(data?.webVersion || "").trim();
+        if (!serverVer) return;
+
+        const prevVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY);
+        if (!prevVer) {
+          window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
+          return;
+        }
+
+        if (prevVer !== serverVer) {
+          swReg?.update().catch(() => {});
+          if (isInitialMount && detectInstalledAppContext()) {
+            // Silently upgrade installed PC/Android shell right on app launch
+            await applyLiveUpdate(serverVer);
+          } else {
+            setUpdateAvailable({ webVersion: serverVer, notes: data?.notes });
+          }
+        }
+      } catch {
+        // Non-blocking background update check
+      }
+    };
+
+    checkAppVersion(true);
+    const intervalId = window.setInterval(() => checkAppVersion(false), 60000);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        checkAppVersion(false);
+      }
+    };
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -79,13 +147,54 @@ export function PwaRegistrar() {
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleAppInstalled);
     window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
+      window.clearInterval(intervalId);
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
       window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, []);
 
-  return null;
+  if (!updateAvailable) {
+    return null;
+  }
+
+  return (
+    <div
+      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[150] max-w-md w-[92%] rounded-2xl bg-[#123C30] text-white border border-[#C6A15B]/60 shadow-2xl px-4 py-3 flex items-center justify-between gap-3"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="min-w-0">
+        <div className="text-xs font-bold text-[#C6A15B]">
+          New VISROSLOT Update Ready (v{updateAvailable.webVersion})
+        </div>
+        <div className="text-[11px] text-white/85 truncate">
+          Tap Update Now to load the latest features cleanly.
+        </div>
+      </div>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => applyLiveUpdate(updateAvailable.webVersion)}
+          disabled={updatingNow}
+          className="px-3 py-1.5 rounded-lg bg-[#C6A15B] text-[#123C30] font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${updatingNow ? "animate-spin" : ""}`} />
+          <span>{updatingNow ? "Updating..." : "Update Now"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setUpdateAvailable(null)}
+          className="p-1.5 rounded-lg hover:bg-white/10 text-white/75 cursor-pointer"
+          aria-label="Dismiss update notification"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
 }

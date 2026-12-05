@@ -287,12 +287,12 @@ export async function GET(request: Request) {
     if (!busDoc) {
       const restBiz = await findBusinessBySlugRest(searchSlug);
       if (restBiz) {
-        if (
-          restBiz.publicBookingStatus === "PAUSED" &&
-          !restBiz.lifetime_free &&
-          (restBiz.owner_email || "").toLowerCase() !== "rajkumar50036@gmail.com" &&
-          !(restBiz.is_trial && restBiz.trial_ends_at && new Date(restBiz.trial_ends_at) > new Date())
-        ) {
+        const enforcement = await verifyPostTrialDeductionAndEnforcePause({
+          db,
+          businessId: restBiz.id,
+          syncWithRazorpay: true,
+        });
+        if (enforcement.paused || String(restBiz.publicBookingStatus || "").toUpperCase() === "PAUSED") {
           return NextResponse.json(
             {
               error: "BOOKINGS_PAUSED",
@@ -300,7 +300,7 @@ export async function GET(request: Request) {
               message:
                 "This business's booking service is temporarily paused. Please contact the business directly.",
               isPaused: true,
-              reason: restBiz.publicBookingPauseReason || "RENEWAL_PENDING",
+              reason: enforcement.pauseReason || restBiz.publicBookingPauseReason || "RENEWAL_PENDING",
             },
             { status: 403 }
           );
@@ -347,7 +347,7 @@ export async function GET(request: Request) {
           },
           {
             headers: {
-              "Cache-Control": "public, max-age=10, s-maxage=60, stale-while-revalidate=120",
+              "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
             },
           }
         );
@@ -374,7 +374,7 @@ export async function GET(request: Request) {
           },
           {
             headers: {
-              "Cache-Control": "public, max-age=10, s-maxage=60, stale-while-revalidate=120",
+              "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
             },
           }
         );
@@ -724,7 +724,7 @@ export async function GET(request: Request) {
           },
           {
             headers: {
-              "Cache-Control": "public, max-age=10, s-maxage=60, stale-while-revalidate=120",
+              "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
             },
           }
         );

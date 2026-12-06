@@ -27,10 +27,13 @@ import {
   deleteDoc,
 } from "firebase/firestore";
 import { Staff, Business } from "@/types/database";
+import { getUserPersonalBusiness } from "@/lib/auth/userBusiness";
+import type { PlanEntitlements } from "@/lib/subscription/planEntitlements";
 
 export default function StaffManagementPage() {
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [business, setBusiness] = useState<Business | null>(null);
+  const [entitlements, setEntitlements] = useState<PlanEntitlements | null>(null);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<Staff | null>(null);
@@ -66,20 +69,14 @@ export default function StaffManagementPage() {
             document.cookie.match(/slotora_session=([^;]+)/)?.[1]));
 
       if (uid) {
-        let busSnap = await getDocs(
-          query(collection(db, "businesses"), where("owner_id", "==", uid))
-        );
-        if (busSnap.empty && auth?.currentUser?.email) {
-          busSnap = await getDocs(
-            query(collection(db, "businesses"), where("owner_email", "==", auth.currentUser.email.toLowerCase()))
-          );
+        const userCtx = await getUserPersonalBusiness(db, uid, auth?.currentUser?.email);
+        if (userCtx.entitlements) {
+          setEntitlements(userCtx.entitlements);
         }
 
-        let activeBusId = "";
-        if (!busSnap.empty) {
-          const d = busSnap.docs[0];
-          activeBusId = d.id;
-          setBusiness({ id: d.id, ...d.data() } as Business);
+        let activeBusId = userCtx.business?.id || "";
+        if (userCtx.business) {
+          setBusiness(userCtx.business);
         } else {
           // Strict Privacy: Do not leak another user's staff roster
           setBusiness(null);
@@ -89,12 +86,22 @@ export default function StaffManagementPage() {
         }
 
         if (activeBusId) {
-          const staffSnap = await getDocs(
-            query(collection(db, "staff"), where("business_id", "==", activeBusId))
-          );
-          const list = staffSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as Staff[];
-          list.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-          setStaffList(list);
+          try {
+            const staffSnap = await getDocs(
+              query(collection(db, "staff"), where("business_id", "==", activeBusId))
+            );
+            const list = staffSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as Staff[];
+            list.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+            setStaffList(list);
+          } catch {
+            const staffRes = await authFetch("/api/staff", { cache: "no-store" }).catch(() => null);
+            if (staffRes?.ok) {
+              const sJson = await staffRes.json().catch(() => null);
+              if (Array.isArray(sJson?.staff)) {
+                setStaffList(sJson.staff);
+              }
+            }
+          }
         }
       }
     } catch (e) {
@@ -242,7 +249,9 @@ export default function StaffManagementPage() {
             Staff & Employee Roster
           </h1>
           <p className="text-xs sm:text-sm text-navy-600 mt-1">
-            Automated load-balancing dispatch • {staffList.length} registered team members
+            Automated load-balancing dispatch • {staffList.length}
+            {entitlements?.maxStaff ? ` / ${entitlements.maxStaff}` : ""} team members
+            {entitlements?.planLabel ? ` (${entitlements.planLabel} Unlocked)` : ""}
           </p>
         </div>
 

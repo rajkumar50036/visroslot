@@ -5,4 +5,6 @@ contextBridge.exposeInMainWorld("visroDesktop", {
   checkNetwork: () => ipcRenderer.invoke("visro:check-network"),
   notify: (payload) => ipcRenderer.invoke("visro:notify", payload),
   retryConnection: () => ipcRenderer.invoke("visro:retry-connection"),
+  canGoBack: () => ipcRenderer.invoke("visro:can-go-back"),
+  goBack: () => ipcRenderer.invoke("visro:go-back"),
 });

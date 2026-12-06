@@ -94,70 +94,87 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
 
           const bus = userCtx.business;
           const sub = userCtx.subscription;
+          const ent = userCtx.entitlements;
+          const effectiveUserData = userData || userCtx.userData || null;
 
-          const slug = bus?.slug || userData?.bookingSlug || userData?.slug || "";
-          const name = bus?.name || userData?.businessName || userData?.fullName || "Personal Workspace";
+          const slug = bus?.slug || effectiveUserData?.bookingSlug || effectiveUserData?.slug || "";
+          const name = bus?.name || effectiveUserData?.businessName || effectiveUserData?.fullName || "Personal Workspace";
 
           if (slug) setBusinessSlug(slug);
           if (name) setBusinessName(name);
 
-          // Authoritative Payment Verification & Plan Expiry Check
-          const now = new Date();
-          const subExpiresAt =
-            sub?.paid_through_date ||
-            sub?.expires_at ||
-            sub?.renewal_date ||
-            sub?.trialEndAt ||
-            (bus as any)?.subscription_expires_at ||
-            (bus as any)?.trial_ends_at ||
-            userData?.paid_through_date;
-
-          const isDateExpired = subExpiresAt ? new Date(subExpiresAt) < now : false;
-
-          const subStatus = (
-            sub?.status ||
-            sub?.subscriptionStatus ||
-            bus?.subscription_status ||
-            userData?.subscription_status ||
-            userData?.subscriptionStatus ||
-            ""
-          ).toLowerCase();
-
-          const isStatusActive =
-            subStatus === "active" ||
-            subStatus === "trialing" ||
-            subStatus === "trial";
-
-          const isStatusExpired =
-            subStatus === "expired" || subStatus === "cancelled";
-
-          const hasPaymentVerified = Boolean(
-            userData?.payment_verified === true ||
-            userData?.paymentVerified === true ||
-            userData?.sharingLinkUnlocked === true ||
-            (bus as any)?.payment_verified === true ||
-            (bus as any)?.paymentVerified === true ||
-            (bus as any)?.sharingLinkUnlocked === true ||
-            bus?.lifetime_free === true ||
-            (bus as any)?.is_paid === true
-          );
-
-          // An active paid or trial access exists if payment was verified or active subscription exists, and not expired
-          const isUnlocked = Boolean(
-            (hasPaymentVerified || isStatusActive || Boolean(sub)) &&
-            !isDateExpired &&
-            !isStatusExpired
-          );
-
-          if (isDateExpired || isStatusExpired) {
-            setIsExpired(true);
-            setIsPaid(false);
-          } else if (isUnlocked) {
-            setIsPaid(true);
-            setIsExpired(false);
+          if (ent) {
+            setIsPaid(ent.publicBookingUnlocked);
+            setIsExpired(ent.isExpired || ent.isManuallyPaused);
           } else {
-            setIsPaid(false);
-            setIsExpired(false);
+            // Authoritative Payment Verification & Plan Expiry Check
+            const now = new Date();
+            const subExpiresAt =
+              sub?.paid_through_date ||
+              sub?.expires_at ||
+              sub?.renewal_date ||
+              sub?.trialEndAt ||
+              (bus as any)?.subscription_expires_at ||
+              (bus as any)?.trial_ends_at ||
+              effectiveUserData?.paid_through_date;
+
+            const subStatus = (
+              sub?.status ||
+              sub?.subscriptionStatus ||
+              bus?.subscription_status ||
+              (bus as any)?.subscriptionStatus ||
+              effectiveUserData?.subscription_status ||
+              effectiveUserData?.subscriptionStatus ||
+              ""
+            ).toLowerCase();
+
+            const isStatusActive =
+              subStatus === "active" ||
+              subStatus === "trialing" ||
+              subStatus === "trial" ||
+              subStatus === "authenticated";
+
+            const isDateExpired = subExpiresAt
+              ? new Date(subExpiresAt) < now && !isStatusActive
+              : false;
+
+            const isStatusExpired =
+              !isStatusActive && (subStatus === "expired" || subStatus === "cancelled");
+
+            const isManuallyPaused =
+              String((bus as any)?.publicBookingStatus || "").toUpperCase() === "PAUSED" &&
+              String((bus as any)?.publicBookingPauseReason || "").toUpperCase() === "MANUALLY_PAUSED";
+
+            const hasPaymentVerified = Boolean(
+              effectiveUserData?.payment_verified === true ||
+              effectiveUserData?.paymentVerified === true ||
+              effectiveUserData?.sharingLinkUnlocked === true ||
+              (bus as any)?.payment_verified === true ||
+              (bus as any)?.paymentVerified === true ||
+              (bus as any)?.sharingLinkUnlocked === true ||
+              (bus as any)?.sharing_link_unlocked === true ||
+              bus?.lifetime_free === true ||
+              (bus as any)?.is_paid === true
+            );
+
+            // An active paid or trial access exists if payment was verified or active subscription exists, and not expired
+            const isUnlocked = Boolean(
+              !isManuallyPaused &&
+              (hasPaymentVerified || isStatusActive || Boolean(sub)) &&
+              !isDateExpired &&
+              !isStatusExpired
+            );
+
+            if (isDateExpired || isStatusExpired || isManuallyPaused) {
+              setIsExpired(true);
+              setIsPaid(false);
+            } else if (isUnlocked) {
+              setIsPaid(true);
+              setIsExpired(false);
+            } else {
+              setIsPaid(false);
+              setIsExpired(false);
+            }
           }
         } catch (e) {
           console.error("Error loading business context:", e);

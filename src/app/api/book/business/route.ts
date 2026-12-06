@@ -421,36 +421,49 @@ export async function GET(request: Request) {
 
     const subPromise = isFounder
       ? Promise.resolve({ isPaid: true, isTrial: false, isExpired: false, withinActiveTrial: false, subData: null })
-      : db
-          .collection("subscriptions")
-          .where("business_id", "==", busDoc.id)
-          .get()
-          .then(async (subSnap: any) => {
-            let docToUse = pickBestSubDoc(subSnap.docs || []);
-            if (!docToUse && bData.owner_id) {
-              const userSubSnap = await db
-                .collection("subscriptions")
-                .where("user_id", "==", bData.owner_id)
-                .get();
-              docToUse = pickBestSubDoc(userSubSnap.docs || []);
+      : Promise.all([
+          db.collection("subscriptions").where("business_id", "==", busDoc.id).get().catch(() => ({ docs: [] })),
+          bData.owner_id
+            ? db.collection("subscriptions").where("user_id", "==", bData.owner_id).get().catch(() => ({ docs: [] }))
+            : Promise.resolve({ docs: [] }),
+        ])
+          .then(([subSnap, userSubSnap]) => {
+            const seenIds = new Set<string>();
+            const allDocs: any[] = [];
+            for (const d of [...(subSnap.docs || []), ...(userSubSnap.docs || [])]) {
+              if (!seenIds.has(d.id)) {
+                seenIds.add(d.id);
+                allDocs.push(d);
+              }
             }
+            const docToUse = pickBestSubDoc(allDocs);
             if (!docToUse) {
               const bTrialEnd = bData.trial_ends_at || bData.subscription_expires_at;
               const bInTrial = Boolean(bData.is_trial === true && bTrialEnd && new Date(bTrialEnd) > new Date());
-              return { isPaid: false, isTrial: Boolean(bData.is_trial), isExpired: false, withinActiveTrial: bInTrial, subData: null };
+              const bPaidActive = Boolean(
+                bData.payment_verified === true &&
+                  String(bData.subscription_status || "").toLowerCase() === "active" &&
+                  (!bData.paid_through_date || new Date(bData.paid_through_date) > new Date())
+              );
+              return { isPaid: bPaidActive, isTrial: Boolean(bData.is_trial), isExpired: false, withinActiveTrial: bInTrial, subData: null };
             }
             const sData = docToUse.data();
             const sStatus = (sData.subscriptionStatus || sData.status || "").toUpperCase();
             const now = new Date();
             const trialEndStr = sData.trialEndAt || sData.trial_end_at || sData.trial_ends_at || bData.trial_ends_at || sData.expires_at;
-            const isTrial = Boolean(sStatus === "TRIALING" || sStatus === "TRIAL" || sData.is_trial === true || bData.is_trial === true);
+            const isTrial = Boolean(sStatus === "TRIALING" || sStatus === "TRIAL" || (sStatus !== "ACTIVE" && (sData.is_trial === true || bData.is_trial === true)));
             const withinActiveTrial = Boolean(isTrial && sStatus !== "ACTIVE" && trialEndStr && new Date(trialEndStr) > now);
-            const isPaidActive = sStatus === "ACTIVE" || (!isTrial && sStatus === "CANCELLED");
+            const paidUntilStr = sData.paidThrough || sData.paid_through_date || sData.expires_at;
+            const isPaidActive = Boolean(
+              (sStatus === "ACTIVE" || sStatus === "AUTHENTICATED" || (!isTrial && sStatus === "CANCELLED")) &&
+                (!paidUntilStr || new Date(paidUntilStr) >= now)
+            );
             const isExpired =
               !withinActiveTrial &&
+              !isPaidActive &&
               (sStatus === "EXPIRED" ||
                 (isTrial && trialEndStr && new Date(trialEndStr) < now) ||
-                (!isTrial && sData.paid_through_date && new Date(sData.paid_through_date) < now));
+                (!isTrial && paidUntilStr && new Date(paidUntilStr) < now));
 
             return {
               isPaid: isPaidActive,
@@ -535,36 +548,42 @@ export async function GET(request: Request) {
       !isFounder &&
       !bData.lifetime_free &&
       !inActiveTrialWindow &&
+      !subResult.isPaid &&
       (subResult.isExpired ||
         (quotaCheck as any)?.isExpired === true ||
         (bData.subscription_expires_at && new Date(bData.subscription_expires_at) < now) ||
         (bData.subscription_status || "").toLowerCase() === "expired");
 
-    // RULE 1: NEVER pause during the 7-day trial window; AFTER 7 days verify AutoPay payment & reactivate if paid, else pause
+    // RULE 1: NEVER pause during the 7-day trial window or when paid; self-heal stale PAUSED flags
+    const isManuallyPaused =
+      String(bData.publicBookingStatus || "").toUpperCase() === "PAUSED" &&
+      String(bData.publicBookingPauseReason || "").toUpperCase() === "MANUALLY_PAUSED";
     let isExplicitlyPaused =
       !isFounder &&
       !bData.lifetime_free &&
       !inActiveTrialWindow &&
-      (bData.publicBookingStatus === "PAUSED" ||
-        (bData.subscription_status || "").toLowerCase() === "halted" ||
-        (bData.subscription_status || "").toLowerCase() === "cancelled" ||
-        (bData.subscription_status || "").toLowerCase() === "payment_failed");
+      (isManuallyPaused ||
+        (!subResult.isPaid &&
+          (bData.publicBookingStatus === "PAUSED" ||
+            (bData.subscription_status || "").toLowerCase() === "halted" ||
+            (bData.subscription_status || "").toLowerCase() === "cancelled" ||
+            (bData.subscription_status || "").toLowerCase() === "payment_failed")));
 
-    if (inActiveTrialWindow && bData.publicBookingStatus === "PAUSED") {
-      // Self-heal stale PAUSED flag during active 7-day trial
+    if ((inActiveTrialWindow || subResult.isPaid) && bData.publicBookingStatus === "PAUSED" && !isManuallyPaused) {
+      // Self-heal stale PAUSED flag whenever trial or paid subscription is verified active
       verifyPostTrialDeductionAndEnforcePause({
         db,
         businessId: busDoc.id,
         syncWithRazorpay: false,
       }).catch(() => {});
-    } else if (!inActiveTrialWindow && (isExplicitlyPaused || isBusExpired || (quotaCheck as any)?.isPaused === true) && !isFounder && !bData.lifetime_free) {
-      // If post-trial AutoPay is ON, check Razorpay payment & reactivate before deciding to pause
+    } else if (!inActiveTrialWindow && !isManuallyPaused && (isExplicitlyPaused || isBusExpired || (quotaCheck as any)?.isPaused === true) && !isFounder && !bData.lifetime_free) {
+      // Check Razorpay & payment records and unpause immediately if paid/renewed
       const checkRes = await verifyPostTrialDeductionAndEnforcePause({
         db,
         businessId: busDoc.id,
         syncWithRazorpay: true,
       }).catch(() => null);
-      if (checkRes && !checkRes.paused && checkRes.deducted) {
+      if (checkRes && !checkRes.paused && (checkRes.deducted || checkRes.status === "ACTIVE" || checkRes.status === "TRIALING")) {
         isExplicitlyPaused = false;
         isBusExpired = false;
       }

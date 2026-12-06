@@ -19,12 +19,16 @@ import {
   Info,
   RefreshCw,
   Download,
+  ExternalLink,
+  Copy,
+  Unlock,
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { Business } from "@/types/database";
 import { getUserPersonalBusiness, OWNER_EMAIL } from "@/lib/auth/userBusiness";
+import type { PlanEntitlements } from "@/lib/subscription/planEntitlements";
 import { formatFailedTransactionMessage } from "@/lib/subscription/failureNotice";
 
 function SubscriptionContent() {
@@ -47,6 +51,9 @@ function SubscriptionContent() {
   const [paymentErrorMessage, setPaymentErrorMessage] = useState<string | null>(null);
 
   const [syncingMandate, setSyncingMandate] = useState(false);
+  const [verifyingPayment, setVerifyingPayment] = useState(false);
+  const [bookingLinkCopied, setBookingLinkCopied] = useState(false);
+  const [entitlements, setEntitlements] = useState<PlanEntitlements | null>(null);
   const [mandateSyncMsg, setMandateSyncMsg] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [classificationData, setClassificationData] = useState<any>(null);
@@ -94,6 +101,7 @@ function SubscriptionContent() {
     setBusiness(activeBusiness);
     if (ctx.isFounder) setIsFounder(true);
     if (ctx.subscription) setSubscription(ctx.subscription);
+    if (ctx.entitlements) setEntitlements(ctx.entitlements);
 
     if (activeBusiness) {
       try {
@@ -240,6 +248,19 @@ function SubscriptionContent() {
   const trialCountdownLabel = `${trialDaysRemaining}d ${String(trialHoursRemaining).padStart(2, "0")}h ${String(trialMinutesRemaining).padStart(2, "0")}m ${String(trialSecondsRemaining).padStart(2, "0")}s`;
 
   const now = new Date(nowMs);
+  const subStatusStr = String(
+    subscription?.subscriptionStatus ||
+      subscription?.status ||
+      (business as any)?.subscriptionStatus ||
+      (business as any)?.subscription_status ||
+      ""
+  ).toUpperCase();
+  const isPaidActiveStatus =
+    subStatusStr === "ACTIVE" ||
+    subStatusStr === "AUTHENTICATED" ||
+    (business as any)?.payment_verified === true ||
+    (business as any)?.paymentVerified === true;
+
   const isWithinActiveTrial = Boolean(
     !isFounder &&
       !(business as any)?.lifetime_free &&
@@ -247,39 +268,63 @@ function SubscriptionContent() {
       isTrial &&
       trialEndDate &&
       trialRemainingMs > 0 &&
-      subscription?.status !== "active" &&
-      subscription?.subscriptionStatus !== "ACTIVE" &&
-      (business as any)?.subscription_status !== "active"
+      subStatusStr !== "ACTIVE"
   );
 
-  const isPlanExpired =
-    !isFounder &&
-    !(business as any)?.lifetime_free &&
-    !subscription?.lifetime_free &&
-    !isWithinActiveTrial &&
-    ((subscription?.expires_at && new Date(subscription.expires_at) < now) ||
-      ((business as any)?.subscription_expires_at &&
-        new Date((business as any).subscription_expires_at) < now) ||
-      (subscription?.status || "").toLowerCase() === "expired" ||
-      ((business as any)?.subscription_status || "").toLowerCase() === "expired");
+  const isPlanExpired = entitlements
+    ? entitlements.isExpired
+    : !isFounder &&
+      !(business as any)?.lifetime_free &&
+      !subscription?.lifetime_free &&
+      !isWithinActiveTrial &&
+      !isPaidActiveStatus &&
+      ((subscription?.expires_at && new Date(subscription.expires_at) < now) ||
+        ((business as any)?.subscription_expires_at &&
+          new Date((business as any).subscription_expires_at) < now) ||
+        (subscription?.status || "").toLowerCase() === "expired" ||
+        ((business as any)?.subscription_status || "").toLowerCase() === "expired");
 
-  const isCancelled =
-    !isWithinActiveTrial &&
-    (subscription?.status === "cancelled" ||
-      subscription?.subscriptionStatus === "CANCELLED" ||
-      subscription?.cancellation_status === "CANCELLED" ||
-      subscription?.cancel_at_cycle_end === true ||
-      (business as any)?.subscription_status === "cancelled");
+  const isCancelled = entitlements
+    ? entitlements.isCancelled
+    : !isWithinActiveTrial &&
+      !isPaidActiveStatus &&
+      (subscription?.status === "cancelled" ||
+        subscription?.subscriptionStatus === "CANCELLED" ||
+        subscription?.cancellation_status === "CANCELLED" ||
+        subscription?.cancel_at_cycle_end === true ||
+        (business as any)?.subscription_status === "cancelled");
+
+  const isManuallyPaused = Boolean(
+    entitlements?.isManuallyPaused ||
+      (String((business as any)?.publicBookingStatus || "").toUpperCase() === "PAUSED" &&
+        String((business as any)?.publicBookingPauseReason || "").toUpperCase() === "MANUALLY_PAUSED")
+  );
 
   const isBookingLinkPaused = Boolean(
     !isFounder &&
       !(business as any)?.lifetime_free &&
       !subscription?.lifetime_free &&
       !isWithinActiveTrial &&
-      (isPlanExpired ||
-        isCancelled ||
-        (business as any)?.publicBookingStatus === "PAUSED" ||
-        (isTrial && trialEndDate && trialEndDate < now))
+      (isManuallyPaused || isPlanExpired || isCancelled)
+  );
+
+  const isPaymentVerifiedActive = Boolean(
+    isFounder ||
+      (business as any)?.lifetime_free ||
+      subscription?.lifetime_free ||
+      (!isWithinActiveTrial &&
+        !isPlanExpired &&
+        !isCancelled &&
+        (entitlements?.publicBookingUnlocked ||
+          entitlements?.isActive ||
+          isPaidActiveStatus ||
+          subscription?.payment_verification_status === "verified"))
+  );
+
+  const isPublicLinkUnlocked = Boolean(
+    isFounder ||
+      entitlements?.publicBookingUnlocked ||
+      (!isManuallyPaused && (isWithinActiveTrial || isPaymentVerifiedActive))
   );
 
   const eligibleForUpgradeCredit = isProfessionalPlan && !isTrial && !isBookingLinkPaused;
@@ -468,9 +513,42 @@ function SubscriptionContent() {
 
   useEffect(() => {
     if (autoPlan && !loading && !checkoutLoading) {
-      executeCheckout(autoPlan === "business" ? "business" : "professional");
+      const normalizedAuto = autoPlan === "business" ? "business" : "professional";
+      if (isPaymentVerifiedActive && normalizedAuto === currentPlan) {
+        return;
+      }
+      executeCheckout(normalizedAuto);
     }
-  }, [autoPlan, loading]);
+  }, [autoPlan, loading, isPaymentVerifiedActive, currentPlan]);
+
+  const handleVerifyPaymentAndSync = async () => {
+    setVerifyingPayment(true);
+    setMandateSyncMsg(null);
+    try {
+      const ctxRes = await authFetch("/api/business/context?verify=1", { cache: "no-store" });
+      if (ctxRes.ok) {
+        const ctxJson = await ctxRes.json().catch(() => null);
+        if (ctxJson?.business) setBusiness(ctxJson.business);
+        if (ctxJson?.subscription) setSubscription(ctxJson.subscription);
+        if (ctxJson?.entitlements) setEntitlements(ctxJson.entitlements);
+      }
+      if (business?.id) {
+        await authFetch("/api/subscription/sync-mandate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ businessId: business.id }),
+        }).catch(() => null);
+      }
+      await loadBillingWorkspace();
+      setPaymentSuccessMessage(
+        "Payment verified. Plan features and your public booking link status are up to date."
+      );
+    } catch {
+      setPaymentErrorMessage("Could not verify payment status right now. Please try again.");
+    } finally {
+      setVerifyingPayment(false);
+    }
+  };
 
   const handleSyncMandate = async () => {
     if (!business?.id) return;
@@ -987,15 +1065,127 @@ function SubscriptionContent() {
         </div>
       )}
 
+      {/* Payment & Plan Verification + Feature & Public Link Unlock Card */}
+      <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-[#046A38] dark:text-[#9EF6B6]" />
+              <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
+                Payment Verification &amp; Unlocked Plan Features
+              </h3>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                  isPublicLinkUnlocked
+                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                }`}
+              >
+                {isPublicLinkUnlocked ? "Verified & Unlocked" : "Verification Needed"}
+              </span>
+            </div>
+            <p className="text-sm text-[#161B18]/70 dark:text-[#FAF9F6]/70">
+              {isPaymentVerifiedActive
+                ? `Your ${planName} payment is verified until ${renewalFormatted}. All plan features and your public booking page are unlocked — no repeat payment is needed.`
+                : isWithinActiveTrial
+                ? "Your 7-day trial is active and your public booking link is unlocked."
+                : "Verify your payment or activate a plan to unlock your booking workspace and public booking link."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleVerifyPaymentAndSync}
+            disabled={verifyingPayment}
+            className="px-4 py-2 rounded-lg bg-[#046A38] hover:bg-[#03542C] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${verifyingPayment ? "animate-spin" : ""}`} />
+            <span>{verifyingPayment ? "Verifying..." : "Verify Payment"}</span>
+          </button>
+        </div>
+
+        {/* Unlocked Features Checklist */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] flex items-center gap-2">
+            <CheckCircle2 className={`w-4 h-4 shrink-0 ${isPublicLinkUnlocked ? "text-emerald-600" : "text-slate-400"}`} />
+            <span>{isBusinessPlan ? "Unlimited Monthly Bookings" : "300 Bookings / Month"}</span>
+          </div>
+          <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] flex items-center gap-2">
+            <CheckCircle2 className={`w-4 h-4 shrink-0 ${isPublicLinkUnlocked ? "text-emerald-600" : "text-slate-400"}`} />
+            <span>{isFounder ? "Unlimited Staff" : isBusinessPlan ? "Up to 10 Staff Members" : "Up to 3 Staff Members"}</span>
+          </div>
+          <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] flex items-center gap-2">
+            <CheckCircle2 className={`w-4 h-4 shrink-0 ${isPublicLinkUnlocked ? "text-emerald-600" : "text-slate-400"}`} />
+            <span>Public Booking Link &amp; QR</span>
+          </div>
+          <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] flex items-center gap-2">
+            <CheckCircle2
+              className={`w-4 h-4 shrink-0 ${
+                isPublicLinkUnlocked && (isBusinessPlan || isFounder) ? "text-emerald-600" : isPublicLinkUnlocked ? "text-emerald-600" : "text-slate-400"
+              }`}
+            />
+            <span>{isBusinessPlan || isFounder ? "CRM & Advanced Analytics" : "Customer CRM & Calendar"}</span>
+          </div>
+        </div>
+
+        {/* Public Booking Link Status Strip */}
+        {business?.slug && (
+          <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#046A38] dark:text-[#9EF6B6]">
+                <Unlock className="w-3.5 h-3.5" />
+                <span>
+                  {isPublicLinkUnlocked ? "Public Booking Link Unlocked" : "Public Booking Link Paused"}
+                </span>
+              </div>
+              <div className="font-mono text-xs text-[#161B18] dark:text-white truncate mt-1">
+                {typeof window !== "undefined"
+                  ? `${window.location.origin}/book/${business.slug}`
+                  : `https://visroslot.pages.dev/book/${business.slug}`}
+              </div>
+            </div>
+            {isPublicLinkUnlocked && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url =
+                      typeof window !== "undefined"
+                        ? `${window.location.origin}/book/${business.slug}`
+                        : `https://visroslot.pages.dev/book/${business.slug}`;
+                    navigator.clipboard?.writeText(url);
+                    setBookingLinkCopied(true);
+                    setTimeout(() => setBookingLinkCopied(false), 2000);
+                  }}
+                  className="px-3 py-2 rounded-lg bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>{bookingLinkCopied ? "Copied!" : "Copy URL"}</span>
+                </button>
+                <Link
+                  href={`/book/${business.slug}`}
+                  target="_blank"
+                  className="px-3 py-2 rounded-lg bg-[#C6A15B] text-[#161B18] text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <span>Open Booking Link</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Change Plan / Renewal Catalog */}
       <div id="plans" className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-2xl font-bold text-[#161B18] dark:text-white">
-              Change or Upgrade Plan
+              {isPaymentVerifiedActive ? "Your Active Plan & Upgrade Options" : "Choose or Activate a Plan"}
             </h2>
             <p className="text-sm text-[#161B18]/70 dark:text-[#FAF9F6]/70">
-              Direct one-time Razorpay payment (no AutoPay). Upgrading from Starter applies automatic credit.
+              {isPaymentVerifiedActive
+                ? "Your payment is already verified. No payment is needed for your active plan."
+                : "Direct Razorpay checkout. Upgrading from Starter applies automatic credit."}
             </p>
           </div>
 
@@ -1064,19 +1254,31 @@ function SubscriptionContent() {
               </ul>
             </div>
 
-            <button
-              type="button"
-              onClick={() => executeCheckout("professional")}
-              disabled={checkoutLoading !== null}
-              className="w-full py-3 px-5 rounded-lg bg-[#161B18] dark:bg-[#243630] hover:opacity-90 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              {checkoutLoading === "professional" ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <CreditCard className="w-4 h-4" />
-              )}
-              <span>Pay ₹{billingCycle === "monthly" ? "499" : "4,990"} via Razorpay</span>
-            </button>
+            {isPaymentVerifiedActive && isProfessionalPlan ? (
+              <div className="w-full py-3 px-5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 font-semibold text-sm flex items-center justify-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Active Current Plan • Verified Until {renewalFormatted}</span>
+              </div>
+            ) : isPaymentVerifiedActive && isBusinessPlan ? (
+              <div className="w-full py-3 px-5 rounded-lg bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] text-[#161B18]/75 dark:text-[#FAF9F6]/75 font-semibold text-sm flex items-center justify-center gap-2">
+                <Check className="w-4 h-4 shrink-0 text-[#046A38]" />
+                <span>Included in Your Active Business Suite</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => executeCheckout("professional")}
+                disabled={checkoutLoading !== null}
+                className="w-full py-3 px-5 rounded-lg bg-[#161B18] dark:bg-[#243630] hover:opacity-90 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {checkoutLoading === "professional" ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <CreditCard className="w-4 h-4" />
+                )}
+                <span>Pay ₹{billingCycle === "monthly" ? "499" : "4,990"} via Razorpay</span>
+              </button>
+            )}
           </div>
 
           {/* Premium (Business Suite) */}
@@ -1129,29 +1331,36 @@ function SubscriptionContent() {
               </ul>
             </div>
 
-            <button
-              type="button"
-              onClick={() => executeCheckout("business")}
-              disabled={checkoutLoading !== null}
-              className="w-full py-3 px-5 rounded-lg bg-[#123C30] hover:bg-[#0E2F26] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              {checkoutLoading === "business" ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Crown className="w-4 h-4 text-[#C6A15B]" />
-              )}
-              <span>
-                Pay ₹
-                {billingCycle === "monthly"
-                  ? eligibleForUpgradeCredit
-                    ? "500"
-                    : "999"
-                  : eligibleForUpgradeCredit
-                  ? "5,000"
-                  : "9,990"}{" "}
-                via Razorpay
-              </span>
-            </button>
+            {isPaymentVerifiedActive && isBusinessPlan ? (
+              <div className="w-full py-3 px-5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 font-semibold text-sm flex items-center justify-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Active Current Plan • Verified Until {renewalFormatted}</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => executeCheckout("business")}
+                disabled={checkoutLoading !== null}
+                className="w-full py-3 px-5 rounded-lg bg-[#123C30] hover:bg-[#0E2F26] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {checkoutLoading === "business" ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Crown className="w-4 h-4 text-[#C6A15B]" />
+                )}
+                <span>
+                  {eligibleForUpgradeCredit ? "Upgrade to Business — Pay ₹" : "Pay ₹"}
+                  {billingCycle === "monthly"
+                    ? eligibleForUpgradeCredit
+                      ? "500"
+                      : "999"
+                    : eligibleForUpgradeCredit
+                    ? "5,000"
+                    : "9,990"}{" "}
+                  {eligibleForUpgradeCredit ? "Difference" : "via Razorpay"}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       </div>

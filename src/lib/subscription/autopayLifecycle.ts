@@ -1080,13 +1080,16 @@ export async function verifyPostTrialDeductionAndEnforcePause(params: {
   }
 
   const bData = busSnap.data() || {};
-  if (String(bData.publicBookingStatus || "").toUpperCase() === "PAUSED") {
+  if (
+    String(bData.publicBookingStatus || "").toUpperCase() === "PAUSED" &&
+    String(bData.publicBookingPauseReason || "").toUpperCase() === "MANUALLY_PAUSED"
+  ) {
     return {
       businessId,
       status: "PAUSED",
       paused: true,
       deducted: false,
-      pauseReason: bData.publicBookingPauseReason || "MANUALLY_PAUSED",
+      pauseReason: "MANUALLY_PAUSED",
       alertAction: "NONE",
       dataPreserved: true,
     };
@@ -1106,15 +1109,19 @@ export async function verifyPostTrialDeductionAndEnforcePause(params: {
     };
   }
 
-  // Collect all subscription docs for this business (avoid limit(1) missing active/latest row)
-  const [subBySnake, subByCamel] = await Promise.all([
+  // Collect all subscription docs for this business AND owner uid (so /pricing pre-link or direct-pay subs win)
+  const ownerUid = bData.owner_id || bData.ownerUid || null;
+  const [subBySnake, subByCamel, subByOwnerUid] = await Promise.all([
     db.collection("subscriptions").where("business_id", "==", businessId).get().catch(() => ({ docs: [] })),
     db.collection("subscriptions").where("businessId", "==", businessId).get().catch(() => ({ docs: [] })),
+    ownerUid
+      ? db.collection("subscriptions").where("user_id", "==", ownerUid).get().catch(() => ({ docs: [] }))
+      : Promise.resolve({ docs: [] }),
   ]);
 
   const seenSubIds = new Set<string>();
   const subDocs: any[] = [];
-  for (const d of [...(subBySnake.docs || []), ...(subByCamel.docs || [])]) {
+  for (const d of [...(subBySnake.docs || []), ...(subByCamel.docs || []), ...(subByOwnerUid.docs || [])]) {
     if (!seenSubIds.has(d.id)) {
       seenSubIds.add(d.id);
       subDocs.push(d);
@@ -1321,17 +1328,31 @@ export async function verifyPostTrialDeductionAndEnforcePause(params: {
     };
   }
 
-  // If paid plan (outside 7-day trial) was explicitly stopped, go straight to post-boundary check
+  // If paid plan (outside 7-day trial) was explicitly stopped, go straight to post-boundary check.
+  // NOTE: A stale publicBookingStatus === "PAUSED" is healed below if an ACTIVE subscription / valid period exists.
   const explicitlyStopped =
     rawStatus === "CANCELLED" ||
     rawStatus === "HALTED" ||
     rawStatus === "PAYMENT_FAILED" ||
     rawStatus === "EXPIRED" ||
-    String(bData.publicBookingStatus || "").toUpperCase() === "PAUSED" ||
     String(bData.cancellationStatus || "").toUpperCase() === "CANCELLED";
 
-  // Active paid plan not yet past its billing boundary: verify AutoPay mandate health if needed
+  // Active paid plan not yet past its billing boundary: verify AutoPay mandate health & heal stale PAUSED flags if needed
   if (!explicitlyStopped && !pastTrialBoundary && !pastPaidBoundary) {
+    if (String(bData.publicBookingStatus || "").toUpperCase() === "PAUSED" && (rawStatus === "ACTIVE" || bData.payment_verified === true)) {
+      await busRef.update({
+        publicBookingStatus: "ACTIVE",
+        publicBookingPauseReason: null,
+        sharing_link_unlocked: true,
+        sharingLinkUnlocked: true,
+        payment_verified: true,
+        paymentVerified: true,
+        subscription_status: "active",
+        subscriptionStatus: "ACTIVE",
+        updated_at: nowIso,
+        updatedAt: nowIso,
+      }).catch(() => {});
+    }
     if (shouldCheckLiveAutoPay && razorpaySubId) {
       const cfg = getRazorpayServerConfig();
       if (cfg.keySecret && !cfg.keySecret.includes("placeholder")) {

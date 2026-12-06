@@ -122,6 +122,8 @@ export default function OverviewPage() {
 
           if (userSnap?.exists()) {
             setUserData(userSnap.data());
+          } else if (userCtx.userData) {
+            setUserData(userCtx.userData);
           }
 
           if (userCtx.isOwner || userCtx.userEmail === OWNER_EMAIL) {
@@ -486,6 +488,18 @@ export default function OverviewPage() {
       busStatus !== "active"
   );
 
+  const hasPaidVerifiedSignal = Boolean(
+    isFounder ||
+    isLifetimeFree ||
+    isStatusActive ||
+    (business as any)?.payment_verified === true ||
+    (business as any)?.paymentVerified === true ||
+    (business as any)?.sharing_link_unlocked === true ||
+    (business as any)?.sharingLinkUnlocked === true ||
+    userData?.payment_verified === true ||
+    userData?.paymentVerified === true
+  );
+
   const isTrialEndedUnpaid = Boolean(
     !isFounder &&
     !isLifetimeFree &&
@@ -494,32 +508,36 @@ export default function OverviewPage() {
     rawExpiresAt &&
     new Date(rawExpiresAt) < now &&
     subStatus !== "active" &&
-    busStatus !== "active"
+    busStatus !== "active" &&
+    !(hasPaidVerifiedSignal && (!rawExpiresAt || new Date(rawExpiresAt) >= now))
   );
 
   const isPlanExpired =
     !isFounder &&
     !isLifetimeFree &&
     !isWithinActiveTrial &&
+    !isStatusActive &&
     (isTrialEndedUnpaid ||
       ((subStatus === "expired" || busStatus === "expired") &&
         Boolean(!rawExpiresAt || new Date(rawExpiresAt) < now)));
 
   const isManuallyPaused =
-    String((business as any)?.publicBookingStatus || "").toUpperCase() === "PAUSED";
+    String((business as any)?.publicBookingStatus || "").toUpperCase() === "PAUSED" &&
+    String((business as any)?.publicBookingPauseReason || "").toUpperCase() === "MANUALLY_PAUSED";
 
-  // Mandate Revoked via UPI App / Paused Indicator — NEVER pause booking link during the 7-day trial unless explicitly paused
+  // Mandate Revoked via UPI App / Paused Indicator — NEVER pause booking link when active payment is verified or during trial
   const isMandateCancelled =
     isManuallyPaused ||
     (!isFounder &&
       !isLifetimeFree &&
       !isWithinActiveTrial &&
+      !isStatusActive &&
       (subStatus === "cancelled" ||
         busStatus === "cancelled" ||
         (business as any)?.mandateStatus === "REVOKED_VIA_UPI_APP"));
 
   const isBookingLinkPaused =
-    isManuallyPaused || (!isWithinActiveTrial && (isPlanExpired || isMandateCancelled));
+    isManuallyPaused || (!isWithinActiveTrial && !isStatusActive && (isPlanExpired || isMandateCancelled));
 
   // Active AutoPay users renew automatically and should NEVER see pre-expiry renew banners
   const mandateExplicitlyOff = Boolean(
@@ -854,9 +872,18 @@ export default function OverviewPage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               {isBookingLinkUnlocked ? (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-mono text-xs font-bold mb-2">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Your VISROSLOT Booking Page Is Active &amp; Verified</span>
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-mono text-xs font-bold">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Your VISROSLOT Booking Page Is Active &amp; Verified</span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F8FAF8] dark:bg-navy-950 border border-[#D5DDD7] dark:border-navy-700 text-[11px] font-mono font-semibold text-[#046A38] dark:text-[#C49A46]">
+                    {isFounder
+                      ? "Founder Unlimited • All Features Unlocked"
+                      : isBusiness
+                      ? "Business Plan Unlocked • 10 Staff & Unlimited Bookings"
+                      : "Starter Plan Unlocked • 3 Staff & 300 Bookings/mo"}
+                  </span>
                 </div>
               ) : (
                 <Link

@@ -1,41 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { resolveAuthenticatedUser, resolveAuthorizedBusiness } from "@/lib/auth/serverAuth";
+import {
+  verifyAndSyncBusinessPaymentState,
+} from "@/lib/subscription/planEntitlements";
 
 export const dynamic = "force-dynamic";
 
-function pickPrimarySub(docs: any[]): any | null {
-  if (!docs || docs.length === 0) return null;
-  const score = (x: any) => {
-    const st = String(x?.subscriptionStatus || x?.status || "").toUpperCase();
-    if (st === "ACTIVE") return 5;
-    if (st === "TRIALING" || st === "TRIAL") return 4;
-    if (
-      (st === "CANCELLED" || st === "HALTED" || st === "EXPIRED") &&
-      (x?.trialEndAt || x?.trial_end_at || x?.paid_through_date || x?.razorpay_subscription_id)
-    ) {
-      return 3;
-    }
-    if (st === "CANCELLED" || st === "HALTED" || st === "EXPIRED") return 2;
-    return 1;
-  };
-  const sorted = [...docs].sort((a, b) => {
-    const da = typeof a.data === "function" ? a.data() : a;
-    const dbData = typeof b.data === "function" ? b.data() : b;
-    return (
-      score(dbData) - score(da) ||
-      String(dbData?.updated_at || dbData?.created_at || "").localeCompare(
-        String(da?.updated_at || da?.created_at || "")
-      )
-    );
-  });
-  const top = sorted[0];
-  return { id: top.id, ...(typeof top.data === "function" ? top.data() : top) };
-}
-
 /**
  * Authenticated Business Owner context loader.
- * Strictly returns ONLY the signed-in user's own user doc, business, subscription, and overview counts.
+ * Strictly returns ONLY the signed-in user's own user doc, business, verified subscription,
+ * plan entitlements, and optional overview counts.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -51,7 +26,9 @@ export async function GET(req: NextRequest) {
 
     const uid = authUser.uid;
     const email = authUser.email;
-    const includeOverview = new URL(req.url).searchParams.get("includeOverview") === "1";
+    const searchParams = new URL(req.url).searchParams;
+    const includeOverview = searchParams.get("includeOverview") === "1";
+    const verifyLive = searchParams.get("verify") === "1";
 
     const [userDoc, busByUid] = await Promise.all([
       db.collection("users").doc(uid).get().catch(() => null),
@@ -78,34 +55,20 @@ export async function GET(req: NextRequest) {
       if (!busByEmail.empty) businessDoc = busByEmail.docs[0];
     }
 
-    const userData = userDoc?.exists ? { uid, ...userDoc.data() } : null;
-    const business = businessDoc ? { id: businessDoc.id, ...businessDoc.data() } : null;
+    const rawUserData = userDoc?.exists ? { uid, ...userDoc.data() } : null;
+    const reconciled = await verifyAndSyncBusinessPaymentState({
+      db,
+      uid,
+      userEmail: email,
+      businessDoc,
+      userData: rawUserData,
+      syncRazorpayIfNeeded: verifyLive || Boolean(businessDoc),
+    });
 
-    let subscription: any = null;
-    if (business?.id) {
-      const subByBus = await db
-        .collection("subscriptions")
-        .where("business_id", "==", business.id)
-        .get()
-        .catch(() => ({ empty: true, docs: [] }));
-      if (!subByBus.empty) subscription = pickPrimarySub(subByBus.docs);
-    }
-    if (!subscription) {
-      const subByUid = await db
-        .collection("subscriptions")
-        .where("user_id", "==", uid)
-        .get()
-        .catch(() => ({ empty: true, docs: [] }));
-      if (!subByUid.empty) subscription = pickPrimarySub(subByUid.docs);
-    }
-    if (!subscription && email) {
-      const subByEmail = await db
-        .collection("subscriptions")
-        .where("user_email", "==", email)
-        .get()
-        .catch(() => ({ empty: true, docs: [] }));
-      if (!subByEmail.empty) subscription = pickPrimarySub(subByEmail.docs);
-    }
+    const userData = reconciled.userData;
+    const business = reconciled.business;
+    const subscription = reconciled.subscription;
+    const entitlements = reconciled.entitlements;
 
     let appointments: any[] | undefined;
     let hasServices: boolean | undefined;
@@ -127,6 +90,7 @@ export async function GET(req: NextRequest) {
         userData,
         business,
         subscription,
+        entitlements,
         ...(includeOverview ? { appointments, hasServices, hasStaff } : {}),
       },
       { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }

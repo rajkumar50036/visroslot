@@ -220,8 +220,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 0B. Quick check user profile in Firestore
-    if (targetUid) {
+    // 0B. Quick check user profile ONLY when no businessId was passed (avoids skipping business reconciliation)
+    if (targetUid && !businessId) {
       try {
         const userDoc = await db.collection("users").doc(targetUid).get();
         if (userDoc.exists) {
@@ -230,7 +230,9 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({
               success: true,
               mandateStatus: "AUTHORIZED",
-              subscriptionStatus: uData?.subscription_status || uData?.subscriptionStatus || "trialing",
+              subscriptionStatus: uData?.subscription_status || uData?.subscriptionStatus || "active",
+              publicBookingStatus: "ACTIVE",
+              paused: false,
               verified: true,
             });
           }
@@ -450,7 +452,11 @@ export async function POST(req: NextRequest) {
       liveStatus,
       mandateStatus,
       subscriptionStatus,
+      publicBookingStatus,
+      paused: publicBookingStatus === "PAUSED",
+      pauseReason: publicBookingPauseReason,
       autoDebitEnabled,
+      verified: publicBookingStatus !== "PAUSED",
       message:
         liveStatus === "cancelled"
           ? "UPI AutoPay mandate has been revoked from your UPI app. No future debits will occur."

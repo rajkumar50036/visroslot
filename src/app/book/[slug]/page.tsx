@@ -34,6 +34,7 @@ import {
 import QRCode from "qrcode";
 import { Business, Service, CustomerAppointmentSummary } from "@/types/database";
 import { VisroSlotLogo, VisroContactPhone } from "@/components/brand/VisroSlotLogo";
+import { BackNavButton } from "@/components/navigation/BackNavButton";
 import { normalizeGoogleMapsUrl, resolveBusinessDirectionsUrl } from "@/lib/location/googleMaps";
 import { CustomerAiExploreServices } from "@/components/booking/CustomerAiExploreServices";
 import { CustomerAiMyAppointments } from "@/components/booking/CustomerAiMyAppointments";
@@ -561,7 +562,8 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
       {/* Brand Header */}
       <header className="sticky top-0 z-40 bg-[#FFFFFF] dark:bg-[#043D2E] border-b border-[#D8DED8] dark:border-[#D8DED8]/20 shadow-xs">
         <div className="flex justify-between items-center w-full px-4 sm:px-8 max-w-7xl mx-auto h-16">
-          <div className="flex items-center gap-8">
+          <div className="flex items-center gap-3 sm:gap-6">
+            <BackNavButton variant="header" fallbackHref="/" />
             <VisroSlotLogo size="sm" href="/" />
             <nav className="hidden md:flex items-center space-x-6 text-xs font-semibold text-[#404944] dark:text-[#D8DED8]">
               <Link href="/" className="hover:text-[#046A38] dark:hover:text-[#9EF6B6] transition-colors">Directory</Link>

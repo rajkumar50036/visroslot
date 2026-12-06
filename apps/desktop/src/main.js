@@ -110,6 +110,45 @@ function createMainWindow() {
     }
   });
 
+  // Support keyboard shortcuts (Alt+Left / Alt+Right / BrowserBack) inside Electron window
+  mainWindow.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") return;
+    if ((input.alt && input.key === "ArrowLeft") || input.key === "BrowserBack") {
+      if (mainWindow.webContents.navigationHistory?.canGoBack?.()) {
+        event.preventDefault();
+        mainWindow.webContents.navigationHistory.goBack();
+      } else if (mainWindow.webContents.canGoBack?.()) {
+        event.preventDefault();
+        mainWindow.webContents.goBack();
+      }
+    } else if ((input.alt && input.key === "ArrowRight") || input.key === "BrowserForward") {
+      if (mainWindow.webContents.navigationHistory?.canGoForward?.()) {
+        event.preventDefault();
+        mainWindow.webContents.navigationHistory.goForward();
+      } else if (mainWindow.webContents.canGoForward?.()) {
+        event.preventDefault();
+        mainWindow.webContents.goForward();
+      }
+    }
+  });
+
+  // Support Windows mouse Back/Forward hardware buttons
+  mainWindow.on("app-command", (_event, command) => {
+    if (command === "browser-backward") {
+      if (mainWindow.webContents.navigationHistory?.canGoBack?.()) {
+        mainWindow.webContents.navigationHistory.goBack();
+      } else if (mainWindow.webContents.canGoBack?.()) {
+        mainWindow.webContents.goBack();
+      }
+    } else if (command === "browser-forward") {
+      if (mainWindow.webContents.navigationHistory?.canGoForward?.()) {
+        mainWindow.webContents.navigationHistory.goForward();
+      } else if (mainWindow.webContents.canGoForward?.()) {
+        mainWindow.webContents.goForward();
+      }
+    }
+  });
+
   mainWindow.loadURL(INITIAL_URL).catch(() => {
     mainWindow.loadFile(path.join(__dirname, "offline.html")).catch(() => {});
   });
@@ -164,6 +203,27 @@ if (!gotLock) {
       if (mainWindow) {
         await mainWindow.loadURL(INITIAL_URL).catch(() => {});
       }
+    });
+
+    ipcMain.handle("visro:can-go-back", () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      return Boolean(
+        mainWindow.webContents.navigationHistory?.canGoBack?.() ??
+          mainWindow.webContents.canGoBack?.()
+      );
+    });
+
+    ipcMain.handle("visro:go-back", () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      if (mainWindow.webContents.navigationHistory?.canGoBack?.()) {
+        mainWindow.webContents.navigationHistory.goBack();
+        return true;
+      }
+      if (mainWindow.webContents.canGoBack?.()) {
+        mainWindow.webContents.goBack();
+        return true;
+      }
+      return false;
     });
 
     createMainWindow();

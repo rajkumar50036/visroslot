@@ -71,13 +71,19 @@ export async function POST(request: Request) {
           : "MEDIUM",
         summary: String(body.summary || "Security event logged by administrator."),
         affectedPrincipalEmails: Array.isArray(body.affectedEmails) ? body.affectedEmails : [],
-        evidence: body.evidence || {},
+        evidence: {
+          ...(body.evidence || {}),
+          affected_systems: stripDangerousMarkup(body.affectedSystems || "", 300),
+          data_categories: stripDangerousMarkup(body.dataCategories || "", 300),
+          containment_actions: stripDangerousMarkup(body.containmentActions || "", 500),
+          configured_deadline_hours: Number(body.reportingDeadlineHours) || null,
+        },
       });
       return NextResponse.json({ success: true, incident });
     }
 
     if (action === "UPDATE_INCIDENT") {
-      const { incidentId, status, remediationNotes, regulatorNotified, principalsNotified } = body;
+      const { incidentId, status, remediationNotes, containmentActions, regulatorNotified, principalsNotified } = body;
       if (!incidentId) {
         return NextResponse.json({ error: "incidentId required" }, { status: 400 });
       }
@@ -86,12 +92,18 @@ export async function POST(request: Request) {
       if (!snap.exists) {
         return NextResponse.json({ error: "Incident not found" }, { status: 404 });
       }
+      const nowIso = new Date().toISOString();
       await ref.update({
         ...(status ? { status: stripDangerousMarkup(status, 60) } : {}),
         ...(remediationNotes ? { remediation_notes: stripDangerousMarkup(remediationNotes, 1000) } : {}),
-        ...(typeof regulatorNotified === "boolean" ? { regulator_notified: regulatorNotified } : {}),
-        ...(typeof principalsNotified === "boolean" ? { principals_notified: principalsNotified } : {}),
-        updated_at: new Date().toISOString(),
+        ...(containmentActions ? { containment_actions: stripDangerousMarkup(containmentActions, 1000) } : {}),
+        ...(typeof regulatorNotified === "boolean"
+          ? { regulator_notified: regulatorNotified, regulator_notified_at: regulatorNotified ? nowIso : null }
+          : {}),
+        ...(typeof principalsNotified === "boolean"
+          ? { principals_notified: principalsNotified, principals_notified_at: principalsNotified ? nowIso : null }
+          : {}),
+        updated_at: nowIso,
       });
       return NextResponse.json({ success: true, incidentId });
     }

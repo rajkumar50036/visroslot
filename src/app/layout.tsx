@@ -7,6 +7,7 @@ import { VisroSlotTracker } from "@/components/analytics/VisroSlotTracker";
 import { InAppBrowserBreakout } from "@/components/browser/InAppBrowserBreakout";
 import { BrandLaunchSplash } from "@/components/brand/BrandLaunchSplash";
 import { PwaRegistrar } from "@/components/pwa/PwaRegistrar";
+import { CookieConsentBanner } from "@/components/legal/CookieConsentBanner";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -204,6 +205,7 @@ export default function RootLayout({
           <InAppBrowserBreakout />
           <GlobalDeploySignoutGuard />
           <VisroSlotTracker />
+          <CookieConsentBanner />
           {children}
         </ThemeProvider>
       </body>

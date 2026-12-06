@@ -17,9 +17,11 @@ const PrivacyRequestSchema = z.object({
   requestType: z.enum([
     "ACCESS_DATA",
     "CORRECT_DATA",
+    "UPDATE_DATA",
     "ERASE_DATA",
     "WITHDRAW_CONSENT",
     "PRIVACY_GRIEVANCE",
+    "OTHER_PRIVACY_REQUEST",
   ]),
   fullName: z.string().min(2, "Name must be at least 2 characters"),
   email: z.string().email("Invalid email address"),
@@ -28,6 +30,7 @@ const PrivacyRequestSchema = z.object({
   identityAffirmed: z.boolean().refine((val) => val === true, {
     message: "You must affirm that you are the data principal or authorized representative.",
   }),
+  businessId: z.string().optional().nullable(),
   verificationCode: z.string().optional(),
   correctedName: z.string().optional(),
   correctedPhone: z.string().optional(),
@@ -57,6 +60,7 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const requestId = searchParams.get("requestId");
+    const businessIdParam = searchParams.get("businessId")?.trim();
     const emailParam = searchParams.get("email")?.toLowerCase().trim();
 
     const { db } = getFirebaseAdmin();
@@ -75,13 +79,41 @@ export async function GET(request: Request) {
     const sessionUid = authUser.uid;
     const verifiedEmail = authUser.email;
 
+    if (businessIdParam) {
+      const busDoc = await db.collection("businesses").doc(businessIdParam).get();
+      if (!busDoc.exists) {
+        return NextResponse.json({ error: "Business not found." }, { status: 404 });
+      }
+      const bData = busDoc.data() || {};
+      const isBizOwner =
+        authUser.isPlatformOwner ||
+        bData.owner_id === sessionUid ||
+        bData.ownerUid === sessionUid ||
+        (bData.owner_email && String(bData.owner_email).toLowerCase().trim() === verifiedEmail);
+
+      if (!isBizOwner) {
+        return NextResponse.json({ error: "Forbidden: Cross-business privacy request access denied." }, { status: 403 });
+      }
+
+      const bizReqSnap = await db
+        .collection("privacy_requests")
+        .where("business_id", "==", businessIdParam)
+        .get();
+
+      const bizList = bizReqSnap.docs
+        .map((d: any) => d.data())
+        .sort((a: any, b: any) => (b.created_at || "").localeCompare(a.created_at || ""));
+
+      return NextResponse.json({ success: true, requests: bizList });
+    }
+
     if (requestId) {
       const doc = await db.collection("privacy_requests").doc(requestId).get();
       if (!doc.exists) {
         return NextResponse.json({ error: "Request not found." }, { status: 404 });
       }
       const d = doc.data() || {};
-      if (d.email !== verifiedEmail && d.user_id !== sessionUid) {
+      if (d.email !== verifiedEmail && d.user_id !== sessionUid && !authUser.isPlatformOwner) {
         return NextResponse.json({ error: "Forbidden." }, { status: 403 });
       }
       return NextResponse.json({ success: true, request: d });
@@ -222,7 +254,7 @@ export async function POST(request: Request) {
           email: cleanEmail,
           phone: cleanPhone,
         });
-      } else if (validated.requestType === "CORRECT_DATA") {
+      } else if (validated.requestType === "CORRECT_DATA" || validated.requestType === "UPDATE_DATA") {
         executionResult = await executeDataCorrection({
           db,
           userId: verifiedUid,
@@ -236,6 +268,7 @@ export async function POST(request: Request) {
           userId: verifiedUid,
           email: cleanEmail,
           phone: cleanPhone,
+          businessId: validated.businessId || null,
           purpose: "ALL_OPTIONAL",
         });
       } else if (validated.requestType === "ERASE_DATA") {
@@ -249,20 +282,29 @@ export async function POST(request: Request) {
           executionResult.statutoryFinancialRecordsRetained > 0
             ? "COMPLETED_STATUTORY_TAX_RETAINED"
             : "COMPLETED";
-      } else if (validated.requestType === "PRIVACY_GRIEVANCE") {
-        executionStatus = "IN_REVIEW_GRIEVANCE_OFFICER";
+      } else if (validated.requestType === "PRIVACY_GRIEVANCE" || validated.requestType === "OTHER_PRIVACY_REQUEST") {
+        executionStatus =
+          validated.requestType === "PRIVACY_GRIEVANCE"
+            ? "IN_REVIEW_GRIEVANCE_OFFICER"
+            : "UNDER_REVIEW";
         await logPrivacyAudit(db, {
-          action: "PRIVACY_GRIEVANCE_SUBMITTED",
+          action: `${validated.requestType}_SUBMITTED`,
           principalUid: verifiedUid,
           principalEmail: cleanEmail,
+          businessId: validated.businessId || null,
           details: { requestId },
         });
       }
     }
 
+    const isCompleted =
+      executionStatus === "COMPLETED" ||
+      executionStatus === "COMPLETED_STATUTORY_TAX_RETAINED";
+
     const requestRecord = {
       requestId,
       user_id: verifiedUid,
+      business_id: validated.businessId ? stripDangerousMarkup(validated.businessId, 80) : null,
       requestType: validated.requestType,
       fullName: cleanName,
       email: cleanEmail,
@@ -271,11 +313,23 @@ export async function POST(request: Request) {
       status: executionStatus,
       identityVerified,
       identityAffirmed: true,
+      response_history: [
+        {
+          timestamp,
+          actor: "VISRO SLOT Privacy Desk",
+          status: executionStatus,
+          note: identityVerified
+            ? "Identity verified and request logged for processing."
+            : "Request submitted; email OTP or signed-in verification required before automated fulfillment.",
+        },
+      ],
+      resolution_notes: isCompleted
+        ? "Automated Data Principal request fulfilled."
+        : null,
+      completed_at: isCompleted ? timestamp : null,
       created_at: timestamp,
       updated_at: timestamp,
       grievanceOfficer: "VISROSLOT Privacy & Grievance Desk (privacy@visroslot.com)",
-      acknowledgementSla: "48 Hours",
-      resolutionSla: "30 Calendar Days",
     };
 
     await db.collection("privacy_requests").doc(requestId).set(requestRecord);

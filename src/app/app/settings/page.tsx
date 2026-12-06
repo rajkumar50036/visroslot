@@ -1477,8 +1477,29 @@ export default function SettingsPage() {
                 <div className="text-[11px] text-slate-500 mt-0.5">All customer and appointment data is encrypted in transit (TLS 1.3) and at rest (AES-256).</div>
               </div>
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800">
-                <div className="font-bold text-slate-900 dark:text-white">Grievance SLA</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Statutory 48h formal acknowledgment with resolution within 30 calendar days.</div>
+                <div className="font-bold text-slate-900 dark:text-white">Subscription Expiry Safety</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Expired plans pause public booking links without deleting customer profiles or appointment history.</div>
+              </div>
+            </div>
+
+            {/* Business Owner Privacy Responsibilities */}
+            <div className="p-4 sm:p-5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 space-y-2.5 text-xs">
+              <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                Business Owner Privacy &amp; Access Control Responsibilities
+              </h3>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                As a business owner collecting client information via your booking link and CRM, you determine why customer appointment records and staff notes are used for your business, while VISRO SLOT processes this data on your behalf to provide scheduling, notifications, and storage infrastructure (actual Data Fiduciary/Processor classifications depend on your specific activity and legal counsel advice).
+              </p>
+              <ul className="list-disc pl-5 space-y-1 text-slate-600 dark:text-slate-300">
+                <li>Use role-based permissions in <Link href="/app/staff" className="text-[#046A38] dark:text-[#9EF6B6] underline font-semibold">Staff Roster</Link> to restrict private customer notes and exports.</li>
+                <li>Never record unnecessary sensitive personal details in internal staff notes.</li>
+                <li>Respond promptly to customer access, correction, or deletion inquiries, or coordinate with VISRO&apos;s Privacy Desk via <Link href="/grievance-redressal" className="text-[#046A38] dark:text-[#9EF6B6] underline font-semibold">Grievance Redressal</Link>.</li>
+              </ul>
+              <div className="flex flex-wrap gap-3 pt-1 font-semibold text-[#046A38] dark:text-[#9EF6B6]">
+                <Link href="/privacy-policy" target="_blank" className="underline">Privacy Policy</Link>
+                <Link href="/terms" target="_blank" className="underline">Terms &amp; Conditions</Link>
+                <Link href="/data-deletion" target="_blank" className="underline">Data Deletion &amp; Retention</Link>
+                <Link href="/cookie-policy" target="_blank" className="underline">Cookie Policy</Link>
               </div>
             </div>
 

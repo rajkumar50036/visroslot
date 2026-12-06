@@ -48,6 +48,7 @@ const navItems = [
   { name: "Review Moderation", href: "/super-admin/reviews", icon: Star },
   { name: "Marketing Sources", href: "/super-admin/marketing", icon: Share2 },
   { name: "System Health", href: "/super-admin/health", icon: Activity },
+  { name: "Legal & DPDP", href: "/admin/legal", icon: ShieldCheck },
   { name: "Audit Logs", href: "/super-admin/audit", icon: ShieldAlert },
   { name: "Settings", href: "/super-admin/settings", icon: Settings },
 ];

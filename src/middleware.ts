@@ -105,8 +105,13 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // 3. Protected route check for /super-admin and /platform (strictly require valid HMAC-signed cookie)
-  if (pathname.startsWith("/super-admin") || pathname.startsWith("/platform")) {
+  // 3. Protected route check for /super-admin, /platform, and /admin/legal (strictly require valid HMAC-signed cookie)
+  if (
+    pathname.startsWith("/super-admin") ||
+    pathname.startsWith("/platform") ||
+    pathname === "/admin/legal" ||
+    pathname.startsWith("/admin/legal/")
+  ) {
     const adminSig = request.cookies.get("visroslot_admin_sig")?.value;
     const hasValidAdminSig = await verifyEdgeSignedToken(adminSig);
 
@@ -118,7 +123,9 @@ export async function middleware(request: NextRequest) {
     }
 
     if (!hasValidAdminSig) {
-      const res = NextResponse.redirect(new URL("/super-admin/login", request.url));
+      const loginUrl = new URL("/super-admin/login", request.url);
+      loginUrl.searchParams.set("next", pathname + request.nextUrl.search);
+      const res = NextResponse.redirect(loginUrl);
       if (adminSig || request.cookies.get("visroslot_admin_session")?.value) {
         res.cookies.delete("visroslot_admin_sig");
         res.cookies.delete("visroslot_admin_session");

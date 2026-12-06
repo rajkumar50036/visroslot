@@ -136,18 +136,10 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/privacy"
+                  href="/privacy-policy"
                   className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
-                  Privacy Notice (DPDP)
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/privacy/requests"
-                  className="text-[#046A38] dark:text-[#C6A15B] font-medium hover:underline"
-                >
-                  Data Principal Rights Portal
+                  Privacy Policy (DPDP)
                 </Link>
               </li>
               <li>
@@ -155,7 +147,39 @@ export default function Footer() {
                   href="/terms"
                   className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
-                  Terms &amp; Cancellation Policy
+                  Terms &amp; Conditions
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/cookie-policy"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
+                >
+                  Cookie Policy
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/data-deletion"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
+                >
+                  Data Deletion Info
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/grievance-redressal"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
+                >
+                  Grievance Redressal
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/privacy-requests"
+                  className="text-[#046A38] dark:text-[#C6A15B] font-medium hover:underline"
+                >
+                  Privacy Rights Request Centre
                 </Link>
               </li>
             </ul>
@@ -166,13 +190,33 @@ export default function Footer() {
           <div className="tabular-nums">
             © {new Date().getFullYear()} VISROSLOT · Founded by Naitik Sharma. All rights reserved.
           </div>
-          <div className="flex items-center gap-6">
-            <Link href="/privacy" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">
-              Privacy
+          <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
+            <Link href="/privacy-policy" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">
+              Privacy Policy
             </Link>
             <Link href="/terms" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">
               Terms
             </Link>
+            <Link href="/cookie-policy" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">
+              Cookies
+            </Link>
+            <Link href="/data-deletion" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">
+              Data Deletion
+            </Link>
+            <Link href="/grievance-redressal" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">
+              Grievance
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  window.dispatchEvent(new CustomEvent("visroslot-open-cookie-settings"));
+                }
+              }}
+              className="hover:text-[#202923] dark:hover:text-[#F2F4F2] underline cursor-pointer"
+            >
+              Cookie Settings
+            </button>
             <Link href="/cancellation-policy" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">
               Cancellation
             </Link>

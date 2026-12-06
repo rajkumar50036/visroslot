@@ -1,30 +1,43 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { readStoredCookieConsent } from "@/components/legal/CookieConsentBanner";
 
 export function VisroSlotTracker() {
   const pathname = usePathname();
   const lastPathRef = useRef<string | null>(null);
+  const [analyticsAllowed, setAnalyticsAllowed] = useState(false);
 
   useEffect(() => {
-    if (!pathname) return;
+    const syncConsent = () => {
+      const consent = readStoredCookieConsent();
+      setAnalyticsAllowed(Boolean(consent?.analytics === true));
+    };
+    syncConsent();
+    window.addEventListener("visroslot-cookie-consent-updated", syncConsent);
+    return () => {
+      window.removeEventListener("visroslot-cookie-consent-updated", syncConsent);
+    };
+  }, []);
 
-    // Strict filter: Exclude internal business dashboard and Super Admin
+  useEffect(() => {
+    if (!pathname || !analyticsAllowed) return;
+
+    // Exclude internal business dashboard, Super Admin, and Admin pages
     if (
       pathname.startsWith("/app") ||
       pathname.startsWith("/super-admin") ||
+      pathname.startsWith("/admin") ||
       pathname.startsWith("/_")
     ) {
       return;
     }
 
-    // Avoid duplicate triggers on same path
-    if (lastPathRef.current === pathname) return;
-    lastPathRef.current = pathname;
+    if (lastPathRef.current === `${pathname}:consented`) return;
+    lastPathRef.current = `${pathname}:consented`;
 
     try {
-      // Get or create anonymous visitor token
       let vid = "";
       if (typeof window !== "undefined") {
         vid = localStorage.getItem("visroslot_vid") || "";
@@ -52,7 +65,6 @@ export function VisroSlotTracker() {
           device,
         };
 
-        // Send analytics beacon
         if (navigator.sendBeacon) {
           navigator.sendBeacon("/api/analytics/collect", JSON.stringify(payload));
         } else {
@@ -64,10 +76,10 @@ export function VisroSlotTracker() {
           }).catch(() => {});
         }
       }
-    } catch (e) {
+    } catch {
       // Non-blocking
     }
-  }, [pathname]);
+  }, [pathname, analyticsAllowed]);
 
   return null;
 }

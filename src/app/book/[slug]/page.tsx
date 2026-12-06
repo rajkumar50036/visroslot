@@ -105,9 +105,12 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
     notes: "",
   });
 
-  // DPDP Act 2023 Statutory Consent States (Non-preselected)
+  // DPDP Act 2023 Statutory Consent & Child Safeguard States (Non-preselected)
   const [dpdpConsent, setDpdpConsent] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
+  const [isMinorBooking, setIsMinorBooking] = useState(false);
+  const [parentalConsentVerified, setParentalConsentVerified] = useState(false);
+  const [guardianEmail, setGuardianEmail] = useState("");
 
   // Submission State
   const [submitting, setSubmitting] = useState(false);
@@ -339,7 +342,10 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
           customerPhone: customer.phone.trim(),
           customerNotes: customer.notes.trim(),
           dpdpConsent: true,
-          marketingConsent: marketingConsent,
+          marketingConsent: isMinorBooking ? false : marketingConsent,
+          isMinor: isMinorBooking,
+          parentalConsentVerified: isMinorBooking ? parentalConsentVerified : false,
+          guardianEmail: isMinorBooking && guardianEmail.trim() ? guardianEmail.trim() : null,
           consentTimestamp: new Date().toISOString(),
         }),
       });
@@ -1289,7 +1295,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     />
                   </div>
 
-                  {/* DPDP Act 2023 Consent Management (Non-preselected) */}
+                  {/* DPDP Act 2023 Consent Management & Age Safeguard (Non-preselected) */}
                   <div className="pt-3 pb-1 space-y-2.5 border-t border-slate-100 dark:border-slate-800">
                     <label className="flex items-start gap-2.5 cursor-pointer">
                       <input
@@ -1300,9 +1306,17 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                         className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#046A38] focus:ring-[#046A38] cursor-pointer shrink-0"
                       />
                       <span className="text-[11px] text-slate-600 dark:text-slate-300 leading-tight">
-                        I consent to VISROSLOT and {business?.name || "this business"} processing my contact information strictly for appointment scheduling and service confirmation under the{" "}
-                        <Link href="/privacy" target="_blank" className="text-[#046A38] dark:text-[#9EF6B6] underline font-semibold">
-                          Privacy Notice (DPDP Act 2023)
+                        I consent to VISROSLOT and {business?.name || "this business"} processing my contact details strictly for appointment booking and notifications under the{" "}
+                        <Link href="/privacy-policy" target="_blank" className="text-[#046A38] dark:text-[#9EF6B6] underline font-semibold">
+                          Privacy Policy
+                        </Link>
+                        ,{" "}
+                        <Link href="/terms" target="_blank" className="text-[#046A38] dark:text-[#9EF6B6] underline font-semibold">
+                          Terms
+                        </Link>
+                        , and{" "}
+                        <Link href="/data-deletion" target="_blank" className="text-[#046A38] dark:text-[#9EF6B6] underline font-semibold">
+                          Data Deletion Notice
                         </Link>
                         .
                       </span>
@@ -1311,14 +1325,60 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     <label className="flex items-start gap-2.5 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={marketingConsent}
-                        onChange={(e) => setMarketingConsent(e.target.checked)}
+                        checked={isMinorBooking}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setIsMinorBooking(checked);
+                          if (checked) {
+                            setMarketingConsent(false);
+                          } else {
+                            setParentalConsentVerified(false);
+                          }
+                        }}
                         className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#046A38] focus:ring-[#046A38] cursor-pointer shrink-0"
                       />
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
-                        I wish to receive optional promotional updates and discounts from {business?.name || "this business"}. (Optional)
+                      <span className="text-[11px] text-slate-600 dark:text-slate-300 leading-tight">
+                        Booking is for a customer under 18 years of age (requires verifiable parent/legal guardian consent; optional promotional messages disabled).
                       </span>
                     </label>
+
+                    {isMinorBooking && (
+                      <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
+                        <input
+                          type="email"
+                          required
+                          placeholder="Parent / Legal Guardian Email *"
+                          value={guardianEmail}
+                          onChange={(e) => setGuardianEmail(e.target.value)}
+                          className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-700"
+                        />
+                        <label className="flex items-start gap-2 text-[11px] text-amber-900 dark:text-amber-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={parentalConsentVerified}
+                            onChange={(e) => setParentalConsentVerified(e.target.checked)}
+                            className="mt-0.5 accent-[#046A38]"
+                          />
+                          <span>
+                            I confirm I am the parent or legal guardian giving verifiable consent for this minor&apos;s appointment booking.
+                          </span>
+                        </label>
+                      </div>
+                    )}
+
+                    {!isMinorBooking && (
+                      <label className="flex items-start gap-2.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={marketingConsent}
+                          onChange={(e) => setMarketingConsent(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#046A38] focus:ring-[#046A38] cursor-pointer shrink-0"
+                        />
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                          I wish to receive optional promotional updates and discounts from {business?.name || "this business"}. (Optional)
+                        </span>
+                      </label>
+                    )}
                   </div>
                 </div>
 
@@ -1332,7 +1392,14 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                   </button>
                   <button
                     type="button"
-                    disabled={!customer.fullName.trim() || !customer.phone.trim() || !customer.email.trim() || !dpdpConsent}
+                    disabled={
+                      !customer.fullName.trim() ||
+                      !customer.phone.trim() ||
+                      !customer.email.trim() ||
+                      !dpdpConsent ||
+                      (isMinorBooking &&
+                        (!parentalConsentVerified || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guardianEmail.trim())))
+                    }
                     onClick={() => {
                       const digits = customer.phone.replace(/\D/g, "");
                       const normalized10 = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;

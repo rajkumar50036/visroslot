@@ -439,5 +439,39 @@ service cloud.firestore {
     match /customer_verifications/{verId} {
       allow read, write: if isSuperAdmin();
     }
+
+    // Legal Documents, Versions, Acceptances, Cookie Preferences, Consent History & Retention
+    match /legal_documents/{docId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+    match /legal_document_versions/{verId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+    match /legal_settings/{docId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+    match /legal_acceptances/{accId} {
+      allow read: if isSuperAdmin() || (isAuthenticated() && resource.data.user_id == request.auth.uid);
+      allow write: if isSuperAdmin();
+    }
+    match /cookie_preferences/{prefId} {
+      allow read, write: if isSuperAdmin();
+    }
+    match /retention_configs/{cfgId} {
+      allow read: if isSuperAdmin() || isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+    match /consent_history/{histId} {
+      allow read: if isSuperAdmin() || (
+        isAuthenticated() && (
+          resource.data.user_id == request.auth.uid ||
+          resource.data.principal_email == request.auth.token.email
+        )
+      );
+      allow write: if false; // Append-only via Server Admin SDK
+    }
   }
 }

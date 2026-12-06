@@ -66,6 +66,7 @@ export default function FlowEntryGate({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [dpdpConsent, setDpdpConsent] = useState(false);
+  const [marketingUpdatesConsent, setMarketingUpdatesConsent] = useState(false);
 
   const [infoOpen, setInfoOpen] = useState(false);
   const [policiesOpen, setPoliciesOpen] = useState(false);
@@ -212,6 +213,18 @@ export default function FlowEntryGate({
         dpdpConsent: true,
       });
 
+      fetch("/api/legal/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          documents: ["terms", "privacy-policy"],
+          essentialConsent: true,
+          marketingConsent: marketingUpdatesConsent,
+          method: "EXPLICIT_CHECKBOX",
+          source: "GOOGLE_AUTH",
+        }),
+      }).catch(() => {});
+
       if (db) {
         try {
           const userRef = doc(db, "users", user.uid);
@@ -343,6 +356,18 @@ export default function FlowEntryGate({
           dpdpConsent: true,
         });
 
+        fetch("/api/legal/accept", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            documents: ["terms", "privacy-policy"],
+            essentialConsent: true,
+            marketingConsent: marketingUpdatesConsent,
+            method: "EXPLICIT_CHECKBOX",
+            source: "EMAIL_SIGNUP",
+          }),
+        }).catch(() => {});
+
         if (db) {
           try {
             await setDoc(
@@ -464,21 +489,44 @@ export default function FlowEntryGate({
                 className="mt-0.5 rounded border-[#E6EBE5] text-[#123C30] accent-[#123C30] shrink-0"
               />
               <span>
-                I agree to the{" "}
+                I accept the{" "}
                 <Link
                   href="/terms"
                   className="text-[#123C30] dark:text-[#C6A15B] font-medium underline"
                 >
                   Terms &amp; Conditions
                 </Link>{" "}
-                and{" "}
+                and acknowledge the{" "}
                 <Link
-                  href="/privacy"
+                  href="/privacy-policy"
                   className="text-[#123C30] dark:text-[#C6A15B] font-medium underline"
                 >
                   Privacy Policy
+                </Link>{" "}
+                and{" "}
+                <Link
+                  href="/data-deletion"
+                  className="text-[#123C30] dark:text-[#C6A15B] font-medium underline"
+                >
+                  Data Deletion Notice
                 </Link>
                 .
+              </span>
+            </label>
+
+            <label
+              htmlFor="auth-optional-updates"
+              className="flex items-start gap-2.5 px-3 py-2.5 rounded-[10px] bg-[#FAF9F6] dark:bg-[#101A17] border border-[#E6EBE5] dark:border-[#22322D] text-[11px] text-[#4B5751] dark:text-[#A6B5AD] cursor-pointer select-none"
+            >
+              <input
+                id="auth-optional-updates"
+                type="checkbox"
+                checked={marketingUpdatesConsent}
+                onChange={(e) => setMarketingUpdatesConsent(e.target.checked)}
+                className="mt-0.5 rounded border-[#E6EBE5] text-[#123C30] accent-[#123C30] shrink-0"
+              />
+              <span>
+                Optional: Receive product updates and onboarding tips from VISRO SLOT (not required to create or access your account).
               </span>
             </label>
 
@@ -689,15 +737,21 @@ export default function FlowEntryGate({
               For authorized business users aged 18+. New business owners accept applicable terms and policies during setup.
             </p>
 
-            <div className="flex items-center justify-center gap-4 text-xs text-[#4B5751] dark:text-[#A6B5AD]">
-              <Link href="/privacy" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
+            <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#4B5751] dark:text-[#A6B5AD]">
+              <Link href="/privacy-policy" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
                 Privacy Policy
               </Link>
               <Link href="/terms" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
-                Terms of Service
+                Terms &amp; Conditions
               </Link>
-              <Link href="/help" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
-                Help
+              <Link href="/cookie-policy" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
+                Cookie Policy
+              </Link>
+              <Link href="/data-deletion" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
+                Data Deletion
+              </Link>
+              <Link href="/grievance-redressal" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
+                Grievance
               </Link>
             </div>
 

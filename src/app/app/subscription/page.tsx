@@ -1273,8 +1273,24 @@ function SubscriptionContent() {
       )}
 
       {/* Mandatory Non-Refundable Subscription Policy Notice */}
-      <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 p-4 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-        <strong>Subscription Refund Policy:</strong> Subscription payments are non-refundable. Cancelling AutoPay stops future recurring payments but does not refund previous subscription payments.
+      <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 p-4 text-xs text-amber-900 dark:text-amber-200 leading-relaxed space-y-2">
+        <p>
+          <strong>Subscription Refund Policy:</strong> Subscription payments are non-refundable. Cancelling AutoPay stops future recurring payments but does not refund previous subscription payments or delete your customer/business data.
+        </p>
+        <div className="flex flex-wrap gap-3 text-[11px] font-semibold">
+          <Link href="/terms" target="_blank" className="underline">
+            Terms &amp; Conditions
+          </Link>
+          <Link href="/privacy-policy" target="_blank" className="underline">
+            Privacy Policy
+          </Link>
+          <Link href="/data-deletion" target="_blank" className="underline">
+            Data Deletion &amp; Retention
+          </Link>
+          <Link href="/grievance-redressal" target="_blank" className="underline">
+            Grievance Redressal
+          </Link>
+        </div>
       </div>
 
       {/* Explicit Upgrade / Downgrade Confirmation Modal */}

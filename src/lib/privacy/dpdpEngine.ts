@@ -21,15 +21,29 @@ export type ConsentPurpose =
   | "ESSENTIAL_BOOKING"
   | "ESSENTIAL_ACCOUNT_BILLING"
   | "OPTIONAL_MARKETING"
+  | "OPTIONAL_ANALYTICS_COOKIES"
   | "OPTIONAL_AI_PERSONALIZATION"
   | "VERIFIABLE_PARENTAL_CONSENT";
 
 export type PrivacyRequestType =
   | "ACCESS_DATA"
   | "CORRECT_DATA"
+  | "UPDATE_DATA"
   | "ERASE_DATA"
   | "WITHDRAW_CONSENT"
-  | "PRIVACY_GRIEVANCE";
+  | "PRIVACY_GRIEVANCE"
+  | "OTHER_PRIVACY_REQUEST";
+
+export type PrivacyRequestLifecycleStatus =
+  | "SUBMITTED"
+  | "VERIFICATION_REQUIRED"
+  | "UNDER_REVIEW"
+  | "ADDITIONAL_INFO_REQUIRED"
+  | "APPROVED"
+  | "REJECTED"
+  | "COMPLETED"
+  | "COMPLETED_STATUTORY_TAX_RETAINED"
+  | "IN_REVIEW_GRIEVANCE_OFFICER";
 
 export const STATUTORY_LOG_RETENTION_DAYS = 365;
 export const ANALYTICS_RETENTION_DAYS = 90;
@@ -293,6 +307,7 @@ export function evaluateChildDataSafeguard(params: {
 export async function recordConsentEvent(params: {
   db: DbLike | null;
   userId?: string | null;
+  customerId?: string | null;
   email?: string | null;
   phone?: string | null;
   businessId?: string | null;
@@ -300,6 +315,8 @@ export async function recordConsentEvent(params: {
   granted: boolean;
   consentText: string;
   source: string;
+  policyVersion?: string;
+  consentMethod?: string;
   guardianEmail?: string | null;
 }): Promise<string | null> {
   const { db } = params;
@@ -309,16 +326,22 @@ export async function recordConsentEvent(params: {
   const cleanEmail = params.email ? params.email.trim().toLowerCase() : null;
   const cleanPhone = params.phone ? params.phone.replace(/\D/g, "").slice(-10) : null;
   const id = `cns_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+  const histId = `chist_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+  const policyVersion = String(params.policyVersion || "v2.0-2026-12");
+  const consentMethod = String(params.consentMethod || "EXPLICIT_CHECKBOX");
 
-  await db.collection("consent_records").doc(id).set({
+  const recordPayload = {
     id,
     user_id: params.userId || null,
+    customer_id: params.customerId || null,
     principal_email: cleanEmail,
     principal_phone: cleanPhone,
     business_id: params.businessId || null,
     purpose: params.purpose,
     granted: Boolean(params.granted),
     status: params.granted ? "ACTIVE" : "WITHDRAWN",
+    policy_version: policyVersion,
+    consent_method: consentMethod,
     consent_text: stripDangerousMarkup(params.consentText, 500),
     source: params.source,
     guardian_email: params.guardianEmail ? params.guardianEmail.trim().toLowerCase() : null,
@@ -326,7 +349,30 @@ export async function recordConsentEvent(params: {
     withdrawn_at: params.granted ? null : nowIso,
     created_at: nowIso,
     updated_at: nowIso,
-  });
+  };
+
+  await db.collection("consent_records").doc(id).set(recordPayload);
+
+  // Immutable append-only audit entry (never overwritten)
+  await db
+    .collection("consent_history")
+    .doc(histId)
+    .set({
+      id: histId,
+      consent_record_id: id,
+      user_id: params.userId || null,
+      customer_id: params.customerId || null,
+      principal_email: cleanEmail,
+      principal_phone: cleanPhone,
+      business_id: params.businessId || null,
+      purpose: params.purpose,
+      action: params.granted ? "GRANTED" : "WITHDRAWN",
+      policy_version: policyVersion,
+      method: consentMethod,
+      source: params.source,
+      created_at: nowIso,
+    })
+    .catch(() => {});
 
   return id;
 }

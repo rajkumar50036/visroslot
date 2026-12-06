@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
 
     const rawAppts: Array<Record<string, any>> = apptsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
     let rawCustomers: Array<Record<string, any>> = custSnap.docs
-      .map((d: any) => ({ id: d.id, ...d.data() }))
+      .map((d: any) => ({ id: d.id, _ref: d.ref, ...d.data() }))
       .filter((c: any) => !c.merged_into);
 
     // Backfill any unlinked appointments that don't yet have a CRM customer profile
@@ -116,12 +116,14 @@ export async function GET(req: NextRequest) {
       if (backfilledAny) {
         const freshCustSnap = await db.collection("customers").where("business_id", "==", businessId).get();
         rawCustomers = freshCustSnap.docs
-          .map((d: any) => ({ id: d.id, ...d.data() }))
+          .map((d: any) => ({ id: d.id, _ref: d.ref, ...d.data() }))
           .filter((c: any) => !c.merged_into);
       }
     }
 
     const cutoff30dMs = Date.now() - 30 * 86400 * 1000;
+    const nowIsoList = new Date().toISOString();
+    const upcomingVerifyUpdates: Array<Promise<any>> = [];
 
     // Build sanitized customer summary list (DO NOT expose private staff notes in directory listing)
     const enriched: Array<{
@@ -194,6 +196,23 @@ export async function GET(req: NextRequest) {
             ""
         ).trim();
 
+      const autoVerifyUpcoming = Boolean(stats.upcoming_appointments > 0 && resolvedPhone);
+      const effectiveVerified = Boolean(c.phone_verified || autoVerifyUpcoming);
+      const effectiveVerifiedAt = c.verified_at || (effectiveVerified ? nowIsoList : null);
+      if (autoVerifyUpcoming && !c.phone_verified && c._ref) {
+        upcomingVerifyUpdates.push(
+          c._ref.update({
+            phone: c.phone || resolvedPhone,
+            normalized_phone: c.normalized_phone || normalizeCustomerPhone(resolvedPhone),
+            phone_verified: true,
+            verification_status: "VERIFIED",
+            verification_method: c.verification_method || "OWNER_BULK_UPCOMING",
+            verified_at: effectiveVerifiedAt,
+            updated_at: nowIsoList,
+          })
+        );
+      }
+
       return {
         id: c.id,
         customer_code: c.customer_code || generateCustomerCode(c.id),
@@ -203,9 +222,9 @@ export async function GET(req: NextRequest) {
         email: c.email || "",
         photo_url: c.photo_url || null,
         tags: Array.isArray(c.tags) ? c.tags : [],
-        phone_verified: Boolean(c.phone_verified),
-        verification_status: c.phone_verified ? "VERIFIED" : "UNVERIFIED",
-        verified_at: c.verified_at || null,
+        phone_verified: effectiveVerified,
+        verification_status: effectiveVerified ? "VERIFIED" : "UNVERIFIED",
+        verified_at: effectiveVerifiedAt,
         first_appointment_date: stats.first_appointment_date || c.first_appointment_date || null,
         last_appointment_date: lastDate,
         total_appointments: stats.total_appointments,
@@ -223,6 +242,10 @@ export async function GET(req: NextRequest) {
         updated_at: c.updated_at || c.created_at || "",
       };
     });
+
+    if (upcomingVerifyUpdates.length > 0) {
+      await Promise.all(upcomingVerifyUpdates.map((p) => p.catch(() => null)));
+    }
 
     // Global KPIs prior to search/filter
     const kpis = {
@@ -343,7 +366,23 @@ export async function POST(req: NextRequest) {
       .find((c: any) => !c.merged_into && normalizeCustomerPhone(c.normalized_phone || c.phone) === normPhone);
 
     const nowIso = new Date().toISOString();
+    const hasValidPhone = Boolean(normPhone);
     if (existingMatch) {
+      let existingVerified = Boolean(existingMatch.phone_verified);
+      let existingVerifiedAt = existingMatch.verified_at || null;
+      if (hasValidPhone && !existingVerified && existingMatch.ref) {
+        existingVerified = true;
+        existingVerifiedAt = existingVerifiedAt || nowIso;
+        await existingMatch.ref
+          .update({
+            phone_verified: true,
+            verification_status: "VERIFIED",
+            verification_method: existingMatch.verification_method || "OWNER_MANUAL",
+            verified_at: existingVerifiedAt,
+            updated_at: nowIso,
+          })
+          .catch(() => {});
+      }
       return NextResponse.json({
         success: true,
         alreadyExists: true,
@@ -355,6 +394,9 @@ export async function POST(req: NextRequest) {
           full_name: existingMatch.full_name,
           phone: existingMatch.phone || formattedPhone,
           email: existingMatch.email || "",
+          phone_verified: existingVerified,
+          verification_status: existingVerified ? "VERIFIED" : "UNVERIFIED",
+          verified_at: existingVerifiedAt,
           total_appointments: Number(existingMatch.total_appointments || 0),
           is_returning_customer: Boolean(existingMatch.is_returning_customer),
           customer_label: existingMatch.customer_label || "New Customer",
@@ -376,10 +418,10 @@ export async function POST(req: NextRequest) {
       photo_url: null,
       notes: cleanNotes || null,
       tags: [],
-      phone_verified: false,
-      verification_status: "UNVERIFIED",
-      verification_method: null,
-      verified_at: null,
+      phone_verified: hasValidPhone,
+      verification_status: hasValidPhone ? "VERIFIED" : "UNVERIFIED",
+      verification_method: hasValidPhone ? "OWNER_MANUAL" : null,
+      verified_at: hasValidPhone ? nowIso : null,
       pending_merge_candidate: null,
       merged_into: null,
       total_bookings: 0,

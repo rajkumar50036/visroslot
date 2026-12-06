@@ -92,6 +92,12 @@ export default function CustomersPage() {
   const [createForm, setCreateForm] = useState({ full_name: "", phone: "", email: "", notes: "" });
   const [createSaving, setCreateSaving] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [bulkVerifying, setBulkVerifying] = useState(false);
+
+  const unverifiedUpcomingCount = useMemo(
+    () => customers.filter((c) => c.upcoming_appointments > 0 && !c.phone_verified).length,
+    [customers]
+  );
 
   const loadCustomers = useCallback(async () => {
     setLoading(true);
@@ -117,6 +123,22 @@ export default function CustomersPage() {
   useEffect(() => {
     loadCustomers();
   }, [loadCustomers]);
+
+  const handleBulkVerifyUpcoming = async () => {
+    setBulkVerifying(true);
+    try {
+      const res = await authFetch("/api/customers/verify-contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "verify-all-upcoming" }),
+      });
+      if (res.ok) {
+        await loadCustomers();
+      }
+    } finally {
+      setBulkVerifying(false);
+    }
+  };
 
   const filteredCustomers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -251,6 +273,18 @@ export default function CustomersPage() {
             <Plus className="w-3.5 h-3.5" />
             <span>Add Customer</span>
           </button>
+
+          {unverifiedUpcomingCount > 0 && (
+            <button
+              type="button"
+              disabled={bulkVerifying}
+              onClick={handleBulkVerifyUpcoming}
+              className="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-mono font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>{bulkVerifying ? "Verifying..." : `Verify Upcoming (${unverifiedUpcomingCount})`}</span>
+            </button>
+          )}
 
           {hasPremiumCrm && (
             <button

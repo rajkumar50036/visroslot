@@ -83,6 +83,28 @@ export async function GET(
       });
 
     const stats = computeAppointmentStats(appointments, tz);
+    const resolvedPhone = String(custData.phone || custData.normalized_phone || "").trim();
+    const shouldVerifyUpcoming = Boolean(stats.upcoming_appointments > 0 && resolvedPhone);
+    let phoneVerified = Boolean(custData.phone_verified);
+    let verificationMethod = custData.verification_method || null;
+    let verifiedAt = custData.verified_at || null;
+    if (shouldVerifyUpcoming && !phoneVerified) {
+      const nowIso = new Date().toISOString();
+      phoneVerified = true;
+      verificationMethod = verificationMethod || "OWNER_BULK_UPCOMING";
+      verifiedAt = verifiedAt || nowIso;
+      await custDoc.ref
+        .update({
+          phone: custData.phone || resolvedPhone,
+          normalized_phone: custData.normalized_phone || normalizeCustomerPhone(resolvedPhone),
+          phone_verified: true,
+          verification_status: "VERIFIED",
+          verification_method: verificationMethod,
+          verified_at: verifiedAt,
+          updated_at: nowIso,
+        })
+        .catch(() => {});
+    }
     const realizedRevenue = appointments
       .filter((a: any) => String(a.status || "").toUpperCase() === "COMPLETED")
       .reduce((sum: number, a: any) => sum + (Number(a.service_price ?? a.price) || 0), 0);
@@ -134,10 +156,10 @@ export async function GET(
         email: custData.email || "",
         photo_url: custData.photo_url || null,
         tags: Array.isArray(custData.tags) ? custData.tags : [],
-        phone_verified: Boolean(custData.phone_verified),
-        verification_status: custData.phone_verified ? "VERIFIED" : "UNVERIFIED",
-        verification_method: custData.verification_method || null,
-        verified_at: custData.verified_at || null,
+        phone_verified: phoneVerified,
+        verification_status: phoneVerified ? "VERIFIED" : "UNVERIFIED",
+        verification_method: verificationMethod,
+        verified_at: verifiedAt,
         first_appointment_date: stats.first_appointment_date || custData.first_appointment_date || null,
         last_appointment_date: stats.last_appointment_date || custData.last_appointment_date || null,
         total_appointments: stats.total_appointments,

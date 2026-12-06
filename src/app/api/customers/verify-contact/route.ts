@@ -7,6 +7,7 @@ import { sendVerificationOtpEmail } from "@/lib/email/sender";
 import {
   normalizeCustomerPhone,
   recordCustomerContactVerification,
+  verifyUpcomingCustomersForBusiness,
 } from "@/lib/crm/customerSync";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +66,31 @@ export async function POST(req: NextRequest) {
         method: "OWNER_MANUAL",
       });
       return NextResponse.json({ success: true, verifiedAt: result.verifiedAt });
+    }
+
+    if (action === "verify-all-upcoming") {
+      const authCheck = await resolveAuthorizedBusinessMember(req, db, {
+        businessId: typeof body.businessId === "string" ? body.businessId : undefined,
+      });
+      if (!authCheck.authorized) {
+        return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+      }
+      if (authCheck.memberRole !== "OWNER") {
+        return NextResponse.json(
+          { error: "FORBIDDEN", message: "Only the business owner can bulk verify customer numbers." },
+          { status: 403 }
+        );
+      }
+      const result = await verifyUpcomingCustomersForBusiness(db, {
+        businessId: authCheck.businessId,
+        timeZone: String(authCheck.business?.timezone || "Asia/Kolkata"),
+        method: "OWNER_BULK_UPCOMING",
+      });
+      return NextResponse.json({
+        success: true,
+        verifiedCount: result.verifiedCount,
+        verifiedAt: result.verifiedAt,
+      });
     }
 
     // Customer self-service secure OTP verification / contact update via managementToken

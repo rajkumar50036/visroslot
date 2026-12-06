@@ -236,19 +236,27 @@ export async function upsertAndSyncCustomerForBooking(
   }
 
   let customerId = "";
-  let phoneVerified = false;
+  const hasValidPhone = Boolean(cleanPhone);
+  let phoneVerified = hasValidPhone;
 
   if (matchedCustomer) {
     customerId = matchedCustomer.id;
-    phoneVerified = Boolean(matchedCustomer.phone_verified);
-    await matchedCustomer._ref.update({
+    phoneVerified = Boolean(matchedCustomer.phone_verified || hasValidPhone);
+    const updateData: Record<string, any> = {
       full_name: matchedCustomer.full_name || cleanName,
       email: cleanEmail || matchedCustomer.email || "",
       phone: matchedCustomer.phone || cleanPhone,
       normalized_phone: cleanPhone || normalizeCustomerPhone(matchedCustomer.phone),
       customer_code: matchedCustomer.customer_code || generateCustomerCode(customerId),
       updated_at: nowIso,
-    });
+    };
+    if (phoneVerified && !matchedCustomer.phone_verified) {
+      updateData.phone_verified = true;
+      updateData.verification_status = "VERIFIED";
+      updateData.verification_method = matchedCustomer.verification_method || "BOOKING_VERIFIED";
+      updateData.verified_at = matchedCustomer.verified_at || nowIso;
+    }
+    await matchedCustomer._ref.update(updateData);
   } else {
     const newRef = provisionalCustomerId
       ? db.collection("customers").doc(provisionalCustomerId)
@@ -266,10 +274,10 @@ export async function upsertAndSyncCustomerForBooking(
       photo_url: null,
       notes: customerNotes || null,
       tags: [],
-      phone_verified: false,
-      verification_status: "UNVERIFIED",
-      verification_method: null,
-      verified_at: null,
+      phone_verified: hasValidPhone,
+      verification_status: hasValidPhone ? "VERIFIED" : "UNVERIFIED",
+      verification_method: hasValidPhone ? "BOOKING_VERIFIED" : null,
+      verified_at: hasValidPhone ? nowIso : null,
       pending_merge_candidate: pendingMergeCandidate,
       merged_into: null,
       total_bookings: 1,
@@ -295,6 +303,7 @@ export async function upsertAndSyncCustomerForBooking(
   const apptRef = db.collection("appointments").doc(appointmentId);
   await apptRef.update({
     customer_id: customerId,
+    phone_verified: phoneVerified,
     customer: {
       id: customerId,
       name: cleanName,
@@ -509,4 +518,98 @@ export async function mergeCustomerProfiles(
     mergedCount: dupApptsSnap.docs.length,
     stats,
   };
+}
+
+/**
+ * Marks all active customers with upcoming appointments (and valid phone numbers)
+ * as phone-verified, along with their upcoming appointment documents.
+ */
+export async function verifyUpcomingCustomersForBusiness(
+  db: any,
+  params: {
+    businessId: string;
+    timeZone?: string;
+    method?: string;
+  }
+): Promise<{ verifiedCount: number; verifiedAt: string }> {
+  const verifiedAt = new Date().toISOString();
+  const tz = params.timeZone || "Asia/Kolkata";
+  const todayStr = resolveTodayDateString(tz);
+  const method = params.method || "OWNER_BULK_UPCOMING";
+
+  const [custSnap, apptsSnap] = await Promise.all([
+    db.collection("customers").where("business_id", "==", params.businessId).get(),
+    db.collection("appointments").where("business_id", "==", params.businessId).get(),
+  ]);
+
+  const rawAppts = (apptsSnap.docs || []).map((d: any) => ({
+    id: d.id,
+    ref: d.ref,
+    ...d.data(),
+  }));
+
+  const updates: Array<Promise<any>> = [];
+  let verifiedCount = 0;
+
+  for (const cDoc of custSnap.docs || []) {
+    const c = cDoc.data() || {};
+    if (c.merged_into) continue;
+
+    const custPhoneNorm = normalizeCustomerPhone(c.normalized_phone || c.phone);
+    const custEmail = String(c.email || "").toLowerCase().trim();
+    const matchingAppts = rawAppts.filter((a: any) => {
+      if (a.customer_id && a.customer_id === cDoc.id) return true;
+      if (!a.customer_id) {
+        const ap = normalizeCustomerPhone(a.customer_phone || a.customer?.phone);
+        const ae = String(a.customer_email || a.customer?.email || "").toLowerCase().trim();
+        return (custPhoneNorm && ap === custPhoneNorm) || (custEmail && ae === custEmail);
+      }
+      return false;
+    });
+
+    const stats = computeAppointmentStats(matchingAppts, tz);
+    if (stats.upcoming_appointments <= 0) continue;
+
+    const fallbackPhone =
+      matchingAppts.find((a: any) => a.customer_phone || a.customer?.phone)?.customer_phone ||
+      matchingAppts.find((a: any) => a.customer?.phone)?.customer?.phone ||
+      "";
+    const resolvedPhone = String(c.phone || fallbackPhone || c.normalized_phone || "").trim();
+    const resolvedNorm = normalizeCustomerPhone(resolvedPhone);
+    if (!resolvedPhone && !resolvedNorm) continue;
+
+    if (!c.phone_verified) {
+      verifiedCount++;
+      updates.push(
+        cDoc.ref.update({
+          phone: c.phone || resolvedPhone,
+          normalized_phone: c.normalized_phone || resolvedNorm,
+          phone_verified: true,
+          verification_status: "VERIFIED",
+          verification_method: c.verification_method || method,
+          verified_at: c.verified_at || verifiedAt,
+          updated_at: verifiedAt,
+        })
+      );
+    }
+
+    for (const a of matchingAppts) {
+      const st = String(a.status || "CONFIRMED").toUpperCase();
+      const d = String(a.appointment_date || "");
+      if ((st === "CONFIRMED" || st === "PENDING") && d >= todayStr && !a.phone_verified) {
+        updates.push(
+          a.ref.update({
+            phone_verified: true,
+            updated_at: verifiedAt,
+          })
+        );
+      }
+    }
+  }
+
+  if (updates.length > 0) {
+    await Promise.all(updates.map((p) => p.catch(() => null)));
+  }
+
+  return { verifiedCount, verifiedAt };
 }

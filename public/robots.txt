@@ -14,4 +14,4 @@ Disallow: /forgot-password
 Disallow: /verify-email
 Disallow: /test
 
-Sitemap: https://visroslot.pages.dev/sitemap.xml
+Sitemap: https://visroslot.com/sitemap.xml

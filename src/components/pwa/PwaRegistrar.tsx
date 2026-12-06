@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { RefreshCw, X } from "lucide-react";
+import { useEffect } from "react";
 
 export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -306,66 +305,6 @@ export function triggerNativeAppDownload(
 }
 
 export function PwaRegistrar() {
-  const [updateAvailable, setUpdateAvailable] = useState<{
-    webVersion: string;
-    releaseId: string;
-    title: string;
-    notes?: string;
-    needsNativeUpgrade?: boolean;
-    nativeDownloadUrl?: string;
-    shellPlatform?: "pc" | "android";
-  } | null>(null);
-  const [updatingNow, setUpdatingNow] = useState(false);
-  const [updateStatusNote, setUpdateStatusNote] = useState<string | null>(null);
-
-  const applyLiveUpdate = async (
-    newVer: string,
-    newReleaseId: string,
-    nativeDownloadUrl?: string,
-    shellPlatform: "pc" | "android" = "android"
-  ) => {
-    setUpdatingNow(true);
-    setUpdateStatusNote(null);
-
-    let triggeredDownload = false;
-    if (nativeDownloadUrl) {
-      // Trigger download synchronously on click before any async await so user activation is never lost
-      triggerNativeAppDownload(nativeDownloadUrl, shellPlatform);
-      triggeredDownload = true;
-      setUpdateStatusNote(
-        shellPlatform === "android"
-          ? "Download started — tap Install when Android prompts to update in-place."
-          : "Download started — run the downloaded update if prompted."
-      );
-    }
-
-    try {
-      window.localStorage.setItem(STORED_WEB_VERSION_KEY, newVer);
-      window.localStorage.setItem(STORED_RELEASE_ID_KEY, newReleaseId);
-      window.localStorage.removeItem(DISMISSED_MAJOR_UPDATE_KEY);
-      if ("caches" in window) {
-        const keys = await window.caches.keys().catch(() => []);
-        await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {})));
-      }
-      if ("serviceWorker" in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
-        await reg?.update().catch(() => {});
-      }
-    } catch {
-      // Continue cleanly
-    }
-
-    if (triggeredDownload) {
-      // Keep page alive so APK/EXE download or external browser handoff is not aborted by location.reload()
-      window.setTimeout(() => {
-        setUpdatingNow(false);
-      }, 2200);
-      return;
-    }
-
-    window.location.reload();
-  };
-
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -386,46 +325,34 @@ export function PwaRegistrar() {
         });
     }
 
-    let lastNotifiedReleaseId = "";
-
-    const checkAppVersion = async (forcePopup = false) => {
+    const checkAppVersion = async () => {
       try {
         const res = await fetch(`/api/app-version?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
         const serverVer = String(data?.webVersion || "").trim();
         const serverReleaseId = String(data?.releaseId || serverVer).trim();
-        const isBigUpdate = Boolean(data?.isMajorUpdate);
         const shellType = detectInstalledShellType();
         const nativeBinVer = detectNativeShellVersion();
         const needsNativeUpgrade = detectNeedsNativeShellUpgrade();
         const nativeBinaryCurrent = Boolean(nativeBinVer && compareSemver(nativeBinVer, serverVer) >= 0);
-        // Small updates apply directly in-app inside APK/EXE without reinstalling; only download binary when native bridge/binary upgrade is required
-        const requiresBinaryDownload = Boolean(needsNativeUpgrade || data?.requiresNativeUpdate);
 
-        const nativeDownloadUrl =
-          requiresBinaryDownload && shellType === "android"
-            ? String(data?.androidDownloadUrl || `${window.location.origin}/api/download?platform=android`)
-            : requiresBinaryDownload && shellType === "pc" && (needsNativeUpgrade || window.visroDesktop)
-            ? String(data?.pcDownloadUrl || `${window.location.origin}/api/download?platform=pc`)
-            : undefined;
         if (!serverVer || !serverReleaseId) return;
 
-        // If user directly installed the latest APK/EXE from website, sync storage silently with zero popup
-        if (nativeBinaryCurrent && !needsNativeUpgrade && !forcePopup) {
+        // If user directly installed the latest APK/EXE from website, sync storage silently
+        if (nativeBinaryCurrent && !needsNativeUpgrade) {
           window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
           window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
           window.localStorage.removeItem(DISMISSED_MAJOR_UPDATE_KEY);
-          setUpdateAvailable(null);
           return;
         }
 
-        // Website browsers & website-installed Chrome/Edge PWAs always receive live web assets directly — never auto-show update popups
-        if (shellType === "web" && !forcePopup) {
+        // Website browsers & website-installed Chrome/Edge PWAs always receive live web assets directly
+        if (shellType === "web") {
           const prevWebVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY);
+          window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
+          window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
           if (prevWebVer !== serverVer) {
-            window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
-            window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
             swReg?.update().catch(() => {});
             if ("caches" in window) {
               await window.caches
@@ -434,11 +361,7 @@ export function PwaRegistrar() {
                 .catch(() => {});
             }
             window.dispatchEvent(new CustomEvent("visroslot-update-synced", { detail: data }));
-          } else {
-            window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
-            window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
           }
-          setUpdateAvailable(null);
           return;
         }
 
@@ -447,58 +370,32 @@ export function PwaRegistrar() {
         if (!prevVer || !prevRel) {
           window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
           window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
-          if (!needsNativeUpgrade && !forcePopup) return;
-        }
-
-        const hasVersionDiff = Boolean(prevVer && prevRel && (prevVer !== serverVer || prevRel !== serverReleaseId));
-        // Inside APK & EXE shells, show the premium Update Now popup whenever an update is available (updates in-place without reinstall for small updates)
-        const shouldPromptPopup = forcePopup || needsNativeUpgrade || hasVersionDiff;
-
-        if (!shouldPromptPopup) return;
-
-        // App Update or Manual Check: notify & display premium Update Now popup box
-        swReg?.update().catch(() => {});
-        window.dispatchEvent(new CustomEvent("visroslot-update-available", { detail: data }));
-
-        const dismissedRelease = window.localStorage.getItem(DISMISSED_MAJOR_UPDATE_KEY);
-        if (!forcePopup && dismissedRelease === serverReleaseId) {
           return;
         }
 
-        const notifyPref = window.localStorage.getItem(AUTO_NOTIFY_UPDATES_KEY) !== "false";
-        if (forcePopup || notifyPref) {
-          const title = requiresBinaryDownload
-            ? `VISROSLOT App Update v${serverVer}`
-            : String(data?.releaseTitle || `VISROSLOT Update v${serverVer}`);
-          const notes = requiresBinaryDownload
-            ? "Tap Update Now to upgrade cleanly without uninstalling."
-            : "Update ready — applies in-app without reinstalling.";
-          setUpdateStatusNote(null);
-          setUpdateAvailable({
-            webVersion: serverVer,
-            releaseId: serverReleaseId,
-            title,
-            notes,
-            needsNativeUpgrade: requiresBinaryDownload,
-            nativeDownloadUrl,
-            shellPlatform: shellType === "pc" ? "pc" : "android",
-          });
+        const hasVersionDiff = Boolean(prevVer !== serverVer || prevRel !== serverReleaseId);
+        if (!hasVersionDiff) {
+          return;
+        }
 
-          if (!forcePopup && lastNotifiedReleaseId !== serverReleaseId) {
-            lastNotifiedReleaseId = serverReleaseId;
-            if (window.visroDesktop?.notify) {
-              window.visroDesktop.notify({ title, body: notes }).catch(() => {});
-            } else if ("Notification" in window && Notification.permission === "granted") {
-              try {
-                new Notification(title, {
-                  body: notes,
-                  icon: "/assets/visroslot-logo.png",
-                  tag: `visro-update-${serverReleaseId}`,
-                });
-              } catch {
-                // Ignore Notification errors on restricted WebViews
-              }
-            }
+        // Apply live updates silently without showing any floating popup box
+        window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
+        window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
+        window.localStorage.removeItem(DISMISSED_MAJOR_UPDATE_KEY);
+        swReg?.update().catch(() => {});
+        if ("caches" in window) {
+          await window.caches
+            .keys()
+            .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {}))))
+            .catch(() => {});
+        }
+        window.dispatchEvent(new CustomEvent("visroslot-update-synced", { detail: data }));
+
+        if (detectInstalledAppContext() && prevVer !== serverVer) {
+          const alreadyReloadedVer = window.sessionStorage.getItem(RELOADED_WEB_VERSION_KEY);
+          if (alreadyReloadedVer !== serverVer) {
+            window.sessionStorage.setItem(RELOADED_WEB_VERSION_KEY, serverVer);
+            window.location.reload();
           }
         }
       } catch {
@@ -506,15 +403,12 @@ export function PwaRegistrar() {
       }
     };
 
-    checkAppVersion(false);
-    const intervalId = window.setInterval(() => checkAppVersion(false), 30000);
+    checkAppVersion();
+    const intervalId = window.setInterval(() => checkAppVersion(), 30000);
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
-        checkAppVersion(false);
+        checkAppVersion();
       }
-    };
-    const handleManualPopupCheck = () => {
-      checkAppVersion(true);
     };
 
     const handleBeforeInstallPrompt = (e: Event) => {
@@ -538,7 +432,6 @@ export function PwaRegistrar() {
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleAppInstalled);
     window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("visroslot-check-update-popup", handleManualPopupCheck);
     document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
@@ -546,74 +439,10 @@ export function PwaRegistrar() {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
       window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("visroslot-check-update-popup", handleManualPopupCheck);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, []);
 
-  if (!updateAvailable) {
-    return null;
-  }
-
-  return (
-    <div
-      className="fixed bottom-3.5 left-1/2 -translate-x-1/2 z-[150] max-w-sm w-[92%] rounded-xl bg-gradient-to-r from-[#06261E] via-[#0B392C] to-[#123C30] text-white border border-[#C6A15B]/70 shadow-[0_14px_36px_rgba(4,61,46,0.45)] overflow-hidden"
-      role="status"
-      aria-live="polite"
-    >
-      <div className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#E6C782] to-transparent" />
-      <div className="px-3 py-2.5 flex items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <img
-            src="/assets/visroslot-circle-logo.png"
-            alt="VISROSLOT"
-            className="w-8 h-8 rounded-full object-cover border border-[#C6A15B]/60 shrink-0"
-          />
-          <div className="min-w-0">
-            <div className="text-xs font-bold text-[#E6C782] truncate">
-              {updateAvailable.title}
-            </div>
-            <div className="text-[11px] text-[#D7E5DE] truncate">
-              {updateStatusNote ||
-                updateAvailable.notes ||
-                "Tap Update Now to apply without reinstalling."}
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() =>
-              applyLiveUpdate(
-                updateAvailable.webVersion,
-                updateAvailable.releaseId,
-                updateAvailable.nativeDownloadUrl,
-                updateAvailable.shellPlatform || "android"
-              )
-            }
-            disabled={updatingNow}
-            className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#E6C782] via-[#C6A15B] to-[#B68F48] hover:brightness-105 active:scale-95 text-[#06261E] font-bold text-[11px] inline-flex items-center gap-1 shadow-sm transition-all cursor-pointer disabled:opacity-60"
-          >
-            {updatingNow && <RefreshCw className="w-3 h-3 animate-spin" />}
-            <span>{updatingNow ? "Updating..." : "Update Now"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                window.localStorage.setItem(DISMISSED_MAJOR_UPDATE_KEY, updateAvailable.releaseId);
-              } catch {
-                // Ignore storage restrictions
-              }
-              setUpdateAvailable(null);
-            }}
-            className="p-1 rounded-lg hover:bg-white/10 text-white/75 transition-colors cursor-pointer"
-            aria-label="Dismiss update notification"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  // Floating update popup box intentionally removed — updates apply silently in background
+  return null;
 }

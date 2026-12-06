@@ -115,9 +115,6 @@ export default function SettingsPage() {
             ? `Update available: ${data.releaseTitle || `v${data.webVersion}`} — tap Update App Now below to apply without reinstalling.`
             : `Your VISROSLOT app is up to date (v${data.webVersion}).`
         );
-        if (hasNew) {
-          window.dispatchEvent(new CustomEvent("visroslot-check-update-popup"));
-        }
       }
     } catch (err: any) {
       if (manual) setUpdateCheckMessage(err?.message || "Failed to check for updates.");
@@ -1828,17 +1825,6 @@ export default function SettingsPage() {
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#03542C] text-white text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   {applyingUpdate ? "Updating..." : hasNewUpdate ? "Update App Now" : "Refresh App Cache"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    window.dispatchEvent(new CustomEvent("visroslot-check-update-popup"));
-                    setUpdateCheckMessage("Opened update prompt at the bottom of the screen.");
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-navy-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  Show Update Popup
                 </button>
               </div>
             </div>

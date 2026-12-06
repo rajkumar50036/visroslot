@@ -47,7 +47,7 @@ public class MainActivity extends BridgeActivity {
             settings.setDomStorageEnabled(true);
             String currentUa = settings.getUserAgentString();
             if (currentUa != null && !currentUa.contains("VisroSlotAndroid")) {
-                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.13");
+                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.14");
             }
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface
@@ -109,6 +109,15 @@ public class MainActivity extends BridgeActivity {
                 }
 
                 @Override
+                public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                    if (url != null && url.contains("offline.html")) {
+                        view.post(() -> view.loadUrl(triedWorkersFallback ? FALLBACK_APP_URL : PRIMARY_APP_URL));
+                        return;
+                    }
+                    super.onPageStarted(view, url, favicon);
+                }
+
+                @Override
                 public void onPageFinished(WebView view, String url) {
                     super.onPageFinished(view, url);
                     if (url != null && (url.contains("visroslot.pages.dev") || url.contains("app.visroslot.workers.dev"))) {
@@ -128,7 +137,6 @@ public class MainActivity extends BridgeActivity {
                             ? error.getDescription().toString()
                             : "";
 
-                    // Never replace the app with offline.html for cancelled navigations/redirects/reloads (ERR_ABORTED / ERROR_UNKNOWN)
                     if (errorCode == WebViewClient.ERROR_UNKNOWN || desc.contains("ERR_ABORTED")) {
                         return;
                     }
@@ -137,13 +145,17 @@ public class MainActivity extends BridgeActivity {
                     String failedHost = failedUri != null && failedUri.getHost() != null
                             ? failedUri.getHost().toLowerCase()
                             : "";
-                    if (!triedWorkersFallback && "visroslot.pages.dev".equals(failedHost) && isDeviceOnline()) {
+                    if (!triedWorkersFallback && "visroslot.pages.dev".equals(failedHost)) {
                         triedWorkersFallback = true;
                         view.loadUrl(FALLBACK_APP_URL);
                         return;
                     }
 
-                    super.onReceivedError(view, request, error);
+                    // Never show "No Internet Connection" screen; quietly retry loading live app
+                    view.postDelayed(() -> {
+                        triedWorkersFallback = false;
+                        view.loadUrl(PRIMARY_APP_URL);
+                    }, 2500);
                 }
 
                 @Override
@@ -152,7 +164,6 @@ public class MainActivity extends BridgeActivity {
                         return;
                     }
                     int status = errorResponse != null ? errorResponse.getStatusCode() : 0;
-                    // Do not show "No Internet Connection" for 4xx responses (e.g. 401/403/404)
                     if (status < 500) {
                         return;
                     }
@@ -161,13 +172,17 @@ public class MainActivity extends BridgeActivity {
                     String failedHost = failedUri != null && failedUri.getHost() != null
                             ? failedUri.getHost().toLowerCase()
                             : "";
-                    if (!triedWorkersFallback && "visroslot.pages.dev".equals(failedHost) && isDeviceOnline()) {
+                    if (!triedWorkersFallback && "visroslot.pages.dev".equals(failedHost)) {
                         triedWorkersFallback = true;
                         view.loadUrl(FALLBACK_APP_URL);
                         return;
                     }
 
-                    super.onReceivedHttpError(view, request, errorResponse);
+                    // Never show "No Internet Connection" screen; quietly retry loading live app
+                    view.postDelayed(() -> {
+                        triedWorkersFallback = false;
+                        view.loadUrl(PRIMARY_APP_URL);
+                    }, 2500);
                 }
             };
             getBridge().setWebViewClient(customClient);

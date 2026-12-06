@@ -141,14 +141,18 @@ function createMainWindow() {
   });
   mainWindow.webContents.on("did-fail-load", (_event, errorCode, _desc, validatedUrl, isMainFrame) => {
     if (isMainFrame && errorCode !== -3) {
-      if (!triedWorkersFallback && String(validatedUrl || "").includes("visroslot.pages.dev") && net.isOnline()) {
+      if (!triedWorkersFallback && String(validatedUrl || "").includes("visroslot.pages.dev")) {
         triedWorkersFallback = true;
-        mainWindow.loadURL(FALLBACK_URL).catch(() => {
-          mainWindow.loadFile(path.join(__dirname, "offline.html")).catch(() => {});
-        });
+        mainWindow.loadURL(FALLBACK_URL).catch(() => {});
         return;
       }
-      mainWindow.loadFile(path.join(__dirname, "offline.html")).catch(() => {});
+      // Never show "No Internet Connection"; quietly retry loading live app
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          triedWorkersFallback = false;
+          mainWindow.loadURL(INITIAL_URL).catch(() => {});
+        }
+      }, 2500);
     }
   });
 
@@ -192,7 +196,7 @@ function createMainWindow() {
   });
 
   mainWindow.loadURL(INITIAL_URL).catch(() => {
-    mainWindow.loadFile(path.join(__dirname, "offline.html")).catch(() => {});
+    mainWindow.loadURL(FALLBACK_URL).catch(() => {});
   });
 }
 

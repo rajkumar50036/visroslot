@@ -32,7 +32,7 @@ public class MainActivity extends BridgeActivity {
             WebSettings settings = webView.getSettings();
             String currentUa = settings.getUserAgentString();
             if (currentUa != null && !currentUa.contains("VisroSlotAndroid")) {
-                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.9");
+                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.10");
             }
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface
@@ -143,9 +143,14 @@ public class MainActivity extends BridgeActivity {
     private boolean launchSystemAuthBrowser(String rawUrl) {
         if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
         try {
-            Uri uri = Uri.parse(rawUrl.trim());
+            String trimmed = rawUrl.trim();
+            if (trimmed.startsWith("/")) {
+                trimmed = "https://visroslot.pages.dev" + trimmed;
+            }
+            Uri uri = Uri.parse(trimmed);
             String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
             String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
+            String path = uri.getPath() != null ? uri.getPath().toLowerCase() : "";
             boolean allowed = "https".equals(scheme) && (
                     "visroslot.pages.dev".equals(host) ||
                     "app.visroslot.workers.dev".equals(host) ||
@@ -156,11 +161,14 @@ public class MainActivity extends BridgeActivity {
 
             Intent intent = new Intent(Intent.ACTION_VIEW, uri);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            // Enable Chrome Custom Tabs styling cleanly without external library dependency
-            Bundle extras = new Bundle();
-            extras.putBinder("android.support.customtabs.extra.SESSION", null);
-            intent.putExtras(extras);
-            intent.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", Color.parseColor("#043D2E"));
+            boolean isDownload = path.startsWith("/api/download") || path.startsWith("/downloads/");
+            if (!isDownload) {
+                // Enable Chrome Custom Tabs styling for Google Sign-In flows without interfering with APK downloads
+                Bundle extras = new Bundle();
+                extras.putBinder("android.support.customtabs.extra.SESSION", null);
+                intent.putExtras(extras);
+                intent.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", Color.parseColor("#043D2E"));
+            }
             startActivity(intent);
             return true;
         } catch (Exception ignored) {

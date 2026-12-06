@@ -93,22 +93,36 @@ function readShellCookie(): "pc" | "android" | null {
   return null;
 }
 
-export function detectInstalledShellType(): "web" | "pc" | "android" {
-  if (typeof window === "undefined") return "web";
+function parseSemverTuple(ver: string): [number, number, number] {
+  const parts = String(ver || "")
+    .trim()
+    .split(".")
+    .map((p) => Number.parseInt(p.replace(/[^\d]/g, ""), 10) || 0);
+  return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+}
 
-  const params = new URLSearchParams(window.location.search);
-  const appParam = (params.get("app") || "").toLowerCase();
-  if (appParam === "pc" || appParam === "android") {
-    persistDetectedShell(appParam);
-    return appParam;
+export function compareSemver(a: string, b: string): number {
+  const pa = parseSemverTuple(a);
+  const pb = parseSemverTuple(b);
+  for (let i = 0; i < 3; i += 1) {
+    if (pa[i] > pb[i]) return 1;
+    if (pa[i] < pb[i]) return -1;
   }
+  return 0;
+}
 
-  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
-  if (window.visroDesktop || /VisroSlotDesktop/i.test(ua)) {
-    persistDetectedShell("pc");
-    return "pc";
-  }
+export function detectNativeShellVersion(): string | null {
+  if (typeof navigator === "undefined") return null;
+  const ua = navigator.userAgent || "";
+  const androidMatch = ua.match(/VisroSlotAndroid\/(\d+\.\d+\.\d+)/i);
+  if (androidMatch) return androidMatch[1];
+  const desktopMatch = ua.match(/VisroSlotDesktop\/(\d+\.\d+\.\d+)/i);
+  if (desktopMatch) return desktopMatch[1];
+  return null;
+}
 
+function hasGenuineAndroidApkMarkers(ua: string, appParam: string): boolean {
+  if (appParam === "android") return true;
   if (
     window.VisroAndroidNative?.isInstalledApp?.() ||
     typeof window.VisroAndroidNative !== "undefined" ||
@@ -121,25 +135,105 @@ export function detectInstalledShellType(): "web" | "pc" | "android" {
     (/Android/i.test(ua) && (/;\s*wv\)/i.test(ua) || /\bwv\b/i.test(ua) || /\bVersion\/\d+\.\d+/i.test(ua))) ||
     (typeof document !== "undefined" && document.referrer.toLowerCase().startsWith("android-app://"))
   ) {
+    return true;
+  }
+  return false;
+}
+
+function hasGenuinePcExeMarkers(ua: string, appParam: string): boolean {
+  if (appParam === "pc") return true;
+  if (window.visroDesktop || /VisroSlotDesktop/i.test(ua)) return true;
+  return false;
+}
+
+function clearAccidentalShellMarkers() {
+  try {
+    window.sessionStorage.removeItem(APP_SHELL_SESSION_KEY);
+    window.localStorage.removeItem(APP_SHELL_LOCAL_KEY);
+    document.cookie = `${APP_SHELL_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
+  } catch {
+    // Ignore storage cleanup failures
+  }
+}
+
+export function detectInstalledShellType(): "web" | "pc" | "android" {
+  if (typeof window === "undefined") return "web";
+
+  const params = new URLSearchParams(window.location.search);
+  const appParam = (params.get("app") || "").toLowerCase();
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+
+  if (hasGenuinePcExeMarkers(ua, appParam)) {
+    persistDetectedShell("pc");
+    return "pc";
+  }
+
+  if (hasGenuineAndroidApkMarkers(ua, appParam)) {
     persistDetectedShell("android");
     return "android";
   }
 
+  // Only honor persisted shell markers if NOT a standard browser/Chrome PWA session
+  const isAndroidChromeBrowser = /Android/i.test(ua) && /Chrome\//i.test(ua) && !/;\s*wv\)|\bwv\b|Version\/\d+\.\d+/i.test(ua);
+  const isStandalonePwa =
+    window.matchMedia?.("(display-mode: standalone)")?.matches ||
+    window.matchMedia?.("(display-mode: window-controls-overlay)")?.matches ||
+    window.matchMedia?.("(display-mode: minimal-ui)")?.matches ||
+    window.matchMedia?.("(display-mode: fullscreen)")?.matches ||
+    (window.navigator as { standalone?: boolean }).standalone === true;
+
+  if (isAndroidChromeBrowser) {
+    // Chrome Android or website-installed Chrome Android PWA must NEVER be misclassified as an APK
+    clearAccidentalShellMarkers();
+    return "web";
+  }
+
   try {
     const sess = window.sessionStorage.getItem(APP_SHELL_SESSION_KEY);
-    if (sess === "pc" || sess === "android") return sess;
+    if (sess === "pc") return "pc";
+    if (sess === "android") return "android";
     const pers = window.localStorage.getItem(APP_SHELL_LOCAL_KEY);
-    if (pers === "pc" || pers === "android") return pers;
+    const cookieShell = readShellCookie();
+    const persisted = pers || cookieShell;
+    if (persisted === "pc") {
+      // visroslot.exe launches isolated AppProfile with ?app=pc; website desktop Chrome PWA does not
+      if (isStandalonePwa || !/Mobile|Android/i.test(ua)) {
+        persistDetectedShell("pc");
+        return "pc";
+      }
+    }
+    if (persisted === "android" && !isStandalonePwa) {
+      persistDetectedShell("android");
+      return "android";
+    }
   } catch {
     // Ignore storage access restrictions cleanly
   }
 
-  const cookieShell = readShellCookie();
-  if (cookieShell) {
-    persistDetectedShell(cookieShell);
-    return cookieShell;
-  }
+  return "web";
+}
 
+export function detectNeedsNativeShellUpgrade(): boolean {
+  if (typeof window === "undefined") return false;
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  const params = new URLSearchParams(window.location.search);
+  const appParam = (params.get("app") || "").toLowerCase();
+
+  // Only flag Android APK shells that genuinely lack the external browser/download bridge (< v2.3.7)
+  if (hasGenuineAndroidApkMarkers(ua, appParam)) {
+    return !window.VisroAndroidNative?.openExternalUrl;
+  }
+  if (window.visroDesktop && !window.visroDesktop.openExternal) {
+    return true;
+  }
+  return false;
+}
+
+export function detectInstalledAppContext(): boolean {
+  if (typeof window === "undefined") return false;
+  if (detectInstalledShellType() !== "web") return true;
+
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
   const standalone =
     window.matchMedia?.("(display-mode: standalone)")?.matches ||
     window.matchMedia?.("(display-mode: window-controls-overlay)")?.matches ||
@@ -151,29 +245,64 @@ export function detectInstalledShellType(): "web" | "pc" | "android" {
       (window as any).menubar?.visible === false &&
       (window as any).toolbar?.visible === false);
 
-  if (standalone) {
-    const shell = /Android/i.test(ua) ? "android" : "pc";
-    persistDetectedShell(shell);
-    return shell;
-  }
-
-  return "web";
+  return Boolean(standalone);
 }
 
-export function detectNeedsNativeShellUpgrade(): boolean {
-  if (typeof window === "undefined") return false;
-  const shell = detectInstalledShellType();
-  if (shell === "android") {
-    return !window.VisroAndroidNative?.openExternalUrl;
+export function triggerNativeAppDownload(
+  rawUrl: string,
+  platform: "pc" | "android"
+): "native-bridge" | "direct-download" {
+  if (typeof window === "undefined") return "direct-download";
+  let absUrl = rawUrl;
+  try {
+    absUrl = new URL(rawUrl, window.location.origin).toString();
+  } catch {
+    absUrl = `${window.location.origin}/api/download?platform=${platform}`;
   }
-  if (shell === "pc") {
-    return Boolean(window.visroDesktop && !window.visroDesktop.openExternal);
-  }
-  return false;
-}
 
-export function detectInstalledAppContext(): boolean {
-  return detectInstalledShellType() !== "web";
+  if (window.VisroAndroidNative?.openExternalUrl) {
+    const ok = window.VisroAndroidNative.openExternalUrl(absUrl);
+    if (ok) return "native-bridge";
+  }
+
+  if (window.visroDesktop?.openExternal) {
+    void window.visroDesktop.openExternal(absUrl);
+    return "native-bridge";
+  }
+
+  try {
+    const link = document.createElement("a");
+    link.href = absUrl;
+    link.download = platform === "android" ? "visroslot.apk" : "visroslot.exe";
+    link.rel = "noopener noreferrer";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    window.setTimeout(() => link.remove(), 1500);
+  } catch {
+    // Fallback below
+  }
+
+  if (platform === "android" && !window.VisroAndroidNative?.openExternalUrl) {
+    // Fallback for older Android WebView without VisroAndroidNative bridge: hand off via intent:// to external browser
+    try {
+      const parsed = new URL(absUrl);
+      const intentUrl = `intent://${parsed.host}${parsed.pathname}${parsed.search}#Intent;scheme=${parsed.protocol.replace(":", "")};action=android.intent.action.VIEW;end`;
+      window.setTimeout(() => {
+        try {
+          window.location.assign(intentUrl);
+        } catch {
+          window.location.assign(absUrl);
+        }
+      }, 150);
+    } catch {
+      window.setTimeout(() => {
+        window.location.assign(absUrl);
+      }, 150);
+    }
+  }
+
+  return "direct-download";
 }
 
 export function PwaRegistrar() {
@@ -184,15 +313,32 @@ export function PwaRegistrar() {
     notes?: string;
     needsNativeUpgrade?: boolean;
     nativeDownloadUrl?: string;
+    shellPlatform?: "pc" | "android";
   } | null>(null);
   const [updatingNow, setUpdatingNow] = useState(false);
+  const [updateStatusNote, setUpdateStatusNote] = useState<string | null>(null);
 
   const applyLiveUpdate = async (
     newVer: string,
     newReleaseId: string,
-    nativeDownloadUrl?: string
+    nativeDownloadUrl?: string,
+    shellPlatform: "pc" | "android" = "android"
   ) => {
     setUpdatingNow(true);
+    setUpdateStatusNote(null);
+
+    let triggeredDownload = false;
+    if (nativeDownloadUrl) {
+      // Trigger download synchronously on click before any async await so user activation is never lost
+      triggerNativeAppDownload(nativeDownloadUrl, shellPlatform);
+      triggeredDownload = true;
+      setUpdateStatusNote(
+        shellPlatform === "android"
+          ? "Download started — tap Install when Android prompts to update in-place."
+          : "Download started — run the downloaded update if prompted."
+      );
+    }
+
     try {
       window.localStorage.setItem(STORED_WEB_VERSION_KEY, newVer);
       window.localStorage.setItem(STORED_RELEASE_ID_KEY, newReleaseId);
@@ -205,18 +351,19 @@ export function PwaRegistrar() {
         const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
         await reg?.update().catch(() => {});
       }
-      if (nativeDownloadUrl) {
-        if (window.VisroAndroidNative?.openExternalUrl) {
-          window.VisroAndroidNative.openExternalUrl(nativeDownloadUrl);
-        } else if (window.visroDesktop?.openExternal) {
-          await window.visroDesktop.openExternal(nativeDownloadUrl);
-        } else {
-          window.open(nativeDownloadUrl, "_blank", "noopener,noreferrer");
-        }
-      }
-    } finally {
-      window.location.reload();
+    } catch {
+      // Continue cleanly
     }
+
+    if (triggeredDownload) {
+      // Keep page alive so APK/EXE download or external browser handoff is not aborted by location.reload()
+      window.setTimeout(() => {
+        setUpdatingNow(false);
+      }, 2200);
+      return;
+    }
+
+    window.location.reload();
   };
 
   useEffect(() => {
@@ -250,13 +397,49 @@ export function PwaRegistrar() {
         const serverReleaseId = String(data?.releaseId || serverVer).trim();
         const isBigUpdate = Boolean(data?.isMajorUpdate);
         const shellType = detectInstalledShellType();
+        const nativeBinVer = detectNativeShellVersion();
         const needsNativeUpgrade = detectNeedsNativeShellUpgrade();
-        const nativeDownloadUrl = needsNativeUpgrade
-          ? shellType === "android"
+        const nativeBinaryBehind = Boolean(nativeBinVer && compareSemver(nativeBinVer, serverVer) < 0);
+        const nativeBinaryCurrent = Boolean(nativeBinVer && compareSemver(nativeBinVer, serverVer) >= 0);
+
+        const nativeDownloadUrl =
+          shellType === "android" && (needsNativeUpgrade || nativeBinaryBehind || forcePopup)
             ? String(data?.androidDownloadUrl || `${window.location.origin}/api/download?platform=android`)
-            : String(data?.pcDownloadUrl || `${window.location.origin}/api/download?platform=pc`)
-          : undefined;
+            : shellType === "pc" && (needsNativeUpgrade || (window.visroDesktop && (nativeBinaryBehind || forcePopup)))
+            ? String(data?.pcDownloadUrl || `${window.location.origin}/api/download?platform=pc`)
+            : undefined;
         if (!serverVer || !serverReleaseId) return;
+
+        // If user directly installed the latest APK/EXE from website, sync storage silently with zero popup
+        if (nativeBinaryCurrent && !needsNativeUpgrade && !forcePopup) {
+          window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
+          window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
+          window.localStorage.removeItem(DISMISSED_MAJOR_UPDATE_KEY);
+          setUpdateAvailable(null);
+          return;
+        }
+
+        // Website browsers & website-installed Chrome/Edge PWAs always receive live web assets directly — never auto-show update popups
+        if (shellType === "web" && !forcePopup) {
+          const prevWebVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY);
+          if (prevWebVer !== serverVer) {
+            window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
+            window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
+            swReg?.update().catch(() => {});
+            if ("caches" in window) {
+              await window.caches
+                .keys()
+                .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {}))))
+                .catch(() => {});
+            }
+            window.dispatchEvent(new CustomEvent("visroslot-update-synced", { detail: data }));
+          } else {
+            window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
+            window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
+          }
+          setUpdateAvailable(null);
+          return;
+        }
 
         const prevVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY);
         const prevRel = window.localStorage.getItem(STORED_RELEASE_ID_KEY);
@@ -316,6 +499,7 @@ export function PwaRegistrar() {
                 data?.releaseNotes ||
                   "A major VISROSLOT update is available. Tap Update Now to apply."
               );
+          setUpdateStatusNote(null);
           setUpdateAvailable({
             webVersion: serverVer,
             releaseId: serverReleaseId,
@@ -323,6 +507,7 @@ export function PwaRegistrar() {
             notes,
             needsNativeUpgrade,
             nativeDownloadUrl,
+            shellPlatform: shellType === "pc" ? "pc" : "android",
           });
 
           if (!forcePopup && lastNotifiedReleaseId !== serverReleaseId) {
@@ -407,7 +592,7 @@ export function PwaRegistrar() {
           {updateAvailable.title}
         </div>
         <div className="text-[11px] text-white/85 truncate">
-          {updateAvailable.notes || "Tap Update Now to load the latest changes."}
+          {updateStatusNote || updateAvailable.notes || "Tap Update Now to load the latest changes."}
         </div>
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
@@ -417,7 +602,8 @@ export function PwaRegistrar() {
             applyLiveUpdate(
               updateAvailable.webVersion,
               updateAvailable.releaseId,
-              updateAvailable.nativeDownloadUrl
+              updateAvailable.nativeDownloadUrl,
+              updateAvailable.shellPlatform || "android"
             )
           }
           disabled={updatingNow}

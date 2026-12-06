@@ -35,10 +35,13 @@ import {
   STORED_WEB_VERSION_KEY,
   STORED_RELEASE_ID_KEY,
   AUTO_NOTIFY_UPDATES_KEY,
+  compareSemver,
   detectInstalledAppContext,
   detectInstalledShellType,
+  detectNativeShellVersion,
   detectNeedsNativeShellUpgrade,
   markPlatformDownloaded,
+  triggerNativeAppDownload,
 } from "@/components/pwa/PwaRegistrar";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { collection, query, where, getDocs, doc, updateDoc, getDoc } from "firebase/firestore";
@@ -81,23 +84,29 @@ export default function SettingsPage() {
       const data = await res.json();
       setLiveVersionInfo(data);
       const isMajor = Boolean(data?.isMajorUpdate);
+      const currentShell = detectInstalledShellType();
+      const nativeVer = detectNativeShellVersion();
       const nativeUpgrade = detectNeedsNativeShellUpgrade();
+      const nativeBehind = Boolean(nativeVer && data?.webVersion && compareSemver(nativeVer, String(data.webVersion)) < 0);
+      const nativeCurrent = Boolean(nativeVer && data?.webVersion && compareSemver(nativeVer, String(data.webVersion)) >= 0);
       setNeedsNativeShellUpgrade(nativeUpgrade);
-      let localVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY) || String(data.webVersion || "2.3.9");
+      let localVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY) || String(data.webVersion || "2.3.10");
       let localRel = window.localStorage.getItem(STORED_RELEASE_ID_KEY) || String(data.releaseId || "");
 
-      if (!isMajor && !nativeUpgrade && data.webVersion && data.releaseId) {
+      if ((currentShell === "web" || nativeCurrent || (!isMajor && !nativeUpgrade && !nativeBehind)) && data.webVersion && data.releaseId) {
         window.localStorage.setItem(STORED_WEB_VERSION_KEY, String(data.webVersion));
         window.localStorage.setItem(STORED_RELEASE_ID_KEY, String(data.releaseId));
         localVer = String(data.webVersion);
         localRel = String(data.releaseId);
       }
 
-      setInstalledWebVersion(localVer);
+      setInstalledWebVersion(nativeVer || localVer);
       setInstalledReleaseId(localRel);
       const hasNew = Boolean(
         nativeUpgrade ||
-          (isMajor &&
+          nativeBehind ||
+          (currentShell !== "web" &&
+            isMajor &&
             ((data.webVersion && localVer !== data.webVersion) ||
               (data.releaseId && localRel && localRel !== data.releaseId)))
       );
@@ -1673,37 +1682,53 @@ export default function SettingsPage() {
 
         const applyClientUpdateNow = async () => {
           setApplyingUpdate(true);
+          const shouldDownloadNative = Boolean(
+            (clientShellType === "android" && (needsNativeShellUpgrade || hasNewUpdate)) ||
+              (clientShellType === "pc" && (needsNativeShellUpgrade || (hasNewUpdate && window.visroDesktop)))
+          );
+
+          if (shouldDownloadNative) {
+            const targetPlatform: "android" | "pc" = clientShellType === "android" ? "android" : "pc";
+            const upgradeUrl =
+              targetPlatform === "android"
+                ? liveVersionInfo?.androidDownloadUrl || "/api/download?platform=android"
+                : liveVersionInfo?.pcDownloadUrl || "/api/download?platform=pc";
+            // Synchronous click dispatch before async cache cleanup so browsers/WebViews never block it
+            triggerNativeAppDownload(upgradeUrl, targetPlatform);
+            setUpdateCheckMessage(
+              targetPlatform === "android"
+                ? `Downloading VISROSLOT v${latestWeb} APK — tap Install when prompted to update in-place.`
+                : `Downloading VISROSLOT v${latestWeb} PC update...`
+            );
+          } else {
+            setUpdateCheckMessage(`Refreshing cache to v${latestWeb}...`);
+          }
+
           try {
+            if (liveVersionInfo?.webVersion) {
+              localStorage.setItem(STORED_WEB_VERSION_KEY, String(liveVersionInfo.webVersion));
+            }
+            if (liveVersionInfo?.releaseId) {
+              localStorage.setItem(STORED_RELEASE_ID_KEY, String(liveVersionInfo.releaseId));
+            }
             if ("caches" in window) {
-              const keys = await window.caches.keys();
-              await Promise.all(keys.map((k) => window.caches.delete(k)));
+              const keys = await window.caches.keys().catch(() => []);
+              await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => undefined)));
             }
             if ("serviceWorker" in navigator) {
-              const regs = await navigator.serviceWorker.getRegistrations();
+              const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
               await Promise.all(regs.map((r) => r.update().catch(() => undefined)));
             }
-            if (liveVersionInfo) {
-              localStorage.setItem(STORED_WEB_VERSION_KEY, liveVersionInfo.webVersion);
-              localStorage.setItem(STORED_RELEASE_ID_KEY, liveVersionInfo.releaseId);
-            }
-            if (needsNativeShellUpgrade) {
-              const upgradeUrl =
-                clientShellType === "android"
-                  ? liveVersionInfo?.androidDownloadUrl || "/api/download?platform=android"
-                  : liveVersionInfo?.pcDownloadUrl || "/api/download?platform=pc";
-              if (window.VisroAndroidNative?.openExternalUrl) {
-                window.VisroAndroidNative.openExternalUrl(upgradeUrl);
-              } else if (window.visroDesktop?.openExternal) {
-                await window.visroDesktop.openExternal(upgradeUrl);
-              } else {
-                window.open(upgradeUrl, "_blank", "noopener,noreferrer");
-              }
-            }
           } catch {
-            // Proceed with clean reload
-          } finally {
-            window.location.reload();
+            // Proceed cleanly
           }
+
+          if (shouldDownloadNative) {
+            window.setTimeout(() => setApplyingUpdate(false), 2000);
+            return;
+          }
+
+          window.location.reload();
         };
 
         return (
@@ -1806,7 +1831,10 @@ export default function SettingsPage() {
 
                 <button
                   type="button"
-                  onClick={() => window.dispatchEvent(new CustomEvent("visroslot-check-update-popup"))}
+                  onClick={() => {
+                    window.dispatchEvent(new CustomEvent("visroslot-check-update-popup"));
+                    setUpdateCheckMessage("Opened update prompt at the bottom of the screen.");
+                  }}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-navy-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Show Update Popup

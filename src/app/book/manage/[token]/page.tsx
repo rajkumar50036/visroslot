@@ -19,6 +19,10 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { VisroSlotLogo, VisroContactPhone } from "@/components/brand/VisroSlotLogo";
+import {
+  AnimatedOtpVerification,
+  type OtpVerificationStatus,
+} from "@/components/ui/AnimatedOtpVerification";
 
 export default function ManageAppointmentPage({ params }: { params: { token: string } }) {
   const { token } = params;
@@ -48,6 +52,7 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
   const [verifyEmail, setVerifyEmail] = useState("");
   const [verifyOtpCode, setVerifyOtpCode] = useState("");
   const [verifyCodeSent, setVerifyCodeSent] = useState(false);
+  const [verifyOtpStatus, setVerifyOtpStatus] = useState<OtpVerificationStatus>("idle");
   const [verifyingBusy, setVerifyingBusy] = useState(false);
 
   useEffect(() => {
@@ -184,6 +189,7 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
   const handleConfirmContactOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setVerifyingBusy(true);
+    setVerifyOtpStatus("verifying");
     setErrorMsg("");
     try {
       const res = await fetch("/api/customers/verify-contact", {
@@ -199,12 +205,16 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || "Verification failed");
+      setVerifyOtpStatus("verified");
+      await new Promise((r) => setTimeout(r, 1450));
       setAppointment((prev: any) => ({ ...prev, phone_verified: true }));
       setVerifyOpen(false);
       setVerifyCodeSent(false);
+      setVerifyOtpStatus("idle");
       setVerifyOtpCode("");
       setActionSuccess("Your mobile contact has been securely verified.");
     } catch (e: any) {
+      setVerifyOtpStatus("error");
       setErrorMsg(e.message || "Verification failed");
     } finally {
       setVerifyingBusy(false);
@@ -377,21 +387,31 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
                   />
                 </div>
                 {verifyCodeSent ? (
-                  <form onSubmit={handleConfirmContactOtp} className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Enter 6-digit OTP"
+                  <form onSubmit={handleConfirmContactOtp} className="space-y-3">
+                    <AnimatedOtpVerification
+                      length={6}
                       value={verifyOtpCode}
-                      onChange={(e) => setVerifyOtpCode(e.target.value)}
-                      className="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#D8DED8]/20 bg-slate-50 dark:bg-[#10251D]"
+                      onChange={(code) => {
+                        setVerifyOtpCode(code);
+                        if (verifyOtpStatus === "error") setVerifyOtpStatus("idle");
+                      }}
+                      status={verifyOtpStatus}
+                      title="Verify your contact"
+                      subtitle="Enter the 6-digit code sent to your email."
+                      verifiedTitle="All set"
+                      verifiedSubtitle="Your phone number is confirmed."
+                      verifiedBadgeText="Confirmed and locked"
+                      onResend={handleRequestContactOtp}
+                      resending={verifyingBusy}
+                      disabled={verifyingBusy}
+                      compact
                     />
                     <button
                       type="submit"
-                      disabled={verifyingBusy}
-                      className="px-3.5 py-2 rounded-lg bg-[#046A38] text-white text-xs font-semibold disabled:opacity-50"
+                      disabled={verifyingBusy || verifyOtpCode.trim().length < 4}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#046A38] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                     >
-                      Confirm OTP
+                      {verifyingBusy ? "Verifying..." : "Confirm OTP"}
                     </button>
                   </form>
                 ) : (

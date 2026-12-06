@@ -6,6 +6,10 @@ import { authFetch } from "@/lib/auth/clientAuthFetch";
 import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
 import {
+  AnimatedOtpVerification,
+  type OtpVerificationStatus,
+} from "@/components/ui/AnimatedOtpVerification";
+import {
   AlertCircle,
   CheckCircle2,
   ClipboardList,
@@ -54,6 +58,7 @@ export function PrivacyRequestsCentre() {
   const [verificationCode, setVerificationCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [otpStatus, setOtpStatus] = useState<OtpVerificationStatus>("idle");
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -204,6 +209,9 @@ export function PrivacyRequestsCentre() {
     }
 
     setSubmitting(true);
+    if (otpSent && verificationCode.trim().length > 0) {
+      setOtpStatus("verifying");
+    }
     try {
       const res = await authFetch("/api/privacy/request", {
         method: "POST",
@@ -222,8 +230,15 @@ export function PrivacyRequestsCentre() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to submit privacy request.");
+      if (otpSent && verificationCode.trim().length > 0) {
+        setOtpStatus("verified");
+        await new Promise((r) => setTimeout(r, 1450));
+      }
       setResult(data);
     } catch (err: any) {
+      if (otpSent && verificationCode.trim().length > 0) {
+        setOtpStatus("error");
+      }
       setError(err.message || "An unexpected error occurred.");
     } finally {
       setSubmitting(false);
@@ -492,16 +507,24 @@ export function PrivacyRequestsCentre() {
                       />
                     </div>
                     {otpSent && (
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">
-                          Email Verification OTP (Optional if signed in)
-                        </label>
-                        <input
-                          type="text"
+                      <div className="sm:col-span-2">
+                        <AnimatedOtpVerification
+                          length={6}
                           value={verificationCode}
-                          onChange={(e) => setVerificationCode(e.target.value)}
-                          placeholder="6-digit OTP"
-                          className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-[#D8DED8] dark:border-[#D8DED8]/20 bg-[#FAF9F3] dark:bg-[#10251D]"
+                          onChange={(code) => {
+                            setVerificationCode(code);
+                            if (otpStatus === "error") setOtpStatus("idle");
+                          }}
+                          status={otpStatus}
+                          title="Check your email"
+                          subtitle={`Enter the 6-digit verification code sent to ${email || "your email"}.`}
+                          verifiedTitle="All set"
+                          verifiedSubtitle="Your identity is verified."
+                          verifiedBadgeText="Confirmed and locked"
+                          onResend={handleRequestOtp}
+                          resending={sendingOtp}
+                          disabled={submitting}
+                          compact
                         />
                       </div>
                     )}

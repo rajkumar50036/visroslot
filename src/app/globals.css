@@ -163,6 +163,37 @@ canvas {
   animation: visroShimmerSweep 950ms ease-out 300ms both;
 }
 
+@keyframes visroOtpShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20%, 60% {
+    transform: translateX(-6px);
+  }
+  40%, 80% {
+    transform: translateX(6px);
+  }
+}
+
+@keyframes visroCheckDraw {
+  from {
+    stroke-dasharray: 32;
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dasharray: 32;
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-visro-otp-shake {
+  animation: visroOtpShake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-visro-check-draw {
+  animation: visroCheckDraw 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -16,6 +16,10 @@ import {
   FileText,
 } from "lucide-react";
 import { Business, CustomerAppointmentSummary } from "@/types/database";
+import {
+  AnimatedOtpVerification,
+  type OtpVerificationStatus,
+} from "@/components/ui/AnimatedOtpVerification";
 
 interface CustomerAiMyAppointmentsProps {
   business: Business;
@@ -35,6 +39,7 @@ export function CustomerAiMyAppointments({
   const [otpCode, setOtpCode] = useState("");
   const [requestingCode, setRequestingCode] = useState(false);
   const [codeRequested, setCodeRequested] = useState(false);
+  const [otpStatus, setOtpStatus] = useState<OtpVerificationStatus>("idle");
   const [demoOtpNotice, setDemoOtpNotice] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -89,6 +94,9 @@ export function CustomerAiMyAppointments({
 
     setLoading(true);
     setErrorMsg(null);
+    if (codeRequested && otpCode.trim().length > 0) {
+      setOtpStatus("verifying");
+    }
 
     try {
       const res = await fetch("/api/book/customer-lookup", {
@@ -105,11 +113,19 @@ export function CustomerAiMyAppointments({
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || "Lookup failed.");
 
+      if (codeRequested && otpCode.trim().length > 0) {
+        setOtpStatus("verified");
+        await new Promise((r) => setTimeout(r, 1450));
+      }
+
       setUpcoming(data.upcoming || []);
       setCompleted(data.completed || []);
       setCancelled(data.cancelled || []);
       setVerified(true);
     } catch (err: any) {
+      if (codeRequested && otpCode.trim().length > 0) {
+        setOtpStatus("error");
+      }
       setErrorMsg(err.message || "Could not retrieve appointments.");
     } finally {
       setLoading(false);
@@ -197,19 +213,24 @@ export function CustomerAiMyAppointments({
             </div>
 
             {codeRequested && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  6-Digit OTP Code
-                </label>
-                <input
-                  type="text"
-                  maxLength={6}
-                  placeholder="Enter 6-digit code"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white placeholder-slate-400 text-center tracking-widest font-mono text-sm focus:outline-none focus:ring-1 focus:ring-[#046A38]"
-                />
-              </div>
+              <AnimatedOtpVerification
+                length={6}
+                value={otpCode}
+                onChange={(code) => {
+                  setOtpCode(code);
+                  if (otpStatus === "error") setOtpStatus("idle");
+                }}
+                status={otpStatus}
+                title="Check your phone"
+                subtitle="Enter the 6-digit verification code."
+                verifiedTitle="All set"
+                verifiedSubtitle="Your phone number is confirmed."
+                verifiedBadgeText="Confirmed and locked"
+                onResend={handleRequestOtp}
+                resending={requestingCode}
+                disabled={loading}
+                compact
+              />
             )}
 
             <div className="space-y-2 pt-2">

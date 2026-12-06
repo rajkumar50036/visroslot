@@ -1,6 +1,6 @@
 {
   "name": "visroslot-android",
-  "version": "2.3.8",
+  "version": "2.3.9",
   "private": true,
   "description": "VISRO SLOT Android application powered by Capacitor",
   "scripts": {

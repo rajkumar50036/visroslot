@@ -32,7 +32,7 @@ public class MainActivity extends BridgeActivity {
             WebSettings settings = webView.getSettings();
             String currentUa = settings.getUserAgentString();
             if (currentUa != null && !currentUa.contains("VisroSlotAndroid")) {
-                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.8");
+                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.9");
             }
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface
@@ -81,6 +81,11 @@ public class MainActivity extends BridgeActivity {
                     }
                     return super.shouldOverrideUrlLoading(view, request);
                 }
+            });
+
+            // Hand off APK / binary downloads safely to system browser/DownloadManager for in-place updates
+            webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+                launchSystemAuthBrowser(url);
             });
         }
 

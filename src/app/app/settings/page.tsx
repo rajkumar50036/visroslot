@@ -37,6 +37,7 @@ import {
   AUTO_NOTIFY_UPDATES_KEY,
   detectInstalledAppContext,
   detectInstalledShellType,
+  detectNeedsNativeShellUpgrade,
   markPlatformDownloaded,
 } from "@/components/pwa/PwaRegistrar";
 import { getFirebaseClient } from "@/lib/firebase/client";
@@ -65,6 +66,7 @@ export default function SettingsPage() {
   const [installedReleaseId, setInstalledReleaseId] = useState<string>("");
   const [clientShellType, setClientShellType] = useState<"web" | "pc" | "android">("web");
   const [isInstalledAppShell, setIsInstalledAppShell] = useState<boolean>(true);
+  const [needsNativeShellUpgrade, setNeedsNativeShellUpgrade] = useState<boolean>(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [applyingUpdate, setApplyingUpdate] = useState(false);
   const [autoNotifyUpdates, setAutoNotifyUpdates] = useState(true);
@@ -79,10 +81,12 @@ export default function SettingsPage() {
       const data = await res.json();
       setLiveVersionInfo(data);
       const isMajor = Boolean(data?.isMajorUpdate);
-      let localVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY) || String(data.webVersion || "2.3.3");
+      const nativeUpgrade = detectNeedsNativeShellUpgrade();
+      setNeedsNativeShellUpgrade(nativeUpgrade);
+      let localVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY) || String(data.webVersion || "2.3.9");
       let localRel = window.localStorage.getItem(STORED_RELEASE_ID_KEY) || String(data.releaseId || "");
 
-      if (!isMajor && data.webVersion && data.releaseId) {
+      if (!isMajor && !nativeUpgrade && data.webVersion && data.releaseId) {
         window.localStorage.setItem(STORED_WEB_VERSION_KEY, String(data.webVersion));
         window.localStorage.setItem(STORED_RELEASE_ID_KEY, String(data.releaseId));
         localVer = String(data.webVersion);
@@ -92,16 +96,20 @@ export default function SettingsPage() {
       setInstalledWebVersion(localVer);
       setInstalledReleaseId(localRel);
       const hasNew = Boolean(
-        isMajor &&
-          ((data.webVersion && localVer !== data.webVersion) ||
-            (data.releaseId && localRel && localRel !== data.releaseId))
+        nativeUpgrade ||
+          (isMajor &&
+            ((data.webVersion && localVer !== data.webVersion) ||
+              (data.releaseId && localRel && localRel !== data.releaseId)))
       );
       if (manual) {
         setUpdateCheckMessage(
           hasNew
-            ? `Major update available: ${data.releaseTitle || `v${data.webVersion}`} — tap Apply Update Now.`
-            : `Your VISROSLOT app is up to date (v${data.webVersion}). New features update automatically.`
+            ? `Update available: ${data.releaseTitle || `v${data.webVersion}`} — tap Update App Now below to update in-place.`
+            : `Your VISROSLOT app is up to date (v${data.webVersion}). New features sync automatically.`
         );
+        if (hasNew) {
+          window.dispatchEvent(new CustomEvent("visroslot-check-update-popup"));
+        }
       }
     } catch (err: any) {
       if (manual) setUpdateCheckMessage(err?.message || "Failed to check for updates.");
@@ -119,6 +127,7 @@ export default function SettingsPage() {
     const syncShellState = () => {
       setIsInstalledAppShell(detectInstalledAppContext());
       setClientShellType(detectInstalledShellType());
+      setNeedsNativeShellUpgrade(detectNeedsNativeShellUpgrade());
     };
     syncShellState();
     const t1 = window.setTimeout(syncShellState, 250);
@@ -810,10 +819,11 @@ export default function SettingsPage() {
         >
           <RefreshCw className="w-3.5 h-3.5" />
           <span>App Updates</span>
-          {Boolean(liveVersionInfo?.isMajorUpdate) &&
-            ((liveVersionInfo.webVersion && installedWebVersion !== liveVersionInfo.webVersion) ||
-              (liveVersionInfo.releaseId && installedReleaseId && installedReleaseId !== liveVersionInfo.releaseId)) && (
-              <span className="w-2 h-2 rounded-full bg-amber-400" title="Major update available" />
+          {(needsNativeShellUpgrade ||
+            (Boolean(liveVersionInfo?.isMajorUpdate) &&
+              ((liveVersionInfo.webVersion && installedWebVersion !== liveVersionInfo.webVersion) ||
+                (liveVersionInfo.releaseId && installedReleaseId && installedReleaseId !== liveVersionInfo.releaseId)))) && (
+              <span className="w-2 h-2 rounded-full bg-amber-400" title="Update available" />
             )}
         </button>
       </div>
@@ -1655,9 +1665,10 @@ export default function SettingsPage() {
         const latestWeb = liveVersionInfo?.webVersion || installedWebVersion;
         const latestReleaseId = liveVersionInfo?.releaseId || installedReleaseId;
         const hasNewUpdate = Boolean(
-          liveVersionInfo?.isMajorUpdate &&
-            ((installedReleaseId && latestReleaseId && installedReleaseId !== latestReleaseId) ||
-              (installedWebVersion && latestWeb && installedWebVersion !== latestWeb))
+          needsNativeShellUpgrade ||
+            (liveVersionInfo?.isMajorUpdate &&
+              ((installedReleaseId && latestReleaseId && installedReleaseId !== latestReleaseId) ||
+                (installedWebVersion && latestWeb && installedWebVersion !== latestWeb)))
         );
 
         const applyClientUpdateNow = async () => {
@@ -1675,6 +1686,19 @@ export default function SettingsPage() {
               localStorage.setItem(STORED_WEB_VERSION_KEY, liveVersionInfo.webVersion);
               localStorage.setItem(STORED_RELEASE_ID_KEY, liveVersionInfo.releaseId);
             }
+            if (needsNativeShellUpgrade) {
+              const upgradeUrl =
+                clientShellType === "android"
+                  ? liveVersionInfo?.androidDownloadUrl || "/api/download?platform=android"
+                  : liveVersionInfo?.pcDownloadUrl || "/api/download?platform=pc";
+              if (window.VisroAndroidNative?.openExternalUrl) {
+                window.VisroAndroidNative.openExternalUrl(upgradeUrl);
+              } else if (window.visroDesktop?.openExternal) {
+                await window.visroDesktop.openExternal(upgradeUrl);
+              } else {
+                window.open(upgradeUrl, "_blank", "noopener,noreferrer");
+              }
+            }
           } catch {
             // Proceed with clean reload
           } finally {
@@ -1688,7 +1712,7 @@ export default function SettingsPage() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <RefreshCw className="w-5 h-5 text-brand-500" />
+                    <RefreshCw className="w-5 h-5 text-[#046A38] dark:text-[#C6A15B]" />
                     App Updates & Notifications
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -1703,7 +1727,7 @@ export default function SettingsPage() {
                       : "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30"
                   }`}
                 >
-                  {hasNewUpdate ? "Major Update Available" : "Up to Date"}
+                  {hasNewUpdate ? "Update Available" : "Up to Date"}
                 </span>
               </div>
 
@@ -1746,8 +1770,8 @@ export default function SettingsPage() {
               </div>
 
               {liveVersionInfo?.releaseNotes && (
-                <div className="p-4 rounded-xl bg-brand-500/5 border border-brand-500/20 text-xs text-slate-700 dark:text-slate-200">
-                  <p className="font-semibold text-brand-700 dark:text-brand-300 mb-1">
+                <div className="p-4 rounded-xl bg-[#046A38]/5 dark:bg-[#046A38]/20 border border-[#046A38]/20 text-xs text-slate-700 dark:text-slate-200">
+                  <p className="font-semibold text-[#046A38] dark:text-[#C6A15B] mb-1">
                     Latest Release Notes
                   </p>
                   <p>{liveVersionInfo.releaseNotes}</p>
@@ -1755,7 +1779,7 @@ export default function SettingsPage() {
               )}
 
               {updateCheckMessage && (
-                <p className="text-xs font-medium text-brand-600 dark:text-brand-400">
+                <p className="text-xs font-medium text-[#046A38] dark:text-[#C6A15B]">
                   {updateCheckMessage}
                 </p>
               )}
@@ -1765,7 +1789,7 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => checkForClientUpdates(true)}
                   disabled={checkingUpdates}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold transition-colors disabled:opacity-60"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdates ? "animate-spin" : ""}`} />
                   {checkingUpdates ? "Checking..." : "Check for Updates"}
@@ -1775,9 +1799,17 @@ export default function SettingsPage() {
                   type="button"
                   onClick={applyClientUpdateNow}
                   disabled={applyingUpdate}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition-colors disabled:opacity-60"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#03542C] text-white text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   {applyingUpdate ? "Updating..." : hasNewUpdate ? "Update App Now" : "Refresh App Cache"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent("visroslot-check-update-popup"))}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-navy-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Show Update Popup
                 </button>
               </div>
             </div>
@@ -1785,8 +1817,8 @@ export default function SettingsPage() {
             <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-xs space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-brand-500/10 flex items-center justify-center shrink-0">
-                    <Bell className="w-4 h-4 text-brand-500" />
+                  <div className="w-9 h-9 rounded-xl bg-[#046A38]/10 flex items-center justify-center shrink-0">
+                    <Bell className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B]" />
                   </div>
                   <div>
                     <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">

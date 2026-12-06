@@ -16,6 +16,8 @@ declare global {
       checkNetwork?: () => Promise<{ online: boolean }>;
       notify?: (payload: { title: string; body: string }) => Promise<boolean>;
       retryConnection?: () => Promise<void>;
+      openExternal?: (url: string) => Promise<boolean>;
+      focusWindow?: () => Promise<boolean>;
     };
     Capacitor?: {
       isNativePlatform?: () => boolean;
@@ -23,6 +25,7 @@ declare global {
     };
     VisroAndroidNative?: {
       isInstalledApp?: () => boolean;
+      openExternalUrl?: (url: string) => boolean;
     };
     androidBridge?: unknown;
     CapacitorCookiesAndroidInterface?: unknown;

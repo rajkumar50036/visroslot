@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, net, Notification, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, net, Notification, session, shell } = require("electron");
 const path = require("path");
 
 const PROD_ORIGIN = "https://visroslot.pages.dev";
@@ -10,7 +10,10 @@ const TRUSTED_HOST_PATTERNS = [
   "app.visroslot.workers.dev",
   "visroslot.firebaseapp.com",
   "accounts.google.com",
-  "apis.google.com",
+  "accounts.youtube.com",
+  ".google.com",
+  ".gstatic.com",
+  ".googleapis.com",
   "api.razorpay.com",
   "checkout.razorpay.com",
 ];
@@ -62,9 +65,30 @@ function createMainWindow() {
   });
 
   const baseUa = mainWindow.webContents.getUserAgent();
-  const customUa = `${baseUa} VisroSlotDesktop/${app.getVersion()}`;
+  const cleanChromeUa = baseUa
+    .replace(/\s*visroslot-desktop\/[^\s]+/gi, "")
+    .replace(/\s*Electron\/[^\s]+/gi, "");
+  const customUa = `${cleanChromeUa} VisroSlotDesktop/${app.getVersion()}`;
   app.userAgentFallback = customUa;
   mainWindow.webContents.setUserAgent(customUa);
+
+  // Present clean standard Chrome UA on Google/Firebase OAuth origins (blocks 403 disallowed_useragent)
+  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    const reqHeaders = { ...details.requestHeaders };
+    try {
+      const host = new URL(details.url).hostname.toLowerCase();
+      if (
+        host.endsWith("google.com") ||
+        host.endsWith("googleapis.com") ||
+        host.endsWith("gstatic.com") ||
+        host.endsWith("firebaseapp.com") ||
+        host.endsWith("youtube.com")
+      ) {
+        reqHeaders["User-Agent"] = cleanChromeUa;
+      }
+    } catch {}
+    callback({ requestHeaders: reqHeaders });
+  });
 
   // Restrict navigation strictly to trusted application origins
   mainWindow.webContents.on("will-navigate", (event, targetUrl) => {
@@ -226,6 +250,33 @@ if (!gotLock) {
         return true;
       }
       return false;
+    });
+
+    ipcMain.handle("visro:open-external", async (_event, rawUrl) => {
+      if (typeof rawUrl !== "string") return false;
+      try {
+        const parsed = new URL(rawUrl);
+        const host = parsed.hostname.toLowerCase();
+        const allowed =
+          parsed.protocol === "https:" &&
+          (host === "visroslot.pages.dev" ||
+            host === "app.visroslot.workers.dev" ||
+            host === "accounts.google.com" ||
+            host === "visroslot.firebaseapp.com");
+        if (!allowed) return false;
+        await shell.openExternal(parsed.toString());
+        return true;
+      } catch {
+        return false;
+      }
+    });
+
+    ipcMain.handle("visro:focus-window", () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      return true;
     });
 
     createMainWindow();

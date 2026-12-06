@@ -25,9 +25,14 @@ import {
   sendEmailVerification,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signInWithCredential,
+  type User as FirebaseUser,
 } from "firebase/auth";
 import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { detectInstalledShellType } from "@/components/pwa/PwaRegistrar";
 import { syncServerSessionCookie, clearServerSessionCookie } from "@/lib/auth/clientAuthFetch";
 import { getUserPersonalBusiness, OWNER_EMAIL } from "@/lib/auth/userBusiness";
 import { resolveFlowDestination } from "@/lib/auth/resolveFlowDestination";
@@ -75,8 +80,10 @@ export default function FlowEntryGate({
 
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [externalGoogleUrl, setExternalGoogleUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const manualAuthInFlightRef = useRef(false);
+  const externalPollAbortRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     try {
@@ -194,8 +201,207 @@ export default function FlowEntryGate({
     }, 150);
   };
 
+  const generateHandoffId = (): string => {
+    const bytes = new Uint8Array(24);
+    if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+    }
+    return Array.from(bytes)
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  };
+
+  const finalizeGoogleUserSignIn = async (db: any, user: FirebaseUser) => {
+    const cleanEmail = (user.email || "").toLowerCase();
+    const isOwnerEmail = cleanEmail === OWNER_EMAIL;
+    markPrivacyAcceptedOnce();
+    setSessionCookies(user.uid);
+    await syncServerSessionCookie(user, true, {
+      fullName:
+        user.displayName || (accountType === "owner" ? "Business Owner" : "Customer"),
+      photoURL: user.photoURL || "",
+      accountType,
+      authProvider: "google",
+      dpdpConsent: true,
+    });
+
+    if (!privacyAlreadyAccepted) {
+      fetch("/api/legal/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          documents: ["terms", "privacy-policy"],
+          essentialConsent: true,
+          marketingConsent: false,
+          method: "EXPLICIT_CHECKBOX",
+          source: "GOOGLE_AUTH",
+        }),
+      }).catch(() => {});
+    }
+
+    if (db) {
+      try {
+        const userRef = doc(db, "users", user.uid);
+        await setDoc(
+          userRef,
+          {
+            id: user.uid,
+            email: user.email,
+            fullName:
+              user.displayName ||
+              (accountType === "owner" ? "Business Owner" : "Customer"),
+            photoURL: user.photoURL || "",
+            authProvider: "google",
+            dpdp_consent: true,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        );
+      } catch {
+        // Server /api/auth/session already provisioned users/{uid} safely
+      }
+
+      if (isOwnerEmail) {
+        try {
+          const userCtx = await getUserPersonalBusiness(db, user.uid, user.email);
+          if (userCtx.business && userCtx.business.owner_id !== user.uid) {
+            await updateDoc(doc(db, "businesses", userCtx.business.id), {
+              owner_id: user.uid,
+              updated_at: new Date().toISOString(),
+            });
+          }
+        } catch {
+          // Non-blocking ownership sync
+        }
+      }
+
+      await navigateAfterAuth(db, user.uid, cleanEmail);
+    } else {
+      router.push(accountType === "owner" ? "/#pricing" : "/profile");
+    }
+  };
+
+  const startExternalGooglePolling = (handoffId: string, auth: any, db: any) => {
+    externalPollAbortRef.current?.();
+    let cancelled = false;
+    let pollTimer: number | null = null;
+    let attemptCount = 0;
+
+    const cleanup = () => {
+      cancelled = true;
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
+      window.removeEventListener("focus", checkNow);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("visroslot-native-auth", onNativeEvent as EventListener);
+    };
+    externalPollAbortRef.current = cleanup;
+
+    const checkNow = async () => {
+      if (cancelled) return;
+      attemptCount++;
+      try {
+        const res = await fetch(
+          `/api/auth/native-handoff?handoffId=${encodeURIComponent(handoffId)}`,
+          { cache: "no-store" }
+        );
+        if (res.status === 410) {
+          cleanup();
+          manualAuthInFlightRef.current = false;
+          setGoogleLoading(false);
+          setExternalGoogleUrl(null);
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.ready && (data.googleIdToken || data.googleAccessToken)) {
+            cleanup();
+            setExternalGoogleUrl(null);
+            window.visroDesktop?.focusWindow?.().catch(() => {});
+            const cred = GoogleAuthProvider.credential(
+              data.googleIdToken || null,
+              data.googleAccessToken || undefined
+            );
+            const userCredential = await signInWithCredential(auth, cred);
+            await finalizeGoogleUserSignIn(db, userCredential.user);
+            manualAuthInFlightRef.current = false;
+            setGoogleLoading(false);
+            return;
+          }
+        }
+      } catch (pollErr: any) {
+        cleanup();
+        manualAuthInFlightRef.current = false;
+        setGoogleLoading(false);
+        setExternalGoogleUrl(null);
+        setErrorMessage(
+          pollErr?.message || "Could not complete Google sign-in. Please try again."
+        );
+        return;
+      }
+
+      if (!cancelled && attemptCount < 150) {
+        pollTimer = window.setTimeout(checkNow, 1200);
+      } else if (!cancelled) {
+        cleanup();
+        manualAuthInFlightRef.current = false;
+        setGoogleLoading(false);
+        setExternalGoogleUrl(null);
+        setErrorMessage("Google sign-in timed out. Please try again.");
+      }
+    };
+
+    const onVis = () => {
+      if (document.visibilityState === "visible") checkNow();
+    };
+    const onNativeEvent = (ev: CustomEvent<{ handoff?: string }>) => {
+      if (!ev?.detail?.handoff || ev.detail.handoff === handoffId) {
+        checkNow();
+      }
+    };
+
+    window.addEventListener("focus", checkNow);
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("visroslot-native-auth", onNativeEvent as EventListener);
+    pollTimer = window.setTimeout(checkNow, 1200);
+  };
+
+  useEffect(() => {
+    const { auth, db, isConfigured } = getFirebaseClient();
+    if (!isConfigured || !auth) return;
+
+    // Handle deep-linked native handoff return (`?handoff=...`) or Firebase redirect return
+    const urlHandoff = (searchParams.get("handoff") || "").trim();
+    if (/^[a-zA-Z0-9_-]{24,96}$/.test(urlHandoff)) {
+      manualAuthInFlightRef.current = true;
+      setGoogleLoading(true);
+      startExternalGooglePolling(urlHandoff, auth, db);
+      return;
+    }
+
+    getRedirectResult(auth)
+      .then(async (result) => {
+        if (result?.user) {
+          manualAuthInFlightRef.current = true;
+          setGoogleLoading(true);
+          await finalizeGoogleUserSignIn(db, result.user);
+          manualAuthInFlightRef.current = false;
+          setGoogleLoading(false);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      externalPollAbortRef.current?.();
+    };
+  }, []);
+
   const handleGoogleAuth = async () => {
     setErrorMessage(null);
+    setExternalGoogleUrl(null);
 
     if (!privacyAlreadyAccepted && !dpdpConsent) {
       setErrorMessage(
@@ -204,16 +410,12 @@ export default function FlowEntryGate({
       return;
     }
 
-    if (typeof navigator !== "undefined" && typeof window !== "undefined") {
-      const ua = navigator.userAgent || "";
-      const inApp = /Instagram|FBAN|FBAV|Twitter|Line|BytedanceWebview/i.test(ua);
-      const isAndroid = /Android/i.test(ua);
-      if (inApp) {
-        setErrorMessage(
-          "Google sign-in is restricted inside in-app browsers. Tap 'Open in Chrome / Safari' at the top, or sign in with email below."
-        );
-        return;
-      }
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+    if (/Instagram|FBAN|FBAV|Twitter|Line|BytedanceWebview/i.test(ua)) {
+      setErrorMessage(
+        "Google sign-in is restricted inside in-app browsers. Tap 'Open in Chrome / Safari' at the top, or sign in with email below."
+      );
+      return;
     }
 
     manualAuthInFlightRef.current = true;
@@ -222,98 +424,84 @@ export default function FlowEntryGate({
       const { auth, db, isConfigured } = getFirebaseClient();
       if (!isConfigured || !auth) {
         setErrorMessage("Authentication is unavailable right now. Please try again.");
+        manualAuthInFlightRef.current = false;
         setGoogleLoading(false);
         return;
       }
 
+      const shellType = detectInstalledShellType();
+
+      // 1. Android APK: open real Chrome Custom Tabs / system browser (avoids Google WebView 403 block)
+      if (shellType === "android") {
+        const handoffId = generateHandoffId();
+        const handoffUrl = `${window.location.origin}/auth/app-google?handoff=${encodeURIComponent(
+          handoffId
+        )}&shell=android`;
+
+        if (window.VisroAndroidNative?.openExternalUrl) {
+          setExternalGoogleUrl(handoffUrl);
+          startExternalGooglePolling(handoffId, auth, db);
+          const launched = window.VisroAndroidNative.openExternalUrl(handoffUrl);
+          if (!launched) {
+            window.open(handoffUrl, "_blank", "noopener,noreferrer");
+          }
+          return;
+        }
+
+        // Fallback for older APK builds without openExternalUrl bridge
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        await signInWithRedirect(auth, provider);
+        return;
+      }
+
+      // 2. Windows Electron Desktop (.exe): open system browser to avoid Electron UA/OAuth blocks
+      if (shellType === "pc" && window.visroDesktop?.openExternal) {
+        const handoffId = generateHandoffId();
+        const handoffUrl = `${window.location.origin}/auth/app-google?handoff=${encodeURIComponent(
+          handoffId
+        )}&shell=pc`;
+        setExternalGoogleUrl(handoffUrl);
+        startExternalGooglePolling(handoffId, auth, db);
+        await window.visroDesktop.openExternal(handoffUrl);
+        return;
+      }
+
+      // 3. Regular browser or Edge/Chrome --app desktop launcher: use popup first with external fallback
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
       const userCredential = await signInWithPopup(auth, provider);
-      const user = userCredential.user;
-      const cleanEmail = (user.email || "").toLowerCase();
-
-      const isOwnerEmail = cleanEmail === OWNER_EMAIL;
-      markPrivacyAcceptedOnce();
-      setSessionCookies(user.uid);
-      await syncServerSessionCookie(user, true, {
-        fullName:
-          user.displayName || (accountType === "owner" ? "Business Owner" : "Customer"),
-        photoURL: user.photoURL || "",
-        accountType,
-        authProvider: "google",
-        dpdpConsent: true,
-      });
-
-      if (!privacyAlreadyAccepted) {
-        fetch("/api/legal/accept", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            documents: ["terms", "privacy-policy"],
-            essentialConsent: true,
-            marketingConsent: false,
-            method: "EXPLICIT_CHECKBOX",
-            source: "GOOGLE_AUTH",
-          }),
-        }).catch(() => {});
-      }
-
-      if (db) {
-        try {
-          const userRef = doc(db, "users", user.uid);
-          await setDoc(
-            userRef,
-            {
-              id: user.uid,
-              email: user.email,
-              fullName:
-                user.displayName ||
-                (accountType === "owner" ? "Business Owner" : "Customer"),
-              photoURL: user.photoURL || "",
-              authProvider: "google",
-              dpdp_consent: true,
-              updatedAt: new Date().toISOString(),
-            },
-            { merge: true }
-          );
-        } catch {
-          // Server /api/auth/session already provisioned users/{uid} safely
-        }
-
-        if (isOwnerEmail) {
-          try {
-            const userCtx = await getUserPersonalBusiness(db, user.uid, user.email);
-            if (userCtx.business && userCtx.business.owner_id !== user.uid) {
-              await updateDoc(doc(db, "businesses", userCtx.business.id), {
-                owner_id: user.uid,
-                updated_at: new Date().toISOString(),
-              });
-            }
-          } catch {
-            // Non-blocking ownership sync
-          }
-        }
-
-        await navigateAfterAuth(db, user.uid, cleanEmail);
-      } else {
-        router.push(accountType === "owner" ? "/#pricing" : "/profile");
-      }
-    } catch (err: any) {
-      if (err.code === "auth/popup-blocked") {
-        setErrorMessage(
-          "Popup was blocked by your browser. Please allow popups or continue with email below."
-        );
-      } else if (
-        err.code !== "auth/popup-closed-by-user" &&
-        err.code !== "auth/cancelled-popup-request"
-      ) {
-        setErrorMessage(
-          err.message || "Google sign-in failed. Please try Continue with email."
-        );
-      }
-    } finally {
+      await finalizeGoogleUserSignIn(db, userCredential.user);
       manualAuthInFlightRef.current = false;
       setGoogleLoading(false);
+    } catch (err: any) {
+      manualAuthInFlightRef.current = false;
+      setGoogleLoading(false);
+      const code = String(err?.code || "");
+      const msg = String(err?.message || "");
+      const shellType = detectInstalledShellType();
+
+      if (shellType === "pc" || shellType === "android" || code === "auth/popup-blocked") {
+        const handoffId = generateHandoffId();
+        const fallbackUrl = `${window.location.origin}/auth/app-google?handoff=${encodeURIComponent(
+          handoffId
+        )}&shell=${shellType === "android" ? "android" : "pc"}`;
+        setExternalGoogleUrl(fallbackUrl);
+        const { auth: retryAuth, db: retryDb } = getFirebaseClient();
+        if (retryAuth) {
+          startExternalGooglePolling(handoffId, retryAuth, retryDb);
+        }
+        setErrorMessage(
+          "Popup was restricted inside the app window. Tap 'Open Google Sign-In in Browser' below to finish signing in."
+        );
+      } else if (
+        code !== "auth/popup-closed-by-user" &&
+        code !== "auth/cancelled-popup-request"
+      ) {
+        setErrorMessage(
+          msg || "Google sign-in failed. Please try Continue with email."
+        );
+      }
     }
   };
 
@@ -554,6 +742,47 @@ export default function FlowEntryGate({
                 {googleLoading ? "Connecting Google..." : "Continue with Google"}
               </span>
             </button>
+
+            {externalGoogleUrl && (
+              <div className="p-3 rounded-[10px] bg-emerald-50/70 dark:bg-emerald-950/30 border border-[#046A38]/25 text-xs space-y-2 text-center">
+                <p className="text-[#161B18]/80 dark:text-[#FAF9F6]/80">
+                  Complete Google Sign-In in your browser window, then return here automatically.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <a
+                    href={externalGoogleUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      if (window.VisroAndroidNative?.openExternalUrl) {
+                        e.preventDefault();
+                        window.VisroAndroidNative.openExternalUrl(externalGoogleUrl);
+                      } else if (window.visroDesktop?.openExternal) {
+                        e.preventDefault();
+                        window.visroDesktop.openExternal(externalGoogleUrl);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#046A38] hover:bg-[#03542C] text-white font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <span>Open Google Sign-In in Browser</span>
+                  </a>
+                  {googleLoading && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        externalPollAbortRef.current?.();
+                        manualAuthInFlightRef.current = false;
+                        setGoogleLoading(false);
+                        setExternalGoogleUrl(null);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-[#E6EBE5] dark:border-[#243630] text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {!emailFormOpen ? (
               <button

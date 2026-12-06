@@ -7,4 +7,6 @@ contextBridge.exposeInMainWorld("visroDesktop", {
   retryConnection: () => ipcRenderer.invoke("visro:retry-connection"),
   canGoBack: () => ipcRenderer.invoke("visro:can-go-back"),
   goBack: () => ipcRenderer.invoke("visro:go-back"),
+  openExternal: (url) => ipcRenderer.invoke("visro:open-external", url),
+  focusWindow: () => ipcRenderer.invoke("visro:focus-window"),
 });

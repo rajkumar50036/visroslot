@@ -51,7 +51,7 @@ function formatRequestStatusLabel(raw?: string): string {
 }
 
 export function PrivacyRequestsCentre() {
-  const [activeTab, setActiveTab] = useState<"submit" | "track" | "consents">("submit");
+  const [activeTab, setActiveTab] = useState<"submit" | "track">("submit");
   const [requestType, setRequestType] = useState<RequestType>("ACCESS_DATA");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -109,14 +109,10 @@ export function PrivacyRequestsCentre() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<any | null>(null);
 
-  // Tracking & Consent states (for signed-in users)
+  // Tracking states (for signed-in users)
   const [myRequests, setMyRequests] = useState<any[]>([]);
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackingError, setTrackingError] = useState<string | null>(null);
-  const [myConsents, setMyConsents] = useState<any[]>([]);
-  const [consentHistory, setConsentHistory] = useState<any[]>([]);
-  const [consentsLoading, setConsentsLoading] = useState(false);
-  const [consentsError, setConsentsError] = useState<string | null>(null);
 
   const requestOptions: {
     type: RequestType;
@@ -182,30 +178,9 @@ export function PrivacyRequestsCentre() {
     }
   }, []);
 
-  const loadConsents = useCallback(async () => {
-    setConsentsLoading(true);
-    setConsentsError(null);
-    try {
-      const res = await authFetch("/api/privacy/consents", { cache: "no-store" });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 401) {
-        setConsentsError("Sign in to view your recorded consent history.");
-        return;
-      }
-      if (!res.ok) throw new Error(data.error || "Unable to load consents");
-      setMyConsents(data.consents || []);
-      setConsentHistory(data.history || []);
-    } catch (err: any) {
-      setConsentsError(err.message || "Failed to load consents.");
-    } finally {
-      setConsentsLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     if (activeTab === "track") loadTrackedRequests();
-    if (activeTab === "consents") loadConsents();
-  }, [activeTab, loadTrackedRequests, loadConsents]);
+  }, [activeTab, loadTrackedRequests]);
 
   const handleRequestOtp = async () => {
     if (!email.trim() || !email.includes("@")) {
@@ -378,10 +353,10 @@ export function PrivacyRequestsCentre() {
               <span>VISRO SLOT • PRIVACY RIGHTS REQUEST CENTRE</span>
             </div>
             <h1 className="font-display text-3xl sm:text-4xl font-black uppercase text-[#10251D] dark:text-white">
-              Privacy Rights &amp; Consent Management
+              Privacy Rights Management
             </h1>
             <p className="text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-              Submit requests under the DPDP Act, 2023, track live review statuses, and view your recorded consent history.
+              Submit requests under the DPDP Act, 2023 and track live review statuses.
             </p>
 
             {/* Portal Sub-Tabs */}
@@ -390,7 +365,6 @@ export function PrivacyRequestsCentre() {
                 [
                   { id: "submit", label: "Submit Request" },
                   { id: "track", label: "Track My Requests" },
-                  { id: "consents", label: "Consent History" },
                 ] as const
               ).map((tab) => (
                 <button
@@ -775,72 +749,6 @@ export function PrivacyRequestsCentre() {
                       </div>
                     </div>
                   ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === "consents" && (
-            <div className="p-6 rounded-2xl bg-white dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 space-y-4">
-              <h2 className="font-display text-lg font-bold text-[#10251D] dark:text-white">
-                Recorded Consents &amp; Audit History
-              </h2>
-              {consentsLoading ? (
-                <div className="py-8 text-center text-xs text-slate-400">Loading consents...</div>
-              ) : consentsError ? (
-                <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 space-y-2">
-                  <p>{consentsError}</p>
-                  <Link href="/login?next=/privacy-requests" className="inline-block font-bold underline">
-                    Sign in to view consent history →
-                  </Link>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {myConsents.length === 0 ? (
-                    <p className="text-xs text-slate-500">No recorded consents found for your account.</p>
-                  ) : (
-                    <div className="space-y-2 text-xs">
-                      {myConsents.map((c) => (
-                        <div
-                          key={c.id}
-                          className="p-3.5 rounded-xl bg-[#FAF9F3] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/20 flex flex-wrap items-center justify-between gap-3"
-                        >
-                          <div>
-                            <div className="font-bold">
-                              {c.purpose} ({c.status || (c.granted ? "ACTIVE" : "RECORDED")})
-                            </div>
-                            <div className="text-[11px] text-slate-500 font-mono">
-                              Policy: {c.policy_version || "v2.0"} • Source: {c.source} •{" "}
-                              {new Date(c.created_at).toLocaleString("en-IN")}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {consentHistory.length > 0 && (
-                    <div className="pt-3 border-t border-[#D8DED8] dark:border-[#D8DED8]/20 space-y-2">
-                      <div className="text-[11px] font-mono font-bold uppercase text-slate-400">
-                        Immutable Consent Audit History
-                      </div>
-                      <div className="space-y-1.5 max-h-48 overflow-y-auto text-[11px]">
-                        {consentHistory.map((h) => (
-                          <div
-                            key={h.id}
-                            className="p-2 rounded-lg bg-[#FAF9F3] dark:bg-[#10251D] flex justify-between gap-2"
-                          >
-                            <span>
-                              <strong>{h.purpose}</strong> — {h.action} ({h.method || h.source})
-                            </span>
-                            <span className="font-mono text-slate-400">
-                              {new Date(h.created_at).toLocaleString("en-IN")}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
             </div>

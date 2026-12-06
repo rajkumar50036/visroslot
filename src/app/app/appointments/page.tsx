@@ -43,6 +43,9 @@ export default function AppointmentsPage() {
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [servicesList, setServicesList] = useState<Service[]>([]);
   const [crmCustomers, setCrmCustomers] = useState<any[]>([]);
+  const [hasAutomatedReminders, setHasAutomatedReminders] = useState(false);
+  const [sendingReminders, setSendingReminders] = useState(false);
+  const [reminderNotice, setReminderNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Filters
@@ -154,6 +157,9 @@ export default function AppointmentsPage() {
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (Array.isArray(d?.customers)) setCrmCustomers(d.customers);
+          if (d?.entitlements) {
+            setHasAutomatedReminders(Boolean(d.entitlements?.features?.automatedNotifications));
+          }
         })
         .catch(() => {});
     } catch (e) {
@@ -458,6 +464,41 @@ export default function AppointmentsPage() {
             <span>{is300LimitReached ? "Upgrade ₹999 Plan" : "New Booking"}</span>
           </button>
 
+          <button
+            type="button"
+            disabled={sendingReminders}
+            onClick={async () => {
+              if (!hasAutomatedReminders) {
+                router.push("/app/subscription?plan=business");
+                return;
+              }
+              if (!business?.id) return;
+              setSendingReminders(true);
+              setReminderNotice(null);
+              try {
+                const res = await authFetch("/api/notifications/reminders", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ businessId: business.id, mode: "ALL" }),
+                });
+                const json = await res.json().catch(() => ({}));
+                setReminderNotice(json.message || "Reminders checked.");
+              } finally {
+                setSendingReminders(false);
+              }
+            }}
+            className="px-4 py-2.5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 text-xs font-mono font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <Mail className="w-3.5 h-3.5 text-[#046A38]" />
+            <span>
+              {sendingReminders
+                ? "Sending..."
+                : hasAutomatedReminders
+                ? "Send Reminders & Follow-Ups"
+                : "Reminders (Premium)"}
+            </span>
+          </button>
+
           <Link
             href={business?.slug ? `/book/${business.slug}` : "/app/settings"}
             target={business?.slug ? "_blank" : "_self"}
@@ -468,6 +509,12 @@ export default function AppointmentsPage() {
           </Link>
         </div>
       </div>
+
+      {reminderNotice && (
+        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium">
+          {reminderNotice}
+        </div>
+      )}
 
       {is300LimitReached && (
         <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

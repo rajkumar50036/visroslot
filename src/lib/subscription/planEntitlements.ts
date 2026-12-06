@@ -29,7 +29,9 @@ export interface PlanEntitlements {
     customerCrm: boolean;
     unlimitedBookings: boolean;
     advancedAnalytics: boolean;
+    advancedCrm: boolean;
     staffWorkloadReports: boolean;
+    automatedNotifications: boolean;
     prioritySupport: boolean;
   };
 }
@@ -137,7 +139,9 @@ export function resolvePlanEntitlements(params: {
       customerCrm: publicBookingUnlocked,
       unlimitedBookings: publicBookingUnlocked && (isBusiness || isFounder),
       advancedAnalytics: publicBookingUnlocked && (isBusiness || isFounder),
+      advancedCrm: publicBookingUnlocked && (isBusiness || isFounder),
       staffWorkloadReports: publicBookingUnlocked && (isBusiness || isFounder),
+      automatedNotifications: publicBookingUnlocked && (isBusiness || isFounder),
       prioritySupport: publicBookingUnlocked && (isBusiness || isFounder),
     },
   };
@@ -645,5 +649,51 @@ export async function verifyAndSyncBusinessPaymentState(params: {
     subscription: sub,
     userData: syncedUser,
     entitlements,
+  };
+}
+
+/**
+ * Shared Server Guard: Enforces Premium (₹999 Business Suite) feature access on backend APIs.
+ * Starter (₹499 Professional) and unpaid/paused accounts are rejected cleanly.
+ */
+export async function checkBusinessPremiumAccess(
+  db: any,
+  businessId: string
+): Promise<{
+  allowed: boolean;
+  entitlements: PlanEntitlements;
+  business: Record<string, any> | null;
+  reason?: string;
+}> {
+  const busDoc = await db.collection("businesses").doc(businessId).get().catch(() => null);
+  const busData = busDoc?.exists ? busDoc.data() || {} : null;
+  const uid = String(busData?.owner_id || busData?.ownerUid || "").trim();
+  const userEmail = busData?.owner_email ? String(busData.owner_email).toLowerCase().trim() : null;
+  const userDoc = uid ? await db.collection("users").doc(uid).get().catch(() => null) : null;
+  const userData = userDoc?.exists ? { uid, ...userDoc.data() } : null;
+
+  const reconciled = await verifyAndSyncBusinessPaymentState({
+    db,
+    uid,
+    userEmail,
+    businessDoc: busDoc?.exists ? busDoc : null,
+    userData,
+    syncRazorpayIfNeeded: false,
+  });
+
+  const ent = reconciled.entitlements;
+  const allowed = Boolean(
+    ent.publicBookingUnlocked && (ent.plan === "business" || ent.isFounder || ent.isLifetimeFree)
+  );
+
+  return {
+    allowed,
+    entitlements: ent,
+    business: reconciled.business,
+    reason: allowed
+      ? undefined
+      : ent.plan !== "business"
+      ? "Available on Premium (₹999/month). Upgrade to unlock."
+      : "Active verified payment required to unlock Premium features.",
   };
 }

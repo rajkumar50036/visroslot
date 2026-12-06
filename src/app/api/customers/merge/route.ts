@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { resolveAuthorizedBusinessMember } from "@/lib/auth/serverAuth";
+import { checkBusinessPremiumAccess } from "@/lib/subscription/planEntitlements";
 import { mergeCustomerProfiles } from "@/lib/crm/customerSync";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,20 @@ export async function POST(req: NextRequest) {
     if (authCheck.memberRole !== "OWNER" && !authCheck.permissions.can_manage_merges) {
       return NextResponse.json(
         { error: "FORBIDDEN", message: "Owner or authorized manager permission required to merge profiles." },
+        { status: 403 }
+      );
+    }
+
+    const prem = await checkBusinessPremiumAccess(db, authCheck.businessId);
+    if (!prem.allowed) {
+      return NextResponse.json(
+        {
+          error: "PREMIUM_PLAN_REQUIRED",
+          upgradeUrl: "/app/subscription?plan=business",
+          message:
+            prem.reason ||
+            "Duplicate profile merging is a Premium CRM feature (₹999/month).",
+        },
         { status: 403 }
       );
     }

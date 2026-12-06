@@ -1097,7 +1097,7 @@ function SubscriptionContent() {
                   Starter Plan (Professional)
                 </h3>
                 <p className="text-sm text-[#161B18]/65 dark:text-[#FAF9F6]/65">
-                  For solo professionals and small teams
+                  Book &amp; manage appointments · For solo &amp; small teams
                 </p>
               </div>
               <div className="flex items-baseline gap-1">
@@ -1115,11 +1115,15 @@ function SubscriptionContent() {
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
-                  <span>Dedicated booking link &amp; scannable QR code</span>
+                  <span>Public booking link, QR code &amp; break management</span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
-                  <span>Atomic conflict prevention &amp; reminders</span>
+                  <span>Customer directory, visit history &amp; basic analytics</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
+                  <span>Email &amp; phone support</span>
                 </li>
               </ul>
             </div>
@@ -1166,7 +1170,7 @@ function SubscriptionContent() {
                   Premium Business Suite
                 </h3>
                 <p className="text-sm text-[#161B18]/65 dark:text-[#FAF9F6]/65">
-                  For growing salons, clinics &amp; multi-staff studios
+                  Manage the entire business · Salons, clinics &amp; studios
                 </p>
               </div>
               <div className="flex items-baseline gap-2 flex-wrap">
@@ -1192,15 +1196,23 @@ function SubscriptionContent() {
               <ul className="space-y-2.5 text-sm text-[#161B18]/80 dark:text-[#FAF9F6]/80">
                 <li className="flex items-start gap-2.5">
                   <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
-                  <span className="font-semibold">Unlimited appointments (no monthly cutoff)</span>
+                  <span className="font-semibold">Unlimited bookings &amp; up to 10 staff members</span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
-                  <span>Up to 10 staff members &amp; team sync</span>
+                  <span>Staff-wise performance dashboard &amp; workload metrics</span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
-                  <span>Customer CRM ledger &amp; revenue analytics</span>
+                  <span>Advanced CRM (private staff notes, tags &amp; profile merge)</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
+                  <span>Revenue, cancellation &amp; no-show analytics + CSV/PDF export</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check className="w-4 h-4 text-[#123C30] dark:text-[#C6A15B] shrink-0 mt-0.5" />
+                  <span>Automated email reminders, follow-ups &amp; priority support</span>
                 </li>
               </ul>
             </div>

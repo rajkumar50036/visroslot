@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { resolveAuthorizedBusinessMember } from "@/lib/auth/serverAuth";
+import { checkBusinessPremiumAccess } from "@/lib/subscription/planEntitlements";
 import {
   computeAppointmentStats,
   generateCustomerCode,
@@ -47,7 +48,7 @@ export async function GET(
     const tz = String(authCheck.business?.timezone || "Asia/Kolkata");
     const todayStr = resolveTodayDateString(tz);
 
-    const [apptsSnap, verSnap] = await Promise.all([
+    const [apptsSnap, verSnap, premAccess] = await Promise.all([
       db
         .collection("appointments")
         .where("business_id", "==", authCheck.businessId)
@@ -58,6 +59,7 @@ export async function GET(
         .where("customer_id", "==", customerId)
         .get()
         .catch(() => ({ docs: [] })),
+      checkBusinessPremiumAccess(db, authCheck.businessId),
     ]);
 
     const custPhoneNorm = normalizeCustomerPhone(custData.normalized_phone || custData.phone);
@@ -153,6 +155,7 @@ export async function GET(
       },
       appointments,
       verifications,
+      entitlements: premAccess.entitlements,
     });
   } catch (err: any) {
     console.error("[Customer Detail GET Error]:", err);
@@ -210,6 +213,19 @@ export async function PATCH(
       updatePayload.photo_url = body.photo_url;
     }
     if (Array.isArray(body.tags)) {
+      const prem = await checkBusinessPremiumAccess(db, authCheck.businessId);
+      if (!prem.allowed) {
+        return NextResponse.json(
+          {
+            error: "PREMIUM_PLAN_REQUIRED",
+            upgradeUrl: "/app/subscription?plan=business",
+            message:
+              prem.reason ||
+              "Customer tagging & segmentation require the Premium plan (₹999/month).",
+          },
+          { status: 403 }
+        );
+      }
       updatePayload.tags = body.tags
         .map((t: any) => stripDangerousMarkup(String(t || ""), 40))
         .filter(Boolean)

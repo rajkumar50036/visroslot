@@ -768,6 +768,11 @@ export default function Pricing() {
 
   const comparisonFeatures = [
     {
+      name: "Plan focus",
+      starter: "Book & manage appointments",
+      premium: "Manage the entire business",
+    },
+    {
       name: "Staff members",
       starter: "Up to 3 staff",
       premium: "Up to 10 staff",
@@ -783,24 +788,34 @@ export default function Pricing() {
       premium: "Included",
     },
     {
-      name: "Calendar & schedule matrix",
+      name: "Appointment calendar & break setup",
       starter: "Included",
       premium: "Included",
     },
     {
-      name: "Customer directory & history",
-      starter: "Standard",
-      premium: "Advanced with private notes",
-    },
-    {
-      name: "Working hours & break setup",
+      name: "Customer directory & visit history",
       starter: "Included",
       premium: "Included",
     },
     {
-      name: "Analytics & reports",
-      starter: "Standard",
-      premium: "Advanced",
+      name: "Advanced CRM (private notes, tags & merge)",
+      starter: "—",
+      premium: "Included",
+    },
+    {
+      name: "Analytics & revenue reports",
+      starter: "Basic summary",
+      premium: "Revenue, no-show & CSV / PDF export",
+    },
+    {
+      name: "Staff-wise performance dashboard",
+      starter: "—",
+      premium: "Included",
+    },
+    {
+      name: "Automated appointment reminders & follow-ups",
+      starter: "—",
+      premium: "Included",
     },
     {
       name: "Support",
@@ -901,7 +916,7 @@ export default function Pricing() {
                 <p className="text-sm text-[#66736A] dark:text-[#A6B5AD]">
                   {billingCycle === "yearly"
                     ? "₹415/mo equivalent · Save ₹1,000 annually"
-                    : "For solo operators & small teams (or ₹4,990/yr billed annually)"}
+                    : "Book & manage appointments · Solo operators & small teams"}
                 </p>
               </div>
 
@@ -912,19 +927,23 @@ export default function Pricing() {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
-                  <span>Up to 300 appointments per month</span>
+                  <span>300 bookings per month</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
-                  <span>Dedicated booking link and QR code</span>
+                  <span>Public booking link &amp; QR code</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
-                  <span>Calendar conflict protection</span>
+                  <span>Appointment calendar &amp; break management</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
-                  <span>Customer directory and booking history</span>
+                  <span>Customer directory &amp; visit history</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
+                  <span>Basic analytics summary &amp; email/phone support</span>
                 </li>
               </ul>
             </div>
@@ -947,11 +966,6 @@ export default function Pricing() {
                   `Start ${subSettings?.trialDurationDays || 7}-Day Free Trial`
                 )}
               </button>
-              <p className="text-xs text-center text-[#66736A] dark:text-[#A6B5AD] tabular-nums">
-                {isOldUser || !(subSettings?.trialEnabled ?? true)
-                  ? `Recurring subscription · Cancel anytime`
-                  : `AutoPay mandate + ₹2 auto-refunded token (5–7 business days) · Up to 10 trial bookings · ₹${billingCycle === "monthly" ? `${Number(subSettings?.starterMonthlyRupees) || 499}/mo` : `${Number(subSettings?.starterYearlyRupees) || 4990}/yr`} starts Day ${(subSettings?.trialDurationDays || 7) + 1}`}
-              </p>
             </div>
           </div>
 
@@ -979,19 +993,15 @@ export default function Pricing() {
                 <p className="text-sm text-[#66736A] dark:text-[#A6B5AD]">
                   {billingCycle === "yearly"
                     ? "₹832/mo equivalent · Save ₹2,000 annually"
-                    : "For growing salons & clinics (or ₹9,990/yr billed annually)"}
+                    : "Manage the entire business · Salons, clinics & multi-staff teams"}
                 </p>
               </div>
 
               <ul className="space-y-3 text-sm text-[#66736A] dark:text-[#A6B5AD] pt-2">
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
-                  <span>Up to 10 staff members with independent hours</span>
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
                   <span className="font-medium text-[#202923] dark:text-[#F2F4F2]">
-                    Unlimited monthly bookings
+                    Up to 10 staff members &amp; unlimited bookings
                   </span>
                 </li>
                 <li className="flex items-center gap-2.5">
@@ -1000,11 +1010,19 @@ export default function Pricing() {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
-                  <span>Revenue, completion &amp; service analytics dashboard</span>
+                  <span>Staff-wise performance &amp; workload dashboard</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
-                  <span>Priority support</span>
+                  <span>Advanced CRM (private staff notes, tags &amp; merge)</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
+                  <span>Revenue, cancellation &amp; no-show reports + CSV/PDF export</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
+                  <span>Automated appointment reminders, follow-ups &amp; priority support</span>
                 </li>
               </ul>
             </div>
@@ -1027,11 +1045,6 @@ export default function Pricing() {
                   `Start ${subSettings?.trialDurationDays || 7}-Day Free Trial`
                 )}
               </button>
-              <p className="text-xs text-center text-[#66736A] dark:text-[#A6B5AD] tabular-nums">
-                {isOldUser || !(subSettings?.trialEnabled ?? true)
-                  ? `Recurring subscription · Cancel anytime`
-                  : `AutoPay mandate + ₹2 auto-refunded token (5–7 business days) · Up to 10 trial bookings · ₹${billingCycle === "monthly" ? `${Number(subSettings?.premiumMonthlyRupees) || 999}/mo` : `${Number(subSettings?.premiumYearlyRupees) || 9990}/yr`} starts Day ${(subSettings?.trialDurationDays || 7) + 1}`}
-              </p>
             </div>
           </div>
         </div>

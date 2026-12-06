@@ -103,6 +103,8 @@ export function CustomerProfileView({
   const [tagsDraft, setTagsDraft] = useState<string[]>([]);
   const [customTagInput, setCustomTagInput] = useState("");
   const [savingTags, setSavingTags] = useState(false);
+  const [hasPremiumCrm, setHasPremiumCrm] = useState(true);
+  const [notesPlanLocked, setNotesPlanLocked] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -129,9 +131,14 @@ export function CustomerProfileView({
       if (detailJson.todayStr) setTodayStr(detailJson.todayStr);
       if (detailJson.memberRole) setMemberRole(detailJson.memberRole);
       if (detailJson.permissions) setPermissions(detailJson.permissions);
+      if (detailJson.entitlements) {
+        setHasPremiumCrm(Boolean(detailJson.entitlements?.features?.advancedCrm));
+      }
 
       if (notesRes.status === 403) {
+        const notesErr = await notesRes.json().catch(() => ({}));
         setNotesDenied(true);
+        setNotesPlanLocked(notesErr.error === "PREMIUM_PLAN_REQUIRED");
         setNotes([]);
         setAudits([]);
       } else if (notesRes.ok) {
@@ -545,8 +552,26 @@ export function CustomerProfileView({
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase text-slate-500">
             <Tag className="w-3.5 h-3.5 text-[#046A38] dark:text-[#C49A46]" />
-            <span>Customer Tags</span>
+            <span>Customer Tags &amp; Segmentation</span>
+            {!hasPremiumCrm && (
+              <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-900 font-bold">
+                Premium ₹999
+              </span>
+            )}
           </div>
+          {!hasPremiumCrm ? (
+            <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-amber-900 dark:text-amber-200">
+                Customer tagging and segmentation require the Premium plan (₹999/month).
+              </span>
+              <Link
+                href="/app/subscription?plan=business"
+                className="px-3 py-1.5 rounded-lg bg-[#046A38] text-white font-semibold text-[11px]"
+              >
+                Upgrade to Premium
+              </Link>
+            </div>
+          ) : (
           <div className="flex flex-wrap items-center gap-1.5">
             {Array.from(new Set([...PRESET_TAGS, ...tagsDraft])).map((tag) => {
               const active = tagsDraft.includes(tag);
@@ -589,6 +614,7 @@ export function CustomerProfileView({
               />
             </div>
           </div>
+          )}
         </div>
       </div>
 
@@ -745,10 +771,27 @@ export function CustomerProfileView({
         {notesLoading ? (
           <div className="py-6 text-center text-xs text-slate-400">Loading private notes...</div>
         ) : notesDenied ? (
-          <div className="p-4 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 text-xs text-slate-500 flex items-center gap-2">
-            <Lock className="w-4 h-4 text-amber-500 shrink-0" />
-            <span>Your staff role does not have permission to access private customer notes.</span>
-          </div>
+          notesPlanLocked ? (
+            <div className="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200">
+                <Lock className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>
+                  Private staff notes &amp; note audit trails are available on the <strong>Premium plan (₹999/month)</strong>.
+                </span>
+              </div>
+              <Link
+                href="/app/subscription?plan=business"
+                className="px-3.5 py-1.5 rounded-lg bg-[#046A38] text-white font-semibold text-[11px]"
+              >
+                Upgrade to ₹999 Plan
+              </Link>
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 text-xs text-slate-500 flex items-center gap-2">
+              <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>Your staff role does not have permission to access private customer notes.</span>
+            </div>
+          )
         ) : (
           <>
             {(memberRole === "OWNER" || permissions.can_add_notes) && (

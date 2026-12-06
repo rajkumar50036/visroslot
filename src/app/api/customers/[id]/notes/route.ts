@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { resolveAuthorizedBusinessMember } from "@/lib/auth/serverAuth";
+import { checkBusinessPremiumAccess } from "@/lib/subscription/planEntitlements";
 import { stripDangerousMarkup } from "@/lib/privacy/dpdpEngine";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,18 @@ async function loadAuthorizedCustomerForNotes(
   });
   if (!authCheck.authorized) {
     return { ok: false as const, status: authCheck.status, error: authCheck.error };
+  }
+
+  const prem = await checkBusinessPremiumAccess(db, authCheck.businessId);
+  if (!prem.allowed) {
+    return {
+      ok: false as const,
+      status: 403,
+      error: "PREMIUM_PLAN_REQUIRED",
+      message:
+        prem.reason ||
+        "Private customer notes are a Premium CRM feature (₹999/month). Upgrade to unlock.",
+    };
   }
 
   const custDoc = await db.collection("customers").doc(customerId).get();
@@ -48,7 +61,10 @@ export async function GET(
       searchParams.get("businessId")
     );
     if (!ctx.ok) {
-      return NextResponse.json({ error: ctx.error }, { status: ctx.status });
+      return NextResponse.json(
+        { error: ctx.error, ...(ctx.message ? { message: ctx.message, upgradeUrl: "/app/subscription?plan=business" } : {}) },
+        { status: ctx.status }
+      );
     }
 
     const { db, authCheck } = ctx;
@@ -133,7 +149,10 @@ export async function POST(
       typeof body.businessId === "string" ? body.businessId : undefined
     );
     if (!ctx.ok) {
-      return NextResponse.json({ error: ctx.error }, { status: ctx.status });
+      return NextResponse.json(
+        { error: ctx.error, ...(ctx.message ? { message: ctx.message, upgradeUrl: "/app/subscription?plan=business" } : {}) },
+        { status: ctx.status }
+      );
     }
 
     const { db, authCheck } = ctx;
@@ -218,7 +237,10 @@ export async function PATCH(
       typeof body.businessId === "string" ? body.businessId : undefined
     );
     if (!ctx.ok) {
-      return NextResponse.json({ error: ctx.error }, { status: ctx.status });
+      return NextResponse.json(
+        { error: ctx.error, ...(ctx.message ? { message: ctx.message, upgradeUrl: "/app/subscription?plan=business" } : {}) },
+        { status: ctx.status }
+      );
     }
 
     const { db, authCheck } = ctx;

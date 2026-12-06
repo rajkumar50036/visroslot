@@ -33,6 +33,9 @@ import type { PlanEntitlements } from "@/lib/subscription/planEntitlements";
 
 export default function StaffManagementPage() {
   const [staffList, setStaffList] = useState<Staff[]>([]);
+  const [staffPerfMap, setStaffPerfMap] = useState<
+    Record<string, { totalAppointments: number; completed: number; revenue: number }>
+  >({});
   const [business, setBusiness] = useState<Business | null>(null);
   const [entitlements, setEntitlements] = useState<PlanEntitlements | null>(null);
   const [loading, setLoading] = useState(true);
@@ -102,6 +105,27 @@ export default function StaffManagementPage() {
                 setStaffList(sJson.staff);
               }
             }
+          }
+
+          if (userCtx.entitlements?.features?.staffWorkloadReports) {
+            authFetch(`/api/analytics/report?businessId=${encodeURIComponent(activeBusId)}&range=ALL_TIME`, {
+              cache: "no-store",
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((d) => {
+                if (Array.isArray(d?.staffPerformance)) {
+                  const map: Record<string, { totalAppointments: number; completed: number; revenue: number }> = {};
+                  for (const sp of d.staffPerformance) {
+                    map[sp.staffId] = {
+                      totalAppointments: sp.totalAppointments || 0,
+                      completed: sp.completed || 0,
+                      revenue: sp.revenue || 0,
+                    };
+                  }
+                  setStaffPerfMap(map);
+                }
+              })
+              .catch(() => {});
           }
         }
       }
@@ -323,6 +347,22 @@ export default function StaffManagementPage() {
                     <div className="flex items-center gap-2">
                       <Phone className="w-3.5 h-3.5 text-navy-400 shrink-0" />
                       <span>{s.phone}</span>
+                    </div>
+                  )}
+                  {entitlements?.features?.staffWorkloadReports && staffPerfMap[s.id] && (
+                    <div className="pt-2 mt-2 border-t border-navy-100 grid grid-cols-3 gap-1.5 text-[10px] font-mono">
+                      <div className="p-1.5 rounded-lg bg-navy-50 text-center">
+                        <div className="text-navy-400">BOOKED</div>
+                        <div className="font-bold text-navy-950">{staffPerfMap[s.id].totalAppointments}</div>
+                      </div>
+                      <div className="p-1.5 rounded-lg bg-emerald-50 text-center">
+                        <div className="text-emerald-600">DONE</div>
+                        <div className="font-bold text-emerald-800">{staffPerfMap[s.id].completed}</div>
+                      </div>
+                      <div className="p-1.5 rounded-lg bg-amber-50 text-center">
+                        <div className="text-amber-700">VALUE</div>
+                        <div className="font-bold text-amber-900">₹{staffPerfMap[s.id].revenue.toLocaleString("en-IN")}</div>
+                      </div>
                     </div>
                   )}
                 </div>

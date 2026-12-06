@@ -19,6 +19,8 @@ import {
   Crown,
   Lock,
   ArrowRight,
+  Download,
+  Printer,
 } from "lucide-react";
 import {
   BarChart,
@@ -46,6 +48,19 @@ export default function AnalyticsPage() {
   const [business, setBusiness] = useState<Business | null>(null);
   const [entitlements, setEntitlements] = useState<PlanEntitlements | null>(null);
   const [isBusinessPlan, setIsBusinessPlan] = useState(false);
+  const [staffPerformance, setStaffPerformance] = useState<
+    Array<{
+      staffId: string;
+      staffName: string;
+      totalAppointments: number;
+      completed: number;
+      cancelled: number;
+      noShow: number;
+      revenue: number;
+    }>
+  >([]);
+  const [busiestDays, setBusiestDays] = useState<Array<{ day: string; count: number; revenue: number }>>([]);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   useEffect(() => {
     async function loadAnalyticsData() {
@@ -120,6 +135,53 @@ export default function AnalyticsPage() {
 
     loadAnalyticsData();
   }, []);
+
+  useEffect(() => {
+    if (!isBusinessPlan || !business?.id) {
+      setStaffPerformance([]);
+      setBusiestDays([]);
+      return;
+    }
+    let cancelled = false;
+    authFetch(`/api/analytics/report?businessId=${encodeURIComponent(business.id)}&range=${dateRange}`, {
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d?.success) {
+          setStaffPerformance(Array.isArray(d.staffPerformance) ? d.staffPerformance : []);
+          setBusiestDays(Array.isArray(d.busiestDays) ? d.busiestDays : []);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isBusinessPlan, business?.id, dateRange]);
+
+  const handleDownloadCsvReport = async () => {
+    if (!business?.id || !isBusinessPlan) return;
+    setExportingCsv(true);
+    try {
+      const res = await authFetch(
+        `/api/analytics/report?businessId=${encodeURIComponent(business.id)}&range=${dateRange}&format=csv`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) return;
+      const csvText = await res.text();
+      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `visroslot-report-${new Date().toISOString().split("T")[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } finally {
+      setExportingCsv(false);
+    }
+  };
 
   const getApptPrice = (a: any) => {
     return Number(a.service_price) || Number(a.price) || 0;
@@ -296,21 +358,44 @@ export default function AnalyticsPage() {
           </p>
         </div>
 
-        {/* Date Range Selector */}
-        <div className="inline-flex items-center p-1 rounded-2xl bg-white border border-navy-200 shadow-sm self-start md:self-auto">
-          {(["THIS_WEEK", "THIS_MONTH", "ALL_TIME"] as const).map((cycle) => (
-            <button
-              key={cycle}
-              onClick={() => setDateRange(cycle)}
-              className={`px-4 py-1.5 rounded-xl text-xs font-mono font-bold transition-all ${
-                dateRange === cycle
-                  ? "bg-navy-950 text-gold-400 shadow-sm"
-                  : "text-navy-600 hover:text-navy-950 hover:bg-navy-50"
-              }`}
-            >
-              {cycle.replace("_", " ")}
-            </button>
-          ))}
+        {/* Date Range Selector & Export */}
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+          {isBusinessPlan && (
+            <>
+              <button
+                type="button"
+                onClick={handleDownloadCsvReport}
+                disabled={exportingCsv}
+                className="px-3.5 py-2 rounded-xl bg-white border border-navy-200 text-xs font-mono font-bold text-navy-900 hover:bg-navy-50 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5 text-[#046A38]" />
+                <span>{exportingCsv ? "Exporting..." : "Export CSV / Excel"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => typeof window !== "undefined" && window.print()}
+                className="px-3.5 py-2 rounded-xl bg-white border border-navy-200 text-xs font-mono font-bold text-navy-900 hover:bg-navy-50 inline-flex items-center gap-1.5 cursor-pointer print:hidden"
+              >
+                <Printer className="w-3.5 h-3.5 text-[#C49A46]" />
+                <span>Save PDF</span>
+              </button>
+            </>
+          )}
+          <div className="inline-flex items-center p-1 rounded-2xl bg-white border border-navy-200 shadow-sm">
+            {(["THIS_WEEK", "THIS_MONTH", "ALL_TIME"] as const).map((cycle) => (
+              <button
+                key={cycle}
+                onClick={() => setDateRange(cycle)}
+                className={`px-4 py-1.5 rounded-xl text-xs font-mono font-bold transition-all ${
+                  dateRange === cycle
+                    ? "bg-navy-950 text-gold-400 shadow-sm"
+                    : "text-navy-600 hover:text-navy-950 hover:bg-navy-50"
+                }`}
+              >
+                {cycle.replace("_", " ")}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -332,13 +417,19 @@ export default function AnalyticsPage() {
         <div className="p-6 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-xs font-mono uppercase text-navy-500">
             <span>Booked Service Value</span>
-            <TrendingUp className="w-4 h-4 text-emerald-600" />
+            {isBusinessPlan ? (
+              <TrendingUp className="w-4 h-4 text-emerald-600" />
+            ) : (
+              <Lock className="w-4 h-4 text-amber-600" />
+            )}
           </div>
           <div className="font-display text-3xl sm:text-4xl font-black text-navy-950">
-            ₹{bookedServiceValue.toLocaleString("en-IN")}
+            {isBusinessPlan ? `₹${bookedServiceValue.toLocaleString("en-IN")}` : "Premium Only"}
           </div>
           <p className="text-[11px] text-navy-400 font-mono">
-            Sum of confirmed & completed appointments
+            {isBusinessPlan
+              ? "Sum of confirmed & completed appointments"
+              : "Upgrade to ₹999 Premium for revenue reports"}
           </p>
         </div>
 
@@ -358,13 +449,19 @@ export default function AnalyticsPage() {
         <div className="p-6 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-xs font-mono uppercase text-navy-500">
             <span>Average Booking Value</span>
-            <IndianRupee className="w-4 h-4 text-navy-700" />
+            {isBusinessPlan ? (
+              <IndianRupee className="w-4 h-4 text-navy-700" />
+            ) : (
+              <Lock className="w-4 h-4 text-amber-600" />
+            )}
           </div>
           <div className="font-display text-3xl sm:text-4xl font-black text-navy-950">
-            ₹{averageBookingValue.toLocaleString("en-IN")}
+            {isBusinessPlan ? `₹${averageBookingValue.toLocaleString("en-IN")}` : "Premium Only"}
           </div>
           <p className="text-[11px] text-navy-400 font-mono">
-            Value per active client appointment
+            {isBusinessPlan
+              ? "Value per active client appointment"
+              : "Available on Premium (₹999/month)"}
           </p>
         </div>
 
@@ -518,6 +615,81 @@ export default function AnalyticsPage() {
           </div>
         </div>
       </div>
+      )}
+
+      {isBusinessPlan && (staffPerformance.length > 0 || busiestDays.length > 0) && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-8 p-6 sm:p-8 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-navy-100">
+              <div>
+                <h3 className="font-display text-lg font-black uppercase text-navy-950">
+                  Staff-Wise Performance &amp; Revenue
+                </h3>
+                <p className="text-xs text-navy-500">
+                  Appointment distribution, completions, no-shows &amp; value per specialist
+                </p>
+              </div>
+              <span className="text-[11px] font-mono font-bold text-[#046A38] bg-emerald-50 px-3 py-1 rounded-full">
+                Premium Insight
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-navy-100 uppercase font-mono text-navy-500">
+                    <th className="py-2.5 pr-3">Specialist</th>
+                    <th className="py-2.5 px-3 text-right">Bookings</th>
+                    <th className="py-2.5 px-3 text-right">Completed</th>
+                    <th className="py-2.5 px-3 text-right">No-Show / Canc</th>
+                    <th className="py-2.5 pl-3 text-right">Revenue</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-navy-100">
+                  {staffPerformance.map((sp) => (
+                    <tr key={sp.staffId}>
+                      <td className="py-2.5 pr-3 font-bold text-navy-950">{sp.staffName}</td>
+                      <td className="py-2.5 px-3 text-right font-mono">{sp.totalAppointments}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-semibold">
+                        {sp.completed}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono text-amber-700">
+                        {sp.noShow} / {sp.cancelled}
+                      </td>
+                      <td className="py-2.5 pl-3 text-right font-mono font-bold text-navy-950">
+                        ₹{sp.revenue.toLocaleString("en-IN")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="lg:col-span-4 p-6 sm:p-8 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-4">
+            <div className="pb-3 border-b border-navy-100">
+              <h3 className="font-display text-lg font-black uppercase text-navy-950">
+                Busiest Days
+              </h3>
+              <p className="text-xs text-navy-500">Peak weekdays by appointment demand</p>
+            </div>
+            <div className="space-y-2.5">
+              {busiestDays.slice(0, 7).map((bd) => (
+                <div
+                  key={bd.day}
+                  className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-navy-50/50 border border-navy-100"
+                >
+                  <span className="font-bold text-navy-900">{bd.day}</span>
+                  <div className="flex items-center gap-3 font-mono">
+                    <span className="text-navy-600">{bd.count} apts</span>
+                    <span className="font-bold text-[#046A38]">
+                      ₹{bd.revenue.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { resolveAuthorizedBusinessMember } from "@/lib/auth/serverAuth";
+import { checkBusinessPremiumAccess } from "@/lib/subscription/planEntitlements";
 import { stripDangerousMarkup } from "@/lib/privacy/dpdpEngine";
 import {
   computeAppointmentStats,
@@ -58,9 +59,10 @@ export async function GET(req: NextRequest) {
     const tz = String(business?.timezone || "Asia/Kolkata");
     const todayStr = resolveTodayDateString(tz);
 
-    const [custSnap, apptsSnap] = await Promise.all([
+    const [custSnap, apptsSnap, premAccess] = await Promise.all([
       db.collection("customers").where("business_id", "==", businessId).get(),
       db.collection("appointments").where("business_id", "==", businessId).get(),
+      checkBusinessPremiumAccess(db, businessId),
     ]);
 
     const rawAppts: Array<Record<string, any>> = apptsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
@@ -237,6 +239,7 @@ export async function GET(req: NextRequest) {
     const q = (searchParams.get("search") || "").toLowerCase().trim();
     const qDigits = normalizeCustomerPhone(q) || q.replace(/\D/g, "");
     const filter = (searchParams.get("filter") || "all").toLowerCase();
+    const tagFilter = (searchParams.get("tag") || "").trim();
     const sortBy = (searchParams.get("sort") || "recent").toLowerCase();
 
     const filtered = enriched.filter((c) => {
@@ -247,6 +250,13 @@ export async function GET(req: NextRequest) {
       if (filter === "verified" && !c.phone_verified) return false;
       if (filter === "unverified" && c.phone_verified) return false;
       if (filter === "merge_pending" && !c.pending_merge_candidate) return false;
+      if (
+        tagFilter &&
+        premAccess.allowed &&
+        !(Array.isArray(c.tags) && c.tags.some((t: string) => t.toLowerCase() === tagFilter.toLowerCase()))
+      ) {
+        return false;
+      }
 
       if (!q) return true;
       const matchesName = (c.full_name || "").toLowerCase().includes(q);
@@ -278,6 +288,7 @@ export async function GET(req: NextRequest) {
       todayStr,
       memberRole,
       permissions,
+      entitlements: premAccess.entitlements,
       kpis,
       customers: filtered,
     });

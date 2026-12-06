@@ -85,6 +85,8 @@ export default function CustomersPage() {
     "all" | "new" | "returning" | "recent" | "upcoming" | "merge_pending"
   >("all");
   const [sortBy, setSortBy] = useState<"recent" | "visits" | "name">("recent");
+  const [tagFilter, setTagFilter] = useState<string>("");
+  const [hasPremiumCrm, setHasPremiumCrm] = useState<boolean>(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createForm, setCreateForm] = useState({ full_name: "", phone: "", email: "", notes: "" });
@@ -102,6 +104,9 @@ export default function CustomersPage() {
       }
       setCustomers(data.customers || []);
       if (data.kpis) setKpis(data.kpis);
+      if (data.entitlements) {
+        setHasPremiumCrm(Boolean(data.entitlements?.features?.advancedCrm));
+      }
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to load customer records.");
     } finally {
@@ -124,6 +129,9 @@ export default function CustomersPage() {
       if (segmentFilter === "recent" && !c.recently_active) return false;
       if (segmentFilter === "upcoming" && c.upcoming_appointments === 0) return false;
       if (segmentFilter === "merge_pending" && !c.pending_merge_candidate) return false;
+      if (tagFilter && hasPremiumCrm && !(Array.isArray((c as any).tags) && (c as any).tags.includes(tagFilter))) {
+        return false;
+      }
 
       if (!q) return true;
       const matchesName = (c.full_name || "").toLowerCase().includes(q);
@@ -146,7 +154,7 @@ export default function CustomersPage() {
       );
     });
     return list;
-  }, [customers, searchQuery, segmentFilter, sortBy]);
+  }, [customers, searchQuery, segmentFilter, sortBy, tagFilter, hasPremiumCrm]);
 
   const handleExportCsv = () => {
     const exportList = filteredCustomers.length > 0 ? filteredCustomers : customers;
@@ -325,16 +333,39 @@ export default function CustomersPage() {
           ))}
         </div>
 
-        <select
-          aria-label="Sort customers"
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as any)}
-          className="px-3 py-1.5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-[#046A38]"
-        >
-          <option value="recent">Sort: Most Recent Activity</option>
-          <option value="visits">Sort: Most Appointments</option>
-          <option value="name">Sort: Customer Name (A-Z)</option>
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          {hasPremiumCrm ? (
+            <select
+              aria-label="Filter by customer tag"
+              value={tagFilter}
+              onChange={(e) => setTagFilter(e.target.value)}
+              className="px-3 py-1.5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-[#046A38]"
+            >
+              <option value="">All CRM Tags</option>
+              <option value="VIP">Tag: VIP</option>
+              <option value="Regular">Tag: Regular</option>
+              <option value="High-Value">Tag: High-Value</option>
+              <option value="Follow-Up">Tag: Follow-Up</option>
+            </select>
+          ) : (
+            <Link
+              href="/app/subscription?plan=business"
+              className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold hover:bg-amber-100"
+            >
+              Unlock Tags &amp; Notes (₹999 Premium)
+            </Link>
+          )}
+          <select
+            aria-label="Sort customers"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as any)}
+            className="px-3 py-1.5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-[#046A38]"
+          >
+            <option value="recent">Sort: Most Recent Activity</option>
+            <option value="visits">Sort: Most Appointments</option>
+            <option value="name">Sort: Customer Name (A-Z)</option>
+          </select>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">

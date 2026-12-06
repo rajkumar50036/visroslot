@@ -209,11 +209,18 @@ export async function POST(request: Request) {
     const cleanDetails = stripDangerousMarkup(validated.details, 1500);
     const timestamp = new Date().toISOString();
 
-    // Check Identity Verification (Cryptographically verified session email match OR verified email OTP)
+    // Check Identity Verification (Cryptographically verified session email/phone match OR verified email OTP)
     const authUser = await resolveAuthenticatedUser(request, db);
+    const verifiedTokenPhone = String(authUser?.phoneNumber || "")
+      .replace(/\D/g, "")
+      .slice(-10);
     let sessionVerified = false;
     let verifiedUid: string | null = null;
-    if (authUser && authUser.email === cleanEmail) {
+    if (
+      authUser &&
+      (authUser.email === cleanEmail ||
+        (cleanPhone.length === 10 && verifiedTokenPhone === cleanPhone))
+    ) {
       sessionVerified = true;
       verifiedUid = authUser.uid;
     }

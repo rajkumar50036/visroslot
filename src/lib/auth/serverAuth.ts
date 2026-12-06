@@ -7,6 +7,7 @@ export const USER_SIG_COOKIE = "visroslot_user_sig";
 export interface AuthenticatedUser {
   uid: string;
   email: string;
+  phoneNumber?: string;
   isPlatformOwner: boolean;
   authSource: "firebase_id_token" | "signed_user_cookie" | "signed_admin_cookie";
   userData: Record<string, any> | null;
@@ -64,7 +65,7 @@ function getCookieValue(req: Request | NextRequest, name: string): string | unde
  */
 export async function verifyFirebaseIdToken(
   idToken?: string | null
-): Promise<{ uid: string; email: string; emailVerified: boolean } | null> {
+): Promise<{ uid: string; email: string; emailVerified: boolean; phoneNumber: string } | null> {
   if (!idToken || typeof idToken !== "string") return null;
   const trimmed = idToken.trim();
   // Firebase ID Tokens are strictly 3-segment JWTs; raw UIDs are immediately rejected.
@@ -97,6 +98,7 @@ export async function verifyFirebaseIdToken(
       uid: String(fbUser.localId),
       email: String(fbUser.email || "").toLowerCase().trim(),
       emailVerified: Boolean(fbUser.emailVerified),
+      phoneNumber: String(fbUser.phoneNumber || "").trim(),
     };
   } catch {
     return null;
@@ -118,6 +120,7 @@ export async function resolveAuthenticatedUser(
   const authHeader = req.headers.get("authorization") || "";
   let verifiedUid: string | null = null;
   let tokenEmail = "";
+  let tokenPhoneNumber = "";
   let tokenIssuedAtSec: number | null = null;
   let authSource: AuthenticatedUser["authSource"] | null = null;
 
@@ -127,6 +130,7 @@ export async function resolveAuthenticatedUser(
     if (verifiedToken) {
       verifiedUid = verifiedToken.uid;
       tokenEmail = verifiedToken.email;
+      tokenPhoneNumber = verifiedToken.phoneNumber || "";
       authSource = "firebase_id_token";
     }
   }
@@ -194,6 +198,7 @@ export async function resolveAuthenticatedUser(
   return {
     uid: verifiedUid,
     email: resolvedEmail,
+    phoneNumber: tokenPhoneNumber,
     isPlatformOwner,
     authSource,
     userData,

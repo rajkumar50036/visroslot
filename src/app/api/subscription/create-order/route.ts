@@ -174,7 +174,7 @@ export async function POST(req: NextRequest) {
           const currentPlan = activeSubData.plan || activeSubData.plan_id;
           const isUpgrading = currentPlan === "professional" && targetPlan === "business";
 
-          if (isValid && !isUpgrading && !activeSubData.cancel_at_cycle_end) {
+          if (isValid && !isUpgrading && !activeSubData.cancel_at_cycle_end && !allowPlanSwitch && !reauthorizeMandate) {
             return NextResponse.json({
               success: true,
               alreadySubscribed: true,

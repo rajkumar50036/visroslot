@@ -4,6 +4,13 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import {
+  completeFirebaseEmailLinkVerification,
+  confirmFirebasePhoneOtp,
+  sendFirebaseEmailLinkVerification,
+  sendFirebasePhoneOtp,
+} from "@/lib/firebase/firebaseOtp";
+import type { ConfirmationResult } from "firebase/auth";
 import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
 import {
@@ -61,9 +68,28 @@ export function PrivacyRequestsCentre() {
   const [sendingOtp, setSendingOtp] = useState(false);
   const [otpStatus, setOtpStatus] = useState<OtpVerificationStatus>("idle");
   const [signedInEmail, setSignedInEmail] = useState<string>("");
+  const [firebaseEmailLinkSent, setFirebaseEmailLinkSent] = useState(false);
+  const [firebasePhoneConfirmation, setFirebasePhoneConfirmation] =
+    useState<ConfirmationResult | null>(null);
+  const [sendingSmsOtp, setSendingSmsOtp] = useState(false);
+  const [firebaseVerifiedToken, setFirebaseVerifiedToken] = useState<string | null>(null);
+  const [firebaseVerifiedPhone, setFirebaseVerifiedPhone] = useState<string>("");
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const { auth } = getFirebaseClient();
+    if (typeof window !== "undefined") {
+      completeFirebaseEmailLinkVerification(window.location.href)
+        .then((res) => {
+          if (res?.idToken) {
+            setFirebaseVerifiedToken(res.idToken);
+            setSignedInEmail(res.email);
+            setEmail(res.email);
+            setInfoMessage(`Verified ${res.email} via Firebase email link.`);
+          }
+        })
+        .catch(() => {});
+    }
     if (!auth) return;
     const unsub = auth.onAuthStateChanged((user) => {
       const userEmail = (user?.email || "").trim().toLowerCase();
@@ -196,6 +222,8 @@ export function PrivacyRequestsCentre() {
     }
     setSendingOtp(true);
     setError(null);
+    setInfoMessage(null);
+    setFirebaseEmailLinkSent(false);
     try {
       const res = await fetch("/api/privacy/request", {
         method: "POST",
@@ -203,14 +231,56 @@ export function PrivacyRequestsCentre() {
         body: JSON.stringify({ action: "request-verification-code", email: email.trim() }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to dispatch code");
-      setOtpSent(true);
+      if (res.ok) {
+        setFirebasePhoneConfirmation(null);
+        setOtpSent(true);
+        return;
+      }
+
+      // Server mail provider not configured -> fall back to built-in Firebase Email Link verification
+      if (res.status === 503 && typeof window !== "undefined") {
+        await sendFirebaseEmailLinkVerification(email.trim(), window.location.href);
+        setOtpSent(false);
+        setFirebaseEmailLinkSent(true);
+        setInfoMessage(
+          `Verification link dispatched via Firebase to ${email.trim()}. Open your email inbox and click the link to verify immediately.`
+        );
+        return;
+      }
+
+      throw new Error(data.error || "Failed to dispatch verification");
     } catch (err: any) {
       setOtpSent(false);
       setOtpStatus("idle");
-      setError(err.message || "Could not dispatch verification code.");
+      setError(err.message || "Could not dispatch verification.");
     } finally {
       setSendingOtp(false);
+    }
+  };
+
+  const handleRequestFirebaseSmsOtp = async () => {
+    const cleanDigits = phone.replace(/\D/g, "");
+    if (cleanDigits.length < 10) {
+      setError("Enter a valid 10-digit mobile number before requesting Firebase SMS OTP.");
+      return;
+    }
+    setSendingSmsOtp(true);
+    setError(null);
+    setInfoMessage(null);
+    try {
+      const { confirmationResult, e164Phone } = await sendFirebasePhoneOtp(
+        phone.trim(),
+        "privacy-firebase-recaptcha"
+      );
+      setFirebasePhoneConfirmation(confirmationResult);
+      setVerificationCode("");
+      setOtpStatus("idle");
+      setOtpSent(true);
+      setInfoMessage(`6-digit SMS OTP dispatched via Firebase to ${e164Phone}.`);
+    } catch (err: any) {
+      setError(err.message || "Could not send Firebase SMS OTP.");
+    } finally {
+      setSendingSmsOtp(false);
     }
   };
 
@@ -236,24 +306,60 @@ export function PrivacyRequestsCentre() {
       setOtpStatus("verifying");
     }
     try {
-      const res = await authFetch("/api/privacy/request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          requestType,
-          fullName: fullName.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
-          details: details.trim(),
-          identityAffirmed,
-          verificationCode: verificationCode.trim() || undefined,
-          correctedName: correctedName.trim() || undefined,
-          correctedPhone: correctedPhone.trim() || undefined,
-        }),
-      });
+      let tokenOverride = firebaseVerifiedToken;
+      let otpCodePayload: string | undefined = verificationCode.trim() || undefined;
+
+      // Verify Firebase 6-digit SMS OTP cleanly before submitting
+      if (firebasePhoneConfirmation && verificationCode.trim().length === 6) {
+        const verifiedSms = await confirmFirebasePhoneOtp(
+          firebasePhoneConfirmation,
+          verificationCode.trim()
+        );
+        tokenOverride = verifiedSms.idToken;
+        setFirebaseVerifiedToken(verifiedSms.idToken);
+        setFirebaseVerifiedPhone(phone.replace(/\D/g, "").slice(-10));
+        otpCodePayload = undefined;
+      }
+
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (tokenOverride) {
+        headers.Authorization = `Bearer ${tokenOverride}`;
+      }
+
+      const res = await (tokenOverride
+        ? fetch("/api/privacy/request", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              requestType,
+              fullName: fullName.trim(),
+              email: email.trim(),
+              phone: phone.trim(),
+              details: details.trim(),
+              identityAffirmed,
+              verificationCode: otpCodePayload,
+              correctedName: correctedName.trim() || undefined,
+              correctedPhone: correctedPhone.trim() || undefined,
+            }),
+          })
+        : authFetch("/api/privacy/request", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              requestType,
+              fullName: fullName.trim(),
+              email: email.trim(),
+              phone: phone.trim(),
+              details: details.trim(),
+              identityAffirmed,
+              verificationCode: otpCodePayload,
+              correctedName: correctedName.trim() || undefined,
+              correctedPhone: correctedPhone.trim() || undefined,
+            }),
+          }));
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to submit privacy request.");
-      if (otpSent && verificationCode.trim().length > 0) {
+      if (otpSent && (verificationCode.trim().length > 0 || Boolean(tokenOverride))) {
         setOtpStatus("verified");
         await new Promise((r) => setTimeout(r, 1450));
       }
@@ -485,6 +591,15 @@ export function PrivacyRequestsCentre() {
                     </div>
                   )}
 
+                  {infoMessage && (
+                    <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs text-[#046A38] dark:text-[#9EF6B6] flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>{infoMessage}</span>
+                    </div>
+                  )}
+
+                  <div id="privacy-firebase-recaptcha" className="hidden" />
+
                   <div className="grid sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-semibold mb-1">Full Name *</label>
@@ -527,16 +642,38 @@ export function PrivacyRequestsCentre() {
                     </div>
                     <div>
                       <label className="block text-xs font-semibold mb-1">Mobile Number *</label>
-                      <input
-                        type="tel"
-                        required
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="+91 98765 43210"
-                        className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-[#D8DED8] dark:border-[#D8DED8]/20 bg-[#FAF9F3] dark:bg-[#10251D]"
-                      />
+                      <div className="flex gap-2">
+                        <input
+                          type="tel"
+                          required
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="+91 98765 43210"
+                          className="flex-1 px-3.5 py-2.5 text-xs rounded-xl border border-[#D8DED8] dark:border-[#D8DED8]/20 bg-[#FAF9F3] dark:bg-[#10251D]"
+                        />
+                        {firebaseVerifiedPhone &&
+                        phone.replace(/\D/g, "").slice(-10) === firebaseVerifiedPhone ? (
+                          <span className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[#046A38] dark:text-[#9EF6B6] text-[11px] font-bold shrink-0">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>SMS Verified</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={sendingSmsOtp}
+                            onClick={handleRequestFirebaseSmsOtp}
+                            className="px-3 py-2 rounded-xl border border-[#046A38] text-[#046A38] dark:text-[#9EF6B6] text-[11px] font-bold shrink-0 cursor-pointer"
+                          >
+                            {sendingSmsOtp
+                              ? "..."
+                              : firebasePhoneConfirmation
+                                ? "Resend SMS"
+                                : "SMS OTP"}
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    {otpSent && !isSessionEmailVerified && (
+                    {otpSent && !(isSessionEmailVerified && !firebasePhoneConfirmation) && (
                       <div className="sm:col-span-2">
                         <AnimatedOtpVerification
                           length={6}
@@ -546,13 +683,19 @@ export function PrivacyRequestsCentre() {
                             if (otpStatus === "error") setOtpStatus("idle");
                           }}
                           status={otpStatus}
-                          title="Check your email"
-                          subtitle={`Enter the 6-digit verification code sent to ${email || "your email"}.`}
+                          title={firebasePhoneConfirmation ? "Check your phone" : "Check your email"}
+                          subtitle={
+                            firebasePhoneConfirmation
+                              ? `Enter the 6-digit Firebase SMS code sent to ${phone}.`
+                              : `Enter the 6-digit verification code sent to ${email || "your email"}.`
+                          }
                           verifiedTitle="All set"
                           verifiedSubtitle="Your identity is verified."
                           verifiedBadgeText="Confirmed and locked"
-                          onResend={handleRequestOtp}
-                          resending={sendingOtp}
+                          onResend={
+                            firebasePhoneConfirmation ? handleRequestFirebaseSmsOtp : handleRequestOtp
+                          }
+                          resending={firebasePhoneConfirmation ? sendingSmsOtp : sendingOtp}
                           disabled={submitting}
                           compact
                         />

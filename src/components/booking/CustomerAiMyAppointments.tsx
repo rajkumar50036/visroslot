@@ -20,6 +20,11 @@ import {
   AnimatedOtpVerification,
   type OtpVerificationStatus,
 } from "@/components/ui/AnimatedOtpVerification";
+import {
+  confirmFirebasePhoneOtp,
+  sendFirebasePhoneOtp,
+} from "@/lib/firebase/firebaseOtp";
+import type { ConfirmationResult } from "firebase/auth";
 
 interface CustomerAiMyAppointmentsProps {
   business: Business;
@@ -40,6 +45,7 @@ export function CustomerAiMyAppointments({
   const [requestingCode, setRequestingCode] = useState(false);
   const [codeRequested, setCodeRequested] = useState(false);
   const [otpStatus, setOtpStatus] = useState<OtpVerificationStatus>("idle");
+  const [fbConfirmation, setFbConfirmation] = useState<ConfirmationResult | null>(null);
   const [demoOtpNotice, setDemoOtpNotice] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -59,8 +65,27 @@ export function CustomerAiMyAppointments({
 
     setRequestingCode(true);
     setErrorMsg(null);
+    setDemoOtpNotice(null);
 
     try {
+      // Try Firebase Phone SMS OTP first
+      try {
+        const { confirmationResult, e164Phone } = await sendFirebasePhoneOtp(
+          phone.trim(),
+          "appointments-firebase-recaptcha"
+        );
+        setFbConfirmation(confirmationResult);
+        setCodeRequested(true);
+        setDemoOtpNotice(`6-digit SMS verification code sent via Firebase to ${e164Phone}.`);
+        return;
+      } catch (fbErr: any) {
+        // If Firebase Phone Auth is unavailable/disabled, fall back cleanly to server email OTP
+        const fbMsg = String(fbErr?.message || "");
+        if (!/not enabled|unavailable|quota|billing/i.test(fbMsg)) {
+          throw fbErr;
+        }
+      }
+
       const res = await fetch("/api/book/customer-lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -74,6 +99,7 @@ export function CustomerAiMyAppointments({
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || "Failed to send code");
 
+      setFbConfirmation(null);
       setCodeRequested(true);
       if (data.demoCodeNotice) {
         setDemoOtpNotice(data.demoCodeNotice);
@@ -99,6 +125,15 @@ export function CustomerAiMyAppointments({
     }
 
     try {
+      let firebaseIdToken: string | undefined;
+      let otpPayload: string | undefined = otpCode.trim() || undefined;
+
+      if (fbConfirmation && otpCode.trim().length === 6) {
+        const confirmed = await confirmFirebasePhoneOtp(fbConfirmation, otpCode.trim());
+        firebaseIdToken = confirmed.idToken;
+        otpPayload = undefined;
+      }
+
       const res = await fetch("/api/book/customer-lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -106,7 +141,8 @@ export function CustomerAiMyAppointments({
           businessId: business.id,
           phone: phone.trim(),
           bookingReference: bookingRef.trim() || undefined,
-          verificationCode: otpCode.trim() || undefined,
+          verificationCode: otpPayload,
+          firebaseIdToken,
         }),
       });
 
@@ -179,6 +215,7 @@ export function CustomerAiMyAppointments({
           )}
 
           <form onSubmit={handleLookup} className="space-y-4">
+            <div id="appointments-firebase-recaptcha" className="hidden" />
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Mobile Number

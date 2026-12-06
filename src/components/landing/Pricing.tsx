@@ -160,8 +160,6 @@ export default function Pricing() {
                     ).toLowerCase();
                     if (
                       u.lifetime_free === true ||
-                      u.payment_verified === true ||
-                      u.paymentVerified === true ||
                       ["active", "trialing", "authenticated"].includes(uSubSt)
                     ) {
                       setHasActivePlan(true);
@@ -281,8 +279,10 @@ export default function Pricing() {
           cycle: cycleToUse,
           trial: trialMode,
           directPayment: !trialMode,
-          consentAccepted: trialMode ? true : undefined,
-          consentText: trialMode ? consentText : undefined,
+          allowPlanSwitch: true,
+          reauthorizeMandate: true,
+          consentAccepted: true,
+          consentText,
           customerEmail: userEmail || undefined,
           customerPhone: userPhone || undefined,
         }),
@@ -459,17 +459,12 @@ export default function Pricing() {
       (document.cookie.includes("visroslot_session=") ||
         document.cookie.includes("slotora_session="));
 
-    if (!hasSession && !isLoggedIn) {
+      if (!hasSession && !isLoggedIn) {
       router.push(
         `/login?next=${encodeURIComponent(
           `/pricing?plan=${canonicalPlan}&cycle=${billingCycle}`
         )}`
       );
-      return;
-    }
-
-    if (hasActivePlan || serverClassification?.hasActiveSubscription) {
-      router.push("/app/subscription");
       return;
     }
 
@@ -490,11 +485,6 @@ export default function Pricing() {
         cls = await cRes.json();
         setServerClassification(cls);
         if (cls?.isExistingCustomer) setIsOldUser(true);
-        if (cls?.hasActiveSubscription) {
-          setHasActivePlan(true);
-          router.push("/app/subscription");
-          return;
-        }
         if (cls?.settings) setSubSettings(cls.settings);
       }
     } catch {
@@ -510,11 +500,7 @@ export default function Pricing() {
     setCustomerMobile((prev) => prev || userPhone || "");
 
     if (!eligibleTrial) {
-      if ((cls?.settings?.autoPayEnabled ?? subSettings?.autoPayEnabled) === false) {
-        launchRazorpayFlow(canonicalPlan, cycleToUse, false);
-        return;
-      }
-      setFlowModal({ plan: canonicalPlan, step: "AUTOPAY_AUTHORIZATION" });
+      launchRazorpayFlow(canonicalPlan, cycleToUse, false);
       return;
     }
 
@@ -765,10 +751,6 @@ export default function Pricing() {
       !profileLoaded ||
       typeof window === "undefined"
     ) {
-      return;
-    }
-    if (hasActivePlan) {
-      router.replace("/app/overview");
       return;
     }
 

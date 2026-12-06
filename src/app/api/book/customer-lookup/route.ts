@@ -4,6 +4,7 @@ import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { CustomerAppointmentSummary } from "@/types/database";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 import { sendVerificationOtpEmail } from "@/lib/email/sender";
+import { verifyFirebaseIdToken } from "@/lib/auth/serverAuth";
 import { maskEmail } from "@/lib/privacy/dpdpEngine";
 import { recordCustomerContactVerification } from "@/lib/crm/customerSync";
 
@@ -37,7 +38,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { businessId, phone, email, bookingReference, managementToken, verificationCode, action } = body;
+    const {
+      businessId,
+      phone,
+      email,
+      bookingReference,
+      managementToken,
+      verificationCode,
+      firebaseIdToken,
+      action,
+    } = body;
     const cleanPhone = normalizePhone(phone);
 
     if (cleanPhone.length < 10) {
@@ -133,12 +143,21 @@ export async function POST(req: NextRequest) {
     }
 
     // Step 2: Mandatory Verification Guard
-    // Verified if: OTP verified OR managementToken OR strict (bookingReference + phone/email) match
+    // Verified if: Firebase Phone Auth token OR OTP verified OR managementToken OR strict (bookingReference + phone/email) match
     let isVerified = false;
     let verifiedByBookingRefOnly = false;
     let verifiedViaOtp = false;
 
-    if (verificationCode) {
+    if (firebaseIdToken) {
+      const verifiedFb = await verifyFirebaseIdToken(String(firebaseIdToken));
+      const fbPhone = normalizePhone(verifiedFb?.phoneNumber || "");
+      if (verifiedFb && fbPhone && fbPhone === cleanPhone) {
+        isVerified = true;
+        verifiedViaOtp = true;
+      }
+    }
+
+    if (!isVerified && verificationCode) {
       const codeDoc = await db.collection("customer_verification_codes").doc(`${businessId}_${cleanPhone}`).get();
       if (!codeDoc.exists) {
         return NextResponse.json({ error: "INVALID_CODE", message: "No verification code requested." }, { status: 400 });

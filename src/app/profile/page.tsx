@@ -233,7 +233,7 @@ export default function CustomerProfilePage() {
             Account Management
           </span>
           <h1 className="font-display text-2xl sm:text-4xl font-black text-[#10251D] dark:text-[#FFFFFF] mt-1">
-            My Customer Profile
+            My Profile
           </h1>
           <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8] mt-1">
             Manage your personal identity, verified contact information, and appointment records.
@@ -311,12 +311,12 @@ export default function CustomerProfilePage() {
 
             <div>
               <h2 className="font-display text-base font-bold text-[#10251D] dark:text-[#FFFFFF]">
-                {fullName || "Customer"}
+                {fullName || "User"}
               </h2>
               <p className="text-xs text-[#707974] dark:text-[#A7B9AA] truncate max-w-[200px]">{email}</p>
               <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F7F6F0] dark:bg-[#10251D] text-[11px] font-mono font-bold text-[#046A38] dark:text-[#9EF6B6]">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>{role === "OWNER" ? "Business Owner" : "Verified Customer"}</span>
+                <span>{role === "OWNER" ? "Business Owner" : "Verified Account"}</span>
               </div>
             </div>
 

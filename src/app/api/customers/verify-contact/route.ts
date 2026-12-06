@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { resolveAuthorizedBusinessMember } from "@/lib/auth/serverAuth";
+import { resolveAuthorizedBusinessMember, verifyFirebaseIdToken } from "@/lib/auth/serverAuth";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 import { sendVerificationOtpEmail } from "@/lib/email/sender";
 import {
@@ -145,29 +145,42 @@ export async function POST(req: NextRequest) {
 
     if (action === "confirm") {
       const verificationCode = String(body.verificationCode || "").trim();
-      if (!verificationCode) {
-        return NextResponse.json({ error: "CODE_REQUIRED", message: "Please enter the 6-digit verification code." }, { status: 400 });
+      const firebaseIdToken = String(body.firebaseIdToken || "").trim();
+      let verifiedViaFirebaseSms = false;
+
+      if (firebaseIdToken) {
+        const fbUser = await verifyFirebaseIdToken(firebaseIdToken);
+        const fbDigits = String(fbUser?.phoneNumber || "").replace(/\D/g, "").slice(-10);
+        if (fbUser && fbDigits && fbDigits === targetPhone) {
+          verifiedViaFirebaseSms = true;
+        }
       }
 
-      const codeDoc = await db.collection("customer_verification_codes").doc(codeKey).get();
-      if (!codeDoc.exists) {
-        return NextResponse.json({ error: "INVALID_CODE", message: "No active verification request found." }, { status: 400 });
-      }
+      if (!verifiedViaFirebaseSms) {
+        if (!verificationCode) {
+          return NextResponse.json({ error: "CODE_REQUIRED", message: "Please enter the 6-digit verification code." }, { status: 400 });
+        }
 
-      const codeData = codeDoc.data() || {};
-      if (Number(codeData.attempts || 0) >= 5) {
-        return NextResponse.json({ error: "TOO_MANY_ATTEMPTS", message: "Maximum attempts exceeded." }, { status: 429 });
-      }
-      const providedHash = crypto.createHash("sha256").update(verificationCode).digest("hex");
-      if (codeData.code_hash !== providedHash) {
-        await codeDoc.ref.update({ attempts: Number(codeData.attempts || 0) + 1 }).catch(() => {});
-        return NextResponse.json({ error: "INVALID_CODE", message: "Incorrect verification code." }, { status: 400 });
-      }
-      if (new Date(codeData.expires_at) < new Date()) {
-        return NextResponse.json({ error: "EXPIRED_CODE", message: "Verification code expired." }, { status: 400 });
-      }
+        const codeDoc = await db.collection("customer_verification_codes").doc(codeKey).get();
+        if (!codeDoc.exists) {
+          return NextResponse.json({ error: "INVALID_CODE", message: "No active verification request found." }, { status: 400 });
+        }
 
-      await codeDoc.ref.delete().catch(() => {});
+        const codeData = codeDoc.data() || {};
+        if (Number(codeData.attempts || 0) >= 5) {
+          return NextResponse.json({ error: "TOO_MANY_ATTEMPTS", message: "Maximum attempts exceeded." }, { status: 429 });
+        }
+        const providedHash = crypto.createHash("sha256").update(verificationCode).digest("hex");
+        if (codeData.code_hash !== providedHash) {
+          await codeDoc.ref.update({ attempts: Number(codeData.attempts || 0) + 1 }).catch(() => {});
+          return NextResponse.json({ error: "INVALID_CODE", message: "Incorrect verification code." }, { status: 400 });
+        }
+        if (new Date(codeData.expires_at) < new Date()) {
+          return NextResponse.json({ error: "EXPIRED_CODE", message: "Verification code expired." }, { status: 400 });
+        }
+
+        await codeDoc.ref.delete().catch(() => {});
+      }
 
       const verified = await recordCustomerContactVerification(db, {
         businessId,
@@ -175,7 +188,7 @@ export async function POST(req: NextRequest) {
         phone: apptData.customer_phone || targetPhone,
         newPhone: targetPhone,
         email: targetEmail,
-        method: "OTP_EMAIL",
+        method: verifiedViaFirebaseSms ? "OTP_SMS" : "OTP_EMAIL",
       });
 
       await apptDoc.ref.update({

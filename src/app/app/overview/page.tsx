@@ -45,6 +45,7 @@ import { Appointment, Business } from "@/types/database";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { getUserPersonalBusiness, OWNER_EMAIL } from "@/lib/auth/userBusiness";
 import { BookingAlarmManager } from "@/components/dashboard/BookingAlarmManager";
+import { WalkInCustomerQuickBar } from "@/components/customers/WalkInCustomerQuickBar";
 import { LoadingText } from "@/components/ui/LoadingText";
 import {
   buildOwnerDashboardGreeting,
@@ -1600,6 +1601,9 @@ export default function OverviewPage() {
       </div>
       </>
       )}
+
+      {/* Walk-In Customer Save (Offline + Online) & Search by Mobile / Name */}
+      <WalkInCustomerQuickBar businessId={business?.id} />
 
       {/* Today's Live Queue Feed */}
       <div className="p-6 sm:p-7 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-4">

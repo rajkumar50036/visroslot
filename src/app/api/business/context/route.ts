@@ -4,6 +4,7 @@ import { resolveAuthenticatedUser, resolveAuthorizedBusiness } from "@/lib/auth/
 import {
   verifyAndSyncBusinessPaymentState,
 } from "@/lib/subscription/planEntitlements";
+import { checkBusinessBookingQuota } from "@/lib/subscription/quota";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +71,22 @@ export async function GET(req: NextRequest) {
     const subscription = reconciled.subscription;
     const entitlements = reconciled.entitlements;
 
+    let quotaSummary: {
+      currentUsage: number;
+      quota: number | "UNLIMITED";
+      isQuotaReached: boolean;
+    } | null = null;
+    if (business?.id) {
+      const qCheck = await checkBusinessBookingQuota(db, business.id).catch(() => null);
+      if (qCheck) {
+        quotaSummary = {
+          currentUsage: qCheck.currentUsage,
+          quota: qCheck.quota,
+          isQuotaReached: qCheck.isQuotaReached,
+        };
+      }
+    }
+
     let appointments: any[] | undefined;
     let hasServices: boolean | undefined;
     let hasStaff: boolean | undefined;
@@ -91,6 +108,7 @@ export async function GET(req: NextRequest) {
         business,
         subscription,
         entitlements,
+        quotaSummary,
         ...(includeOverview ? { appointments, hasServices, hasStaff } : {}),
       },
       { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }

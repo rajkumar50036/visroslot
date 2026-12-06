@@ -23,6 +23,7 @@ import {
   ExternalLink,
   Copy,
   Unlock,
+  Lock,
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
@@ -376,6 +377,12 @@ function SubscriptionContent() {
       subDaysRemaining > 0
   );
 
+  const isTrialLastOneDay = Boolean(
+    isWithinActiveTrial && trialRemainingMs > 0 && trialRemainingMs <= 86400_000
+  );
+  // Lock plan switching/checkout buttons ONLY during trial (Days 1–6); unlock when <= 1 day left or on original paid plans
+  const isTrialPlanLocked = Boolean(isWithinActiveTrial && !isTrialLastOneDay);
+
   const planName = isFounder
     ? "Founder Lifetime Unlimited"
     : isWithinActiveTrial
@@ -385,6 +392,7 @@ function SubscriptionContent() {
     : "Starter Plan (300 Bookings)";
 
   const executeCheckout = async (targetPlan: "professional" | "business") => {
+    if (isTrialPlanLocked) return;
     setCheckoutLoading(targetPlan);
     setPaymentErrorMessage(null);
     setPaymentSuccessMessage(null);
@@ -522,14 +530,14 @@ function SubscriptionContent() {
   };
 
   useEffect(() => {
-    if (autoPlan && !loading && !checkoutLoading) {
+    if (autoPlan && !loading && !checkoutLoading && !isTrialPlanLocked) {
       const normalizedAuto = autoPlan === "business" ? "business" : "professional";
       if (isPaymentVerifiedActive && normalizedAuto === currentPlan) {
         return;
       }
       executeCheckout(normalizedAuto);
     }
-  }, [autoPlan, loading, isPaymentVerifiedActive, currentPlan]);
+  }, [autoPlan, loading, isPaymentVerifiedActive, currentPlan, isTrialPlanLocked]);
 
   const handleSyncMandate = async () => {
     if (!business?.id) return;
@@ -852,9 +860,9 @@ function SubscriptionContent() {
         </div>
       </div>
 
-      {/* Complete Subscription, Trial Eligibility & ₹2 Verification Refund Details */}
+      {/* Subscription & Trial Details */}
       {!isFounder && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6">
           <div className="rounded-2xl border border-[#E6EBE5] dark:border-[#243630] bg-white dark:bg-[#14201C] p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
@@ -974,19 +982,33 @@ function SubscriptionContent() {
                 <button
                   type="button"
                   onClick={() => setConfirmPlanModal({ targetPlan: "business" })}
-                  disabled={changingPlanLoading}
-                  className="px-3.5 py-2 rounded-xl bg-[#046A38] hover:bg-[#03542C] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                  disabled={changingPlanLoading || isTrialPlanLocked}
+                  className="px-3.5 py-2 rounded-xl bg-[#046A38] hover:bg-[#03542C] text-white text-xs font-semibold cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
                 >
-                  {changingPlanLoading ? "Updating..." : "Upgrade to Business Plan"}
+                  {isTrialPlanLocked && <Lock className="w-3.5 h-3.5" />}
+                  <span>
+                    {isTrialPlanLocked
+                      ? "Plan Locked During Trial (Unlocks Last 24h)"
+                      : changingPlanLoading
+                      ? "Updating..."
+                      : "Upgrade to Business Plan"}
+                  </span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setConfirmPlanModal({ targetPlan: "professional" })}
-                  disabled={changingPlanLoading}
-                  className="px-3.5 py-2 rounded-xl border border-[#E6EBE5] dark:border-[#243630] hover:bg-[#FAF9F6] dark:hover:bg-[#192823] text-xs font-semibold cursor-pointer disabled:opacity-60"
+                  disabled={changingPlanLoading || isTrialPlanLocked}
+                  className="px-3.5 py-2 rounded-xl border border-[#E6EBE5] dark:border-[#243630] hover:bg-[#FAF9F6] dark:hover:bg-[#192823] text-xs font-semibold cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
                 >
-                  {changingPlanLoading ? "Updating..." : "Downgrade to Starter Plan"}
+                  {isTrialPlanLocked && <Lock className="w-3.5 h-3.5" />}
+                  <span>
+                    {isTrialPlanLocked
+                      ? "Plan Locked During Trial (Unlocks Last 24h)"
+                      : changingPlanLoading
+                      ? "Updating..."
+                      : "Downgrade to Starter Plan"}
+                  </span>
                 </button>
               )}
               <button
@@ -998,49 +1020,6 @@ function SubscriptionContent() {
                 Update Payment Details
               </button>
             </div>
-          </div>
-
-          <div className="rounded-2xl border border-[#E6EBE5] dark:border-[#243630] bg-white dark:bg-[#14201C] p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
-                ₹2 Verification &amp; Refund Status
-              </h3>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                {classificationData?.verificationSummary?.refundStatusLabel ||
-                  autopayVerification?.refund_status_label ||
-                  (autopayVerification ? "Refund Initiated" : "No ₹2 Verification Required")}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
-                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Verification Amount</div>
-                <div className="font-semibold text-sm mt-0.5">₹2 INR</div>
-              </div>
-              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
-                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Payment Status</div>
-                <div className="font-semibold text-sm mt-0.5">
-                  {classificationData?.verificationSummary?.paymentStatus ||
-                    (autopayVerification?.verification_payment_ref ? "Verification Payment Successful" : "Existing Direct Account")}
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
-                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Refund Amount &amp; Type</div>
-                <div className="font-semibold mt-0.5">₹2 Full Automatic Refund</div>
-              </div>
-              <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
-                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Refund Reference ID</div>
-                <div className="font-mono font-semibold mt-0.5 truncate">
-                  {classificationData?.verificationSummary?.refundReferenceId ||
-                    autopayVerification?.automatic_refund_ref ||
-                    autopayVerification?.refund_id ||
-                    "—"}
-                </div>
-              </div>
-            </div>
-            <p className="text-[11px] text-[#161B18]/60 dark:text-[#FAF9F6]/60">
-              Refund initiation happens immediately after ₹2 verification. Final bank-account credit timing depends on Razorpay, UPI, and your bank.
-            </p>
           </div>
         </div>
       )}
@@ -1146,15 +1125,21 @@ function SubscriptionContent() {
               <button
                 type="button"
                 onClick={() => executeCheckout("professional")}
-                disabled={checkoutLoading !== null}
+                disabled={checkoutLoading !== null || isTrialPlanLocked}
                 className="w-full py-3 px-5 rounded-lg bg-[#161B18] dark:bg-[#243630] hover:opacity-90 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {checkoutLoading === "professional" ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
+                ) : isTrialPlanLocked ? (
+                  <Lock className="w-4 h-4" />
                 ) : (
                   <CreditCard className="w-4 h-4" />
                 )}
-                <span>Pay ₹{billingCycle === "monthly" ? "499" : "4,990"} via Razorpay</span>
+                <span>
+                  {isTrialPlanLocked
+                    ? "Plan Locked During Trial (Unlocks Last 24h)"
+                    : `Pay ₹${billingCycle === "monthly" ? "499" : "4,990"} via Razorpay`}
+                </span>
               </button>
             )}
           </div>
@@ -1226,24 +1211,28 @@ function SubscriptionContent() {
               <button
                 type="button"
                 onClick={() => executeCheckout("business")}
-                disabled={checkoutLoading !== null}
+                disabled={checkoutLoading !== null || isTrialPlanLocked}
                 className="w-full py-3 px-5 rounded-lg bg-[#123C30] hover:bg-[#0E2F26] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {checkoutLoading === "business" ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
+                ) : isTrialPlanLocked ? (
+                  <Lock className="w-4 h-4 text-[#C6A15B]" />
                 ) : (
                   <Crown className="w-4 h-4 text-[#C6A15B]" />
                 )}
                 <span>
-                  {eligibleForUpgradeCredit ? "Upgrade to Business — Pay ₹" : "Pay ₹"}
-                  {billingCycle === "monthly"
-                    ? eligibleForUpgradeCredit
-                      ? "500"
-                      : "999"
-                    : eligibleForUpgradeCredit
-                    ? "5,000"
-                    : "9,990"}{" "}
-                  {eligibleForUpgradeCredit ? "Difference" : "via Razorpay"}
+                  {isTrialPlanLocked
+                    ? "Plan Locked During Trial (Unlocks Last 24h)"
+                    : `${eligibleForUpgradeCredit ? "Upgrade to Business — Pay ₹" : "Pay ₹"}${
+                        billingCycle === "monthly"
+                          ? eligibleForUpgradeCredit
+                            ? "500"
+                            : "999"
+                          : eligibleForUpgradeCredit
+                          ? "5,000"
+                          : "9,990"
+                      } ${eligibleForUpgradeCredit ? "Difference" : "via Razorpay"}`}
                 </span>
               </button>
             )}

@@ -208,7 +208,7 @@ export async function POST(req: NextRequest) {
     }
 
     const nowIso = new Date().toISOString();
-    const canonicalBase = (process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.pages.dev").replace(/\/+$/, "");
+    const canonicalBase = (process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.com").replace(/\/+$/, "");
     const bookingUrl = `${canonicalBase}/book/${cleanSlug}`;
 
     // 3. Resolve plan and subscription details

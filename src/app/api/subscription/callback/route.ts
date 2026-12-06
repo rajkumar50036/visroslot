@@ -11,7 +11,7 @@ import {
 import { resolveTrustedPlanPricing } from "@/lib/subscription/autopayLifecycle";
 
 const CANONICAL_BASE_URL =
-  process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.pages.dev";
+  process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.com";
 
 /**
  * Razorpay Subscription Direct Callback Route

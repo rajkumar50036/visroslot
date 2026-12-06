@@ -69,6 +69,26 @@ async function verifyEdgeSignedToken(token?: string | null): Promise<boolean> {
 
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const host = (request.headers.get("host") || request.nextUrl.host || "").split(":")[0].toLowerCase();
+  const ua = request.headers.get("user-agent") || "";
+  const isLegacyOrWwwHost =
+    host === "www.visroslot.com" ||
+    host === "visroslot.pages.dev" ||
+    host === "app.visroslot.workers.dev";
+
+  // Redirect web visitors & search bots cleanly from www / pages.dev / workers.dev -> https://visroslot.com
+  // Preserves /api/*, /auth/*, /downloads/*, and native Android/Electron WebView shells.
+  if (
+    isLegacyOrWwwHost &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    !pathname.startsWith("/api/") &&
+    !pathname.startsWith("/auth/") &&
+    !pathname.startsWith("/downloads/") &&
+    !/VisroSlotAndroid|Electron/i.test(ua)
+  ) {
+    const targetUrl = new URL(pathname + request.nextUrl.search, "https://visroslot.com");
+    return NextResponse.redirect(targetUrl, 301);
+  }
 
   // 1. Redirect legacy /dashboard routes to /login if unauthenticated, else /app routes
   if (pathname === "/dashboard" || pathname.startsWith("/dashboard/")) {
@@ -176,17 +196,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/super-admin/:path*",
-    "/admin/legal",
-    "/admin/legal/:path*",
-    "/platform/:path*",
-    "/dashboard/:path*",
-    "/app/:path*",
-    "/onboarding/:path*",
-    "/onboarding",
-    "/create-business-profile",
-    "/login",
-    "/signup",
-    "/register",
+    "/((?!api/|_next/static|_next/image|downloads/|assets/|favicon\\.ico|favicon\\.png|icon-192\\.png|icon-512\\.png|apple-touch-icon\\.png|manifest\\.json|sw\\.js|robots\\.txt|sitemap\\.xml).*)",
   ],
 };

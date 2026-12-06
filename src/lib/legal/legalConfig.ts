@@ -65,7 +65,7 @@ export const DEFAULT_LEGAL_SETTINGS: LegalSettingsData = {
   grievanceOfficerPersonalPhone: "",
   grievanceOfficerPersonalEmail: "",
   contactPhone: "",
-  websiteUrl: "https://visroslot.pages.dev",
+  websiteUrl: "https://visroslot.com",
   effectiveDate: "2026-12-06",
   lastUpdatedDate: "2026-12-06",
   policyVersion: "v2.0",

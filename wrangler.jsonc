@@ -23,7 +23,7 @@
     }
   ],
   "vars": {
-    "NEXT_PUBLIC_APP_URL": "https://visroslot.pages.dev",
+    "NEXT_PUBLIC_APP_URL": "https://visroslot.com",
     "NEXT_PUBLIC_FIREBASE_API_KEY": "AIzaSyDi1cHQO9OIuPJlr2qdERVJOjtp8sTv75c",
     "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN": "visroslot.firebaseapp.com",
     "NEXT_PUBLIC_FIREBASE_PROJECT_ID": "visroslot",

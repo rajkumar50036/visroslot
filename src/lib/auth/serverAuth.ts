@@ -214,6 +214,8 @@ export function verifySameOrigin(req: Request | NextRequest): boolean {
   try {
     const originHost = new URL(origin).host.toLowerCase();
     const allowedHosts = new Set([
+      "visroslot.com",
+      "www.visroslot.com",
       "visroslot.pages.dev",
       "app.visroslot.workers.dev",
       "localhost:3000",

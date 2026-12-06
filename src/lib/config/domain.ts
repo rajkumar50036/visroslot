@@ -8,7 +8,7 @@ export function getPlatformBaseUrl(): string {
   if (typeof window !== "undefined" && window.location?.origin) {
     return window.location.origin;
   }
-  return process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.pages.dev";
+  return process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.com";
 }
 
 export function getPlatformDisplayHost(): string {

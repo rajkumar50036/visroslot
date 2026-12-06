@@ -51,8 +51,8 @@ export async function GET() {
       releaseTitle: String(active?.releaseTitle || `VISROSLOT v${webVersion}`),
       releaseNotes: String(active?.releaseNotes || VISRO_APP_VERSION.notes),
       updatedAt: String(active?.updatedAt || VISRO_APP_VERSION.updatedAt),
-      pcDownloadUrl: `https://visroslot.pages.dev${VISRO_APP_VERSION.pcDownloadPath}`,
-      androidDownloadUrl: `https://visroslot.pages.dev${VISRO_APP_VERSION.androidDownloadPath}`,
+      pcDownloadUrl: `https://visroslot.com${VISRO_APP_VERSION.pcDownloadPath}`,
+      androidDownloadUrl: `https://visroslot.com${VISRO_APP_VERSION.androidDownloadPath}`,
     },
     {
       headers: {

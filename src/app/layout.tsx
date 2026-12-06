@@ -30,10 +30,13 @@ export const viewport: Viewport = {
   maximumScale: 5,
 };
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.pages.dev";
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.com";
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
+  alternates: {
+    canonical: "/",
+  },
   title: {
     default: "VISROSLOT — Online Appointment Scheduling & CRM",
     template: "%s | VISROSLOT",
@@ -78,7 +81,7 @@ export const metadata: Metadata = {
   verification: {
     google:
       process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ||
-      "9wOp26rXqaGiy1Hfxi4Td13UsnhfybgCR7JmR7Aes8s",
+      "qj45erdvHFYdJqEha48j-SGOM1Jpyu78nnwptwPBbT4",
   },
   manifest: "/manifest.json",
   icons: {
@@ -116,6 +119,16 @@ export default function RootLayout({
             __html: JSON.stringify({
               "@context": "https://schema.org",
               "@graph": [
+                {
+                  "@type": "WebSite",
+                  "@id": `${APP_URL}/#website`,
+                  name: "VISROSLOT",
+                  alternateName: ["VisroSlot", "Visro Slot"],
+                  url: `${APP_URL}/`,
+                  publisher: {
+                    "@id": `${APP_URL}/#organization`,
+                  },
+                },
                 {
                   "@type": "Organization",
                   "@id": `${APP_URL}/#organization`,

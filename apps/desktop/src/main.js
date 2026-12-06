@@ -7,6 +7,8 @@ const INITIAL_URL = `${PROD_ORIGIN}/?app=pc`;
 const FALLBACK_URL = `${FALLBACK_ORIGIN}/?app=pc`;
 
 const TRUSTED_HOST_PATTERNS = [
+  "visroslot.com",
+  "www.visroslot.com",
   "visroslot.pages.dev",
   ".visroslot.pages.dev",
   "app.visroslot.workers.dev",

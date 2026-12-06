@@ -47,7 +47,7 @@ public class MainActivity extends BridgeActivity {
             settings.setDomStorageEnabled(true);
             String currentUa = settings.getUserAgentString();
             if (currentUa != null && !currentUa.contains("VisroSlotAndroid")) {
-                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.15");
+                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.16");
             }
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface
@@ -130,7 +130,7 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onPageFinished(WebView view, String url) {
                     super.onPageFinished(view, url);
-                    if (url != null && (url.contains("visroslot.pages.dev") || url.contains("app.visroslot.workers.dev"))) {
+                    if (url != null && (url.contains("visroslot.com") || url.contains("visroslot.pages.dev") || url.contains("app.visroslot.workers.dev"))) {
                         triedWorkersFallback = false;
                     }
                 }
@@ -298,6 +298,8 @@ public class MainActivity extends BridgeActivity {
             String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
             String path = uri.getPath() != null ? uri.getPath().toLowerCase() : "";
             boolean allowed = "https".equals(scheme) && (
+                    "visroslot.com".equals(host) ||
+                    "www.visroslot.com".equals(host) ||
                     "visroslot.pages.dev".equals(host) ||
                     "app.visroslot.workers.dev".equals(host) ||
                     "visroslot.firebaseapp.com".equals(host) ||

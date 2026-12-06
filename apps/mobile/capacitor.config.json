@@ -7,6 +7,8 @@
     "androidScheme": "https",
     "errorPath": "offline.html",
     "allowNavigation": [
+      "visroslot.com",
+      "www.visroslot.com",
       "visroslot.pages.dev",
       "*.visroslot.pages.dev",
       "app.visroslot.workers.dev",
@@ -22,7 +24,7 @@
     "allowMixedContent": false,
     "captureInput": true,
     "webContentsDebuggingEnabled": false,
-    "appendUserAgent": "VisroSlotAndroid/2.3.15"
+    "appendUserAgent": "VisroSlotAndroid/2.3.16"
   },
   "plugins": {
     "SplashScreen": {

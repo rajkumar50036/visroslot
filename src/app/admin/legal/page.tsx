@@ -513,27 +513,58 @@ export default function AdminLegalManagementPage() {
           </div>
         )}
 
-        {/* TAB 2: EDITABLE LEGAL ENTITY DETAILS */}
+        {/* TAB 2: EDITABLE LEGAL OPERATOR & CONFIDENTIAL GRIEVANCE RECORDS */}
         {tab === "details" && (
           <form onSubmit={handleSaveSettings} className="p-6 rounded-2xl bg-white border border-slate-200 space-y-5">
             <div className="pb-3 border-b border-slate-100">
               <h2 className="font-display text-lg font-bold text-slate-900">
-                Registered Legal Entity &amp; Contact Configuration
+                Service Operator, Business Registration &amp; Grievance Channel
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                All mandatory fields are verified against placeholders before legal updates can be published.
+                Keep legal operator status accurate. Personal Grievance Officer contact details are stored privately in admin-only records and are never published on public pages.
               </p>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="font-bold text-slate-900">Business Registration Status</div>
+                  <p className="text-slate-600 mt-0.5">
+                    {settings.isRegisteredEntity
+                      ? "Registered Legal Entity enabled — official entity name, registration number, and office address will be shown."
+                      : "Unregistered SaaS Business — operates under the VISRO SLOT brand without claiming Pvt. Ltd. / LLP corporate status."}
+                  </p>
+                </div>
+                <select
+                  value={settings.isRegisteredEntity ? "registered" : "unregistered"}
+                  onChange={(e) => {
+                    const registered = e.target.value === "registered";
+                    setSettings({
+                      ...settings,
+                      isRegisteredEntity: registered,
+                      registrationType: registered
+                        ? settings.registrationType && settings.registrationType !== "Unregistered SaaS Business"
+                          ? settings.registrationType
+                          : "Private Limited Company"
+                        : "Unregistered SaaS Business",
+                    });
+                  }}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
+                >
+                  <option value="unregistered">Unregistered SaaS Business (Brand: VISRO SLOT)</option>
+                  <option value="registered">Registered Legal Entity (Future Incorporation)</option>
+                </select>
+              </div>
             </div>
 
             <div className="grid sm:grid-cols-2 gap-4 text-xs">
               <div>
-                <label className="block font-semibold mb-1">Legal Business / Entity Name *</label>
+                <label className="block font-semibold mb-1">Public Brand Name *</label>
                 <input
                   type="text"
                   required
-                  value={settings.entityName || ""}
-                  onChange={(e) => setSettings({ ...settings, entityName: e.target.value })}
-                  placeholder="Registered entity name"
+                  value={settings.brandName || "VISRO SLOT"}
+                  onChange={(e) => setSettings({ ...settings, brandName: e.target.value })}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
                 />
               </div>
@@ -547,19 +578,46 @@ export default function AdminLegalManagementPage() {
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
                 />
               </div>
-              <div className="sm:col-span-2">
-                <label className="block font-semibold mb-1">Registered Business Address *</label>
-                <input
-                  type="text"
-                  required
-                  value={settings.registeredAddress || ""}
-                  onChange={(e) => setSettings({ ...settings, registeredAddress: e.target.value })}
-                  placeholder="Full registered office address in India"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
-                />
-              </div>
+
+              {settings.isRegisteredEntity && (
+                <>
+                  <div>
+                    <label className="block font-semibold mb-1">Legal Entity / Company Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={settings.entityName || ""}
+                      onChange={(e) => setSettings({ ...settings, entityName: e.target.value })}
+                      placeholder="Official registered business name"
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">Entity Type &amp; Registration Number (Optional)</label>
+                    <input
+                      type="text"
+                      value={settings.registrationNumber || ""}
+                      onChange={(e) => setSettings({ ...settings, registrationNumber: e.target.value })}
+                      placeholder="e.g. CIN / LLPIN / Udyam / GSTIN"
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold mb-1">Registered Office Address *</label>
+                    <input
+                      type="text"
+                      required
+                      value={settings.registeredAddress || ""}
+                      onChange={(e) => setSettings({ ...settings, registeredAddress: e.target.value })}
+                      placeholder="Full registered office address in India"
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
+                    />
+                  </div>
+                </>
+              )}
+
               <div>
-                <label className="block font-semibold mb-1">Support Email *</label>
+                <label className="block font-semibold mb-1">Official Support Email *</label>
                 <input
                   type="email"
                   required
@@ -569,7 +627,7 @@ export default function AdminLegalManagementPage() {
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Privacy Contact Email *</label>
+                <label className="block font-semibold mb-1">Official Privacy Contact Email *</label>
                 <input
                   type="email"
                   required
@@ -579,20 +637,19 @@ export default function AdminLegalManagementPage() {
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Grievance Officer Name *</label>
+                <label className="block font-semibold mb-1">Public Official Grievance Channel Name *</label>
                 <input
                   type="text"
                   required
-                  value={settings.grievanceOfficerName || ""}
+                  value={settings.officialGrievanceChannel || "VISRO SLOT Privacy & Grievance Desk"}
                   onChange={(e) =>
-                    setSettings({ ...settings, grievanceOfficerName: e.target.value })
+                    setSettings({ ...settings, officialGrievanceChannel: e.target.value })
                   }
-                  placeholder="Designated Grievance Officer full name"
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Grievance Officer Email *</label>
+                <label className="block font-semibold mb-1">Official Grievance Channel Email *</label>
                 <input
                   type="email"
                   required
@@ -600,16 +657,6 @@ export default function AdminLegalManagementPage() {
                   onChange={(e) =>
                     setSettings({ ...settings, grievanceOfficerEmail: e.target.value })
                   }
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">Contact Phone *</label>
-                <input
-                  type="text"
-                  required
-                  value={settings.contactPhone || ""}
-                  onChange={(e) => setSettings({ ...settings, contactPhone: e.target.value })}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
                 />
               </div>
@@ -622,6 +669,51 @@ export default function AdminLegalManagementPage() {
                   onChange={(e) => setSettings({ ...settings, effectiveDate: e.target.value })}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
                 />
+              </div>
+
+              <div className="sm:col-span-2 mt-2 p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-3">
+                <div className="font-bold text-emerald-950 flex items-center gap-2">
+                  <Lock className="w-3.5 h-3.5 text-emerald-700" />
+                  Private Grievance Officer Record (Admin-Only — Never Published)
+                </div>
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-semibold mb-1 text-slate-700">Officer Full Name (Private)</label>
+                    <input
+                      type="text"
+                      value={settings.grievanceOfficerName || ""}
+                      onChange={(e) =>
+                        setSettings({ ...settings, grievanceOfficerName: e.target.value })
+                      }
+                      placeholder="Stored privately for compliance"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1 text-slate-700">Private Personal Phone</label>
+                    <input
+                      type="text"
+                      value={settings.grievanceOfficerPersonalPhone || ""}
+                      onChange={(e) =>
+                        setSettings({ ...settings, grievanceOfficerPersonalPhone: e.target.value })
+                      }
+                      placeholder="Never published publicly"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1 text-slate-700">Private Personal Email</label>
+                    <input
+                      type="email"
+                      value={settings.grievanceOfficerPersonalEmail || ""}
+                      onChange={(e) =>
+                        setSettings({ ...settings, grievanceOfficerPersonalEmail: e.target.value })
+                      }
+                      placeholder="Never published publicly"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                    />
+                  </div>
+                </div>
               </div>
               <div>
                 <label className="block font-semibold mb-1">

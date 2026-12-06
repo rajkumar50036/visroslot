@@ -5,8 +5,10 @@ import {
   containsUnfinishedPlaceholder,
   DEFAULT_LEGAL_SETTINGS,
   getDefaultLegalDocuments,
+  isEntityRegistered,
   LegalDocumentData,
   LegalDocumentKey,
+  loadAdminLegalSettings,
   loadPublishedLegalState,
   validateLegalDetailsForPublish,
 } from "@/lib/legal/legalConfig";
@@ -33,9 +35,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
   }
 
-  const [{ settings, documents }, docsSnap, versionsSnap, reqSnap, incSnap, accSnap, retSnap] =
+  const [{ documents }, adminSettings, docsSnap, versionsSnap, reqSnap, incSnap, accSnap, retSnap] =
     await Promise.all([
       loadPublishedLegalState(db),
+      loadAdminLegalSettings(db),
       db.collection("legal_documents").get().catch(() => ({ docs: [] })),
       db.collection("legal_document_versions").get().catch(() => ({ docs: [] })),
       db.collection("privacy_requests").get().catch(() => ({ docs: [] })),
@@ -43,6 +46,7 @@ export async function GET(req: NextRequest) {
       db.collection("legal_acceptances").get().catch(() => ({ docs: [] })),
       db.collection("retention_configs").doc("global").get().catch(() => null),
     ]);
+  const settings = adminSettings;
 
   // Attach any stored drafts
   const drafts: Partial<Record<LegalDocumentKey, LegalDocumentData>> = {};
@@ -153,19 +157,41 @@ export async function POST(req: NextRequest) {
 
     if (action === "save_legal_settings") {
       const incoming = body.settings || {};
-      const nextSettings = {
+      const registeredFlag =
+        typeof incoming.isRegisteredEntity === "boolean"
+          ? incoming.isRegisteredEntity
+          : isEntityRegistered(incoming);
+
+      const publicSettings = {
         ...DEFAULT_LEGAL_SETTINGS,
         brandName: stripDangerousMarkup(incoming.brandName || "VISRO SLOT", 120),
-        entityName: stripDangerousMarkup(incoming.entityName || "", 200),
-        registeredAddress: stripDangerousMarkup(incoming.registeredAddress || "", 400),
+        isRegisteredEntity: registeredFlag,
+        registrationType: registeredFlag
+          ? stripDangerousMarkup(incoming.registrationType || "Registered Legal Entity", 100)
+          : "Unregistered SaaS Business",
+        registrationNumber: registeredFlag
+          ? stripDangerousMarkup(incoming.registrationNumber || "", 100)
+          : "",
+        entityName: registeredFlag
+          ? stripDangerousMarkup(incoming.entityName || "", 200)
+          : "",
+        registeredAddress: registeredFlag
+          ? stripDangerousMarkup(incoming.registeredAddress || "", 400)
+          : "",
         supportEmail: stripDangerousMarkup(incoming.supportEmail || "", 150).toLowerCase(),
         privacyEmail: stripDangerousMarkup(incoming.privacyEmail || "", 150).toLowerCase(),
-        grievanceOfficerName: stripDangerousMarkup(incoming.grievanceOfficerName || "", 150),
+        officialGrievanceChannel: stripDangerousMarkup(
+          incoming.officialGrievanceChannel || "VISRO SLOT Privacy & Grievance Desk",
+          160
+        ),
+        grievanceOfficerName: "",
+        grievanceOfficerPersonalPhone: "",
+        grievanceOfficerPersonalEmail: "",
         grievanceOfficerEmail: stripDangerousMarkup(
           incoming.grievanceOfficerEmail || "",
           150
         ).toLowerCase(),
-        contactPhone: stripDangerousMarkup(incoming.contactPhone || "", 60),
+        contactPhone: "",
         websiteUrl: stripDangerousMarkup(incoming.websiteUrl || "", 200),
         effectiveDate: stripDangerousMarkup(incoming.effectiveDate || "", 40),
         lastUpdatedDate: stripDangerousMarkup(incoming.lastUpdatedDate || nowIso.slice(0, 10), 40),
@@ -183,7 +209,24 @@ export async function POST(req: NextRequest) {
         updatedBy: auth.email || SUPER_ADMIN_EMAIL,
       };
 
-      const validation = validateLegalDetailsForPublish(nextSettings);
+      const privateOfficerSettings = {
+        grievanceOfficerName: stripDangerousMarkup(incoming.grievanceOfficerName || "", 150),
+        grievanceOfficerPersonalPhone: stripDangerousMarkup(
+          incoming.grievanceOfficerPersonalPhone || "",
+          60
+        ),
+        grievanceOfficerPersonalEmail: stripDangerousMarkup(
+          incoming.grievanceOfficerPersonalEmail || "",
+          150
+        ).toLowerCase(),
+        updatedAt: nowIso,
+        updatedBy: auth.email || SUPER_ADMIN_EMAIL,
+      };
+
+      const validation = validateLegalDetailsForPublish({
+        ...publicSettings,
+        ...privateOfficerSettings,
+      });
       if (!validation.valid) {
         return NextResponse.json(
           {
@@ -195,7 +238,13 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      await db.collection("legal_settings").doc("global").set(nextSettings, { merge: true });
+      await Promise.all([
+        db.collection("legal_settings").doc("global").set(publicSettings, { merge: true }),
+        db
+          .collection("legal_settings")
+          .doc("private_officer")
+          .set(privateOfficerSettings, { merge: true }),
+      ]);
       await logAdminAudit({
         admin_uid: auth.uid,
         admin_email: auth.email || SUPER_ADMIN_EMAIL,
@@ -203,10 +252,16 @@ export async function POST(req: NextRequest) {
         target_type: "system",
         target_record: "legal_settings/global",
         outcome: "SUCCESS",
-        metadata: { policyVersion: nextSettings.policyVersion },
+        metadata: {
+          policyVersion: publicSettings.policyVersion,
+          isRegisteredEntity: registeredFlag,
+        },
       }).catch(() => {});
 
-      return NextResponse.json({ success: true, settings: nextSettings });
+      return NextResponse.json({
+        success: true,
+        settings: { ...publicSettings, ...privateOfficerSettings },
+      });
     }
 
     if (action === "save_document_draft") {

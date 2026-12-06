@@ -27,12 +27,18 @@ export interface LegalDocumentData {
 
 export interface LegalSettingsData {
   brandName: string;
+  isRegisteredEntity?: boolean;
+  registrationType?: string;
+  registrationNumber?: string;
   entityName: string;
   registeredAddress: string;
   supportEmail: string;
   privacyEmail: string;
+  officialGrievanceChannel?: string;
   grievanceOfficerName: string;
   grievanceOfficerEmail: string;
+  grievanceOfficerPersonalPhone?: string;
+  grievanceOfficerPersonalEmail?: string;
   contactPhone: string;
   websiteUrl: string;
   effectiveDate: string;
@@ -46,13 +52,19 @@ export interface LegalSettingsData {
 
 export const DEFAULT_LEGAL_SETTINGS: LegalSettingsData = {
   brandName: "VISRO SLOT",
+  isRegisteredEntity: false,
+  registrationType: "Unregistered SaaS Business",
+  registrationNumber: "",
   entityName: "",
   registeredAddress: "",
   supportEmail: "privacy@visroslot.com",
   privacyEmail: "privacy@visroslot.com",
+  officialGrievanceChannel: "VISRO SLOT Privacy & Grievance Desk",
   grievanceOfficerName: "",
   grievanceOfficerEmail: "privacy@visroslot.com",
-  contactPhone: "+91 93913 54003",
+  grievanceOfficerPersonalPhone: "",
+  grievanceOfficerPersonalEmail: "",
+  contactPhone: "",
   websiteUrl: "https://visroslot.pages.dev",
   effectiveDate: "2026-12-06",
   lastUpdatedDate: "2026-12-06",
@@ -69,23 +81,34 @@ export function containsUnfinishedPlaceholder(value?: string | null): boolean {
   return PLACEHOLDER_REGEX.test(value);
 }
 
+export function isEntityRegistered(settings: Partial<LegalSettingsData>): boolean {
+  if (settings.isRegisteredEntity === true) return true;
+  if (settings.isRegisteredEntity === false) return false;
+  return Boolean(String(settings.entityName ?? "").trim() && String(settings.registeredAddress ?? "").trim());
+}
+
 export function validateLegalDetailsForPublish(settings: Partial<LegalSettingsData>): {
   valid: boolean;
   errors: string[];
 } {
   const errors: string[] = [];
+  const registered = isEntityRegistered(settings);
+
   const requiredFields: Array<{ key: keyof LegalSettingsData; label: string }> = [
-    { key: "entityName", label: "Legal Business / Entity Name" },
-    { key: "registeredAddress", label: "Registered Business Address" },
     { key: "supportEmail", label: "Support Email" },
     { key: "privacyEmail", label: "Privacy Contact Email" },
-    { key: "grievanceOfficerName", label: "Grievance Officer Name" },
-    { key: "grievanceOfficerEmail", label: "Grievance Officer Email" },
-    { key: "contactPhone", label: "Contact Phone" },
+    { key: "grievanceOfficerEmail", label: "Official Grievance Channel Email" },
     { key: "websiteUrl", label: "Website Address" },
     { key: "effectiveDate", label: "Effective Date" },
     { key: "lastUpdatedDate", label: "Last Updated Date" },
   ];
+
+  if (registered) {
+    requiredFields.unshift(
+      { key: "entityName", label: "Registered Legal Entity Name" },
+      { key: "registeredAddress", label: "Registered Office Address" }
+    );
+  }
 
   for (const field of requiredFields) {
     const val = String(settings[field.key] ?? "").trim();
@@ -93,6 +116,18 @@ export function validateLegalDetailsForPublish(settings: Partial<LegalSettingsDa
       errors.push(`${field.label} is required before publishing.`);
     } else if (containsUnfinishedPlaceholder(val)) {
       errors.push(`${field.label} contains an unfinished placeholder.`);
+    }
+  }
+
+  for (const optionalKey of [
+    "entityName",
+    "registeredAddress",
+    "registrationNumber",
+    "grievanceOfficerName",
+  ] as const) {
+    const optionalVal = String(settings[optionalKey] ?? "").trim();
+    if (optionalVal && containsUnfinishedPlaceholder(optionalVal)) {
+      errors.push(`${optionalKey} contains an unfinished placeholder.`);
     }
   }
 
@@ -106,28 +141,48 @@ export function validateLegalDetailsForPublish(settings: Partial<LegalSettingsDa
   return { valid: errors.length === 0, errors };
 }
 
-export function formatLegalDisplayDetails(settings: LegalSettingsData) {
+export function redactPrivateLegalSettings(settings: LegalSettingsData): LegalSettingsData {
   return {
     ...settings,
-    displayEntity: settings.entityName.trim() || "VISRO SLOT (Entity registration pending configuration in /admin/legal)",
+    grievanceOfficerName: "",
+    grievanceOfficerPersonalPhone: "",
+    grievanceOfficerPersonalEmail: "",
+    contactPhone: "",
+  };
+}
+
+export function formatLegalDisplayDetails(settings: LegalSettingsData) {
+  const registered = isEntityRegistered(settings);
+  const officialDesk =
+    (settings.officialGrievanceChannel || "").trim() || "VISRO SLOT Privacy & Grievance Desk";
+  const regNum = (settings.registrationNumber || "").trim();
+
+  return {
+    ...settings,
+    isRegistered: registered,
+    displayEntity:
+      registered && settings.entityName.trim()
+        ? regNum
+          ? `${settings.entityName.trim()} (${regNum})`
+          : settings.entityName.trim()
+        : `${settings.brandName || "VISRO SLOT"} (Unregistered SaaS Business)`,
+    operatorStatusNote:
+      registered && settings.entityName.trim()
+        ? `VISRO SLOT is operated by ${settings.entityName.trim()}${
+            regNum ? ` (Registration: ${regNum})` : ""
+          }.`
+        : "VISRO SLOT is currently an unregistered SaaS business operating under the VISRO SLOT brand name and is not a registered Private Limited company, LLP, or other incorporated corporate entity.",
     displayAddress:
-      settings.registeredAddress.trim() ||
-      "Registered business address pending configuration by VISRO administrator in /admin/legal.",
-    displayGrievanceOfficer:
-      settings.grievanceOfficerName.trim() ||
-      "VISRO SLOT Data Protection & Grievance Desk (officer name pending configuration in /admin/legal)",
-    isEntityComplete: Boolean(
-      settings.entityName.trim() &&
-        settings.registeredAddress.trim() &&
-        settings.grievanceOfficerName.trim()
-    ),
+      registered && settings.registeredAddress.trim() ? settings.registeredAddress.trim() : "",
+    displayGrievanceOfficer: officialDesk,
+    isEntityComplete: true,
   };
 }
 
 export function getDefaultLegalDocuments(
   rawSettings: LegalSettingsData = DEFAULT_LEGAL_SETTINGS
 ): Record<LegalDocumentKey, LegalDocumentData> {
-  const s = formatLegalDisplayDetails(rawSettings);
+  const s = formatLegalDisplayDetails(redactPrivateLegalSettings(rawSettings));
   const ver = s.policyVersion || "v2.0";
   const eff = s.effectiveDate || "2026-12-06";
   const upd = s.lastUpdatedDate || "2026-12-06";
@@ -143,10 +198,10 @@ export function getDefaultLegalDocuments(
     requiresReacceptance: true,
     sections: [
       {
-        heading: "1. Introduction and Acceptance",
+        heading: "1. Introduction and Service Operator Identification",
         body: [
-          `These Terms & Conditions govern access to and use of ${s.brandName} (${s.websiteUrl}), operated by ${s.displayEntity}. By creating an account, booking an appointment, or activating a business workspace, you agree to these Terms.`,
-          "Notice: These documents are structured for DPDP readiness and must be reviewed and finalized with Indian legal counsel alongside completed corporate registration details prior to commercial reliance.",
+          `These Terms & Conditions govern access to and use of ${s.brandName} (${s.websiteUrl}), operated by ${s.displayEntity}. ${s.operatorStatusNote}`,
+          "By creating an account, booking an appointment, or activating a business workspace, you agree to these Terms under applicable Indian law (including the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023). Note: Legal documents should undergo periodic review with qualified Indian legal counsel.",
         ],
       },
       {
@@ -258,9 +313,10 @@ export function getDefaultLegalDocuments(
         ],
       },
       {
-        heading: "19. Third-Party Payment & Communication Services",
+        heading: "19. Payment Disclosures & Third-Party Infrastructure",
         body: [
-          "Payments and mandates run via Razorpay Software Pvt. Ltd.; authentication/database runs on Google Cloud / Firebase; transactional emails dispatch via Resend/Brevo; HTTPS edge delivery runs on Cloudflare.",
+          `SaaS subscription payments, Rs. 2 verification charges/refunds, and recurring UPI AutoPay mandates on ${s.brandName} are processed through Razorpay Software Pvt. Ltd. on behalf of ${s.displayEntity} in accordance with applicable Indian payment and RBI recurring mandate guidelines.`,
+          "Authentication and database services run on Google Cloud / Firebase; transactional emails dispatch via Resend/Brevo; HTTPS edge delivery runs on Cloudflare.",
         ],
       },
       {
@@ -294,9 +350,11 @@ export function getDefaultLegalDocuments(
         ],
       },
       {
-        heading: "25. Contact & Grievance Information",
+        heading: "25. Contact & Official Grievance Information",
         body: [
-          `Support: ${s.supportEmail} | Privacy & Grievance: ${s.grievanceOfficerEmail} | Phone: ${s.contactPhone} | Registered Address: ${s.displayAddress}`,
+          `Service Operator: ${s.displayEntity}`,
+          `Official Support & Privacy Desk: ${s.supportEmail} | Official Grievance Channel (${s.displayGrievanceOfficer}): ${s.grievanceOfficerEmail} | Online Portal: /privacy-requests`,
+          ...(s.displayAddress ? [`Registered Office Address: ${s.displayAddress}`] : []),
         ],
       },
     ],
@@ -361,7 +419,7 @@ export function getDefaultLegalDocuments(
         heading: "E. Your DPDP Data Protection Rights",
         body: [
           "Data Principals can submit verified requests at /privacy-requests for: Access to personal data, Correction/Completion/Updating, Erasure (where eligible), Withdrawal of optional consent, and Grievance Redressal.",
-          `Privacy & Grievance Desk: ${s.displayGrievanceOfficer} (${s.grievanceOfficerEmail}) | Phone: ${s.contactPhone}.`,
+          `Official Privacy & Grievance Channel: ${s.displayGrievanceOfficer} (${s.grievanceOfficerEmail}) | Online Portal: /privacy-requests.`,
         ],
       },
     ],
@@ -458,12 +516,13 @@ export function getDefaultLegalDocuments(
     requiresReacceptance: false,
     sections: [
       {
-        heading: "1. Designated Privacy & Grievance Contact",
+        heading: "1. Dedicated Official Privacy & Grievance Contact Channel",
         body: [
-          `Officer / Desk: ${s.displayGrievanceOfficer}`,
-          `Privacy & Grievance Email: ${s.grievanceOfficerEmail}`,
-          `Support Phone: ${s.contactPhone}`,
-          `Registered Address: ${s.displayAddress}`,
+          `Official Desk: ${s.displayGrievanceOfficer}`,
+          `Official Grievance & Privacy Email: ${s.grievanceOfficerEmail}`,
+          `Online Privacy & Grievance Portal: /privacy-requests (select Privacy Grievance to receive a DPDP tracking ID)`,
+          `Service Operator: ${s.operatorStatusNote}`,
+          ...(s.displayAddress ? [`Registered Office Address: ${s.displayAddress}`] : []),
         ],
       },
       {
@@ -490,6 +549,27 @@ export function getDefaultLegalDocuments(
   };
 }
 
+export async function loadAdminLegalSettings(db: any): Promise<LegalSettingsData> {
+  let settings: LegalSettingsData = { ...DEFAULT_LEGAL_SETTINGS };
+  try {
+    if (db) {
+      const [globalSnap, officerSnap] = await Promise.all([
+        db.collection("legal_settings").doc("global").get().catch(() => null),
+        db.collection("legal_settings").doc("private_officer").get().catch(() => null),
+      ]);
+      if (globalSnap?.exists) {
+        settings = { ...settings, ...(globalSnap.data() || {}) };
+      }
+      if (officerSnap?.exists) {
+        settings = { ...settings, ...(officerSnap.data() || {}) };
+      }
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+  return settings;
+}
+
 export async function loadPublishedLegalState(db: any): Promise<{
   settings: LegalSettingsData;
   documents: Record<LegalDocumentKey, LegalDocumentData>;
@@ -506,7 +586,9 @@ export async function loadPublishedLegalState(db: any): Promise<{
     // Non-blocking fallback
   }
 
-  const defaults = getDefaultLegalDocuments(settings);
+  // Strictly redact internal/personal grievance officer fields before public rendering
+  const publicSettings = redactPrivateLegalSettings(settings);
+  const defaults = getDefaultLegalDocuments(publicSettings);
   const keys: LegalDocumentKey[] = [
     "terms",
     "privacy-policy",
@@ -541,5 +623,5 @@ export async function loadPublishedLegalState(db: any): Promise<{
     // Non-blocking fallback
   }
 
-  return { settings, documents: defaults };
+  return { settings: publicSettings, documents: defaults };
 }

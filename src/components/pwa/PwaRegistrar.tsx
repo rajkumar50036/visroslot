@@ -28,6 +28,33 @@ export const APP_SHELL_SESSION_KEY = "visroslot_installed_app";
 export const STORED_WEB_VERSION_KEY = "visroslot_web_version";
 export const STORED_RELEASE_ID_KEY = "visroslot_release_id";
 export const AUTO_NOTIFY_UPDATES_KEY = "visroslot_auto_notify_updates";
+export const DOWNLOADED_PC_KEY = "visroslot_downloaded_pc";
+export const DOWNLOADED_ANDROID_KEY = "visroslot_downloaded_android";
+
+export function readDownloadedPlatforms(): { pc: boolean; android: boolean } {
+  if (typeof window === "undefined") return { pc: false, android: false };
+  try {
+    return {
+      pc: window.localStorage.getItem(DOWNLOADED_PC_KEY) === "1",
+      android: window.localStorage.getItem(DOWNLOADED_ANDROID_KEY) === "1",
+    };
+  } catch {
+    return { pc: false, android: false };
+  }
+}
+
+export function markPlatformDownloaded(platform: "pc" | "android") {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      platform === "pc" ? DOWNLOADED_PC_KEY : DOWNLOADED_ANDROID_KEY,
+      "1"
+    );
+    window.dispatchEvent(new CustomEvent("visroslot-app-downloaded", { detail: { platform } }));
+  } catch {
+    // Ignore storage access restrictions cleanly
+  }
+}
 
 export function detectInstalledAppContext(): boolean {
   if (typeof window === "undefined") return false;

@@ -34,6 +34,9 @@ import {
   STORED_WEB_VERSION_KEY,
   STORED_RELEASE_ID_KEY,
   AUTO_NOTIFY_UPDATES_KEY,
+  detectInstalledAppContext,
+  markPlatformDownloaded,
+  readDownloadedPlatforms,
 } from "@/components/pwa/PwaRegistrar";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { collection, query, where, getDocs, doc, updateDoc, getDoc } from "firebase/firestore";
@@ -57,7 +60,12 @@ export default function SettingsPage() {
   const [liveVersionInfo, setLiveVersionInfo] = useState<any>(null);
   const [installedWebVersion, setInstalledWebVersion] = useState<string>("2.1.0");
   const [installedReleaseId, setInstalledReleaseId] = useState<string>("");
-  const [clientShellType, setClientShellType] = useState<string>("Web App");
+  const [clientShellType, setClientShellType] = useState<"web" | "pc" | "android">("web");
+  const [downloadedApps, setDownloadedApps] = useState<{ pc: boolean; android: boolean }>({
+    pc: false,
+    android: false,
+  });
+  const [isAndroidBrowser, setIsAndroidBrowser] = useState(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [applyingUpdate, setApplyingUpdate] = useState(false);
   const [autoNotifyUpdates, setAutoNotifyUpdates] = useState(true);
@@ -99,10 +107,18 @@ export default function SettingsPage() {
     if (sp.get("tab") === "updates") {
       setActiveTab("updates");
     }
+    detectInstalledAppContext();
     const shell = window.sessionStorage.getItem(APP_SHELL_SESSION_KEY);
-    setClientShellType(shell === "pc" ? "PC Desktop App" : shell === "android" ? "Android App" : "Web App");
+    setClientShellType(shell === "pc" ? "pc" : shell === "android" ? "android" : "web");
+    setDownloadedApps(readDownloadedPlatforms());
+    setIsAndroidBrowser(/Android/i.test(navigator.userAgent || ""));
+    const onDownloaded = () => setDownloadedApps(readDownloadedPlatforms());
+    window.addEventListener("visroslot-app-downloaded", onDownloaded);
     setAutoNotifyUpdates(window.localStorage.getItem(AUTO_NOTIFY_UPDATES_KEY) !== "false");
     checkForClientUpdates(false);
+    return () => {
+      window.removeEventListener("visroslot-app-downloaded", onDownloaded);
+    };
   }, []);
   const [business, setBusiness] = useState<Business | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -1790,24 +1806,38 @@ export default function SettingsPage() {
                 </button>
               </div>
 
-              {clientShellType === "web" && (
+              {clientShellType === "web" &&
+                !((isAndroidBrowser && downloadedApps.android) || (!isAndroidBrowser && downloadedApps.pc)) &&
+                !(downloadedApps.pc && downloadedApps.android) && (
                 <div className="pt-4 border-t border-slate-100 dark:border-navy-800 flex flex-wrap items-center gap-3">
-                  <a
-                    href={liveVersionInfo?.pcDownloadUrl || "/downloads/visroslot.exe"}
-                    download="visroslot.exe"
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 transition-colors"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Download PC Installer (visroslot.exe)
-                  </a>
-                  <a
-                    href={liveVersionInfo?.androidDownloadUrl || "/downloads/visroslot.apk"}
-                    download="visroslot.apk"
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 transition-colors"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Download Android APK (visroslot.apk)
-                  </a>
+                  {!downloadedApps.pc && (
+                    <a
+                      href={liveVersionInfo?.pcDownloadUrl || "/downloads/visroslot.exe"}
+                      download="visroslot.exe"
+                      onClick={() => {
+                        markPlatformDownloaded("pc");
+                        setDownloadedApps((prev) => ({ ...prev, pc: true }));
+                      }}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download for PC
+                    </a>
+                  )}
+                  {!downloadedApps.android && (
+                    <a
+                      href={liveVersionInfo?.androidDownloadUrl || "/downloads/visroslot.apk"}
+                      download="visroslot.apk"
+                      onClick={() => {
+                        markPlatformDownloaded("android");
+                        setDownloadedApps((prev) => ({ ...prev, android: true }));
+                      }}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download for Android
+                    </a>
+                  )}
                 </div>
               )}
             </div>

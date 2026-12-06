@@ -58,19 +58,14 @@ export function LegalDocumentShell({
             </div>
           </div>
 
-          {/* Pending Entity Info Advisory if Admin hasn't populated full entity registration */}
-          {!details.isEntityComplete && (
-            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="font-bold">Notice Regarding Legal Entity Review</p>
-                <p>
-                  Official corporate entity name, registered business address, and named grievance officer fields are pending administrator entry in{" "}
-                  <code className="px-1 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60">/admin/legal</code>. Final legal text must be reviewed by qualified Indian privacy counsel before commercial reliance.
-                </p>
-              </div>
+          {/* Accurate Operator Status Disclosure */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 flex items-start gap-2.5 text-xs text-[#404944] dark:text-[#D8DED8]">
+            <ShieldCheck className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6] shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-bold text-[#10251D] dark:text-white">Service Operator Disclosure</p>
+              <p>{details.operatorStatusNote}</p>
             </div>
-          )}
+          </div>
 
           {/* Quick Privacy Rights & Extra CTA Banner */}
           <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -126,10 +121,10 @@ export function LegalDocumentShell({
             ))}
           </div>
 
-          {/* Registered Legal Contact Card */}
+          {/* Official Legal Contact & Operator Card (Personal Officer Details Never Published) */}
           <div className="p-5 rounded-2xl bg-white dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 text-xs text-[#404944] dark:text-[#D8DED8] grid sm:grid-cols-2 gap-3">
             <div>
-              <span className="font-semibold text-[#10251D] dark:text-white">Entity / Operator:</span>{" "}
+              <span className="font-semibold text-[#10251D] dark:text-white">Service Brand &amp; Operator:</span>{" "}
               {details.displayEntity}
             </div>
             <div>
@@ -137,17 +132,19 @@ export function LegalDocumentShell({
               {details.websiteUrl}
             </div>
             <div>
-              <span className="font-semibold text-[#10251D] dark:text-white">Support &amp; Privacy Email:</span>{" "}
-              {details.privacyEmail}
+              <span className="font-semibold text-[#10251D] dark:text-white">Official Grievance Channel:</span>{" "}
+              {details.displayGrievanceOfficer}
             </div>
             <div>
-              <span className="font-semibold text-[#10251D] dark:text-white">Phone:</span>{" "}
-              {details.contactPhone}
+              <span className="font-semibold text-[#10251D] dark:text-white">Official Support &amp; Grievance Email:</span>{" "}
+              {details.grievanceOfficerEmail || details.privacyEmail}
             </div>
-            <div className="sm:col-span-2">
-              <span className="font-semibold text-[#10251D] dark:text-white">Registered Address:</span>{" "}
-              {details.displayAddress}
-            </div>
+            {details.isRegistered && details.displayAddress && (
+              <div className="sm:col-span-2">
+                <span className="font-semibold text-[#10251D] dark:text-white">Registered Office Address:</span>{" "}
+                {details.displayAddress}
+              </div>
+            )}
           </div>
 
           {/* Related Legal Pages Navigation */}

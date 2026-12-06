@@ -37,6 +37,7 @@ export async function GET(request: Request) {
   const dateStr = searchParams.get("date"); // YYYY-MM-DD or DD-MM-YYYY
   const staffId = searchParams.get("staffId");
   const requestedDuration = searchParams.get("serviceDuration");
+  const excludeAppointmentId = searchParams.get("excludeAppointmentId");
 
   if (!businessId || !dateStr) {
     return NextResponse.json(
@@ -194,6 +195,7 @@ export async function GET(request: Request) {
     const isSpecificStaff = Boolean(staffId && staffId !== "any" && staffId !== "all");
     const activeAppts = apptsSnap.docs
       .map((d: any) => ({ id: d.id, ...d.data() }))
+      .filter((a: any) => !excludeAppointmentId || a.id !== excludeAppointmentId)
       .filter((a: any) => !isSpecificStaff || !a.staff_id || a.staff_id === staffId);
 
     // 7. Enforce live current time in Asia/Kolkata + advance booking notice

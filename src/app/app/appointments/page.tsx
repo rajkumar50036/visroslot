@@ -32,6 +32,7 @@ import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { Appointment, Business, Staff, Service } from "@/types/database";
 import { BookingAlarmManager } from "@/components/dashboard/BookingAlarmManager";
+import { AvailableSlotsPicker } from "@/components/booking/AvailableSlotsPicker";
 
 export default function AppointmentsPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -779,8 +780,8 @@ export default function AppointmentsPage() {
 
       {/* RESCHEDULE MODAL */}
       {editingAppt && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-navy-800 shadow-2xl p-6 sm:p-7 space-y-5">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-navy-800 shadow-2xl p-6 sm:p-7 space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-navy-800">
               <div>
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#C49A46]">
@@ -828,6 +829,28 @@ export default function AppointmentsPage() {
                   className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
                 />
               </div>
+
+              <AvailableSlotsPicker
+                businessId={business?.id}
+                date={editDate}
+                serviceId={editingAppt.service_id}
+                serviceDuration={(() => {
+                  const [sh, sm] = (editingAppt.start_time || "").split(":").map(Number);
+                  const [eh, em] = (editingAppt.end_time || "").split(":").map(Number);
+                  if (!isNaN(sh) && !isNaN(sm) && !isNaN(eh) && !isNaN(em)) {
+                    const diff = eh * 60 + em - (sh * 60 + sm);
+                    if (diff >= 15 && diff <= 240) return diff;
+                  }
+                  return 30;
+                })()}
+                staffId={editStaffId || editingAppt.staff_id}
+                excludeAppointmentId={editingAppt.id}
+                selectedStartTime={editStartTime}
+                onSelectSlot={(slot) => {
+                  setEditStartTime(slot.startTime);
+                  setEditEndTime(slot.endTime);
+                }}
+              />
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -963,8 +986,8 @@ export default function AppointmentsPage() {
 
       {/* MANUAL WALK-IN / PHONE BOOKING MODAL */}
       {showManualModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-navy-800 shadow-2xl p-6 sm:p-7 space-y-5">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-navy-800 shadow-2xl p-6 sm:p-7 space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-navy-800">
               <div>
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#C49A46]">
@@ -1122,6 +1145,21 @@ export default function AppointmentsPage() {
                   />
                 </div>
               </div>
+
+              <AvailableSlotsPicker
+                businessId={business?.id}
+                date={manualForm.date}
+                serviceId={manualForm.serviceId}
+                staffId={manualForm.staffId}
+                selectedStartTime={manualForm.startTime}
+                onSelectSlot={(slot) =>
+                  setManualForm((prev) => ({
+                    ...prev,
+                    startTime: slot.startTime,
+                    endTime: slot.endTime,
+                  }))
+                }
+              />
 
               <div>
                 <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">

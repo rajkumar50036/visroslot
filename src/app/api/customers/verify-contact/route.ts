@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
             success: false,
             error:
               mailResult.error === "EMAIL_PROVIDER_NOT_CONFIGURED"
-                ? "Email OTP delivery is not configured on the server yet (missing RESEND_API_KEY or BREVO_API_KEY)."
+                ? "Email OTP delivery is temporarily unavailable until the server email provider is connected."
                 : `Failed to send verification email: ${mailResult.error || "Unknown email error"}`,
           },
           { status: 503 }

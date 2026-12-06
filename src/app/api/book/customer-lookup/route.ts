@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
             success: false,
             error:
               mailResult.error === "EMAIL_PROVIDER_NOT_CONFIGURED"
-                ? "Email OTP delivery is not configured on the server yet (missing RESEND_API_KEY or BREVO_API_KEY). You can still view your booking using your Booking Reference."
+                ? "Email OTP delivery is temporarily unavailable. You can still view your bookings using your Booking Reference."
                 : `Failed to send verification email: ${mailResult.error || "Unknown email error"}`,
           },
           { status: 503 }

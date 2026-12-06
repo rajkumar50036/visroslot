@@ -188,7 +188,7 @@ export async function POST(request: Request) {
             success: false,
             error:
               mailResult.error === "EMAIL_PROVIDER_NOT_CONFIGURED"
-                ? "Email delivery is not configured on the server yet (missing RESEND_API_KEY or BREVO_API_KEY). If you are signed in to your VISRO SLOT account, you can submit your privacy request directly without an OTP."
+                ? "Email OTP verification is currently unavailable because the server mail provider has not been connected yet. Since you are signed in (or if you sign in), you can submit your privacy request directly without an OTP."
                 : `Failed to send verification email: ${mailResult.error || "Unknown email error"}`,
           },
           { status: 503 }

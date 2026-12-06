@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
+import { getFirebaseClient } from "@/lib/firebase/client";
 import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
 import {
@@ -59,6 +60,26 @@ export function PrivacyRequestsCentre() {
   const [otpSent, setOtpSent] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [otpStatus, setOtpStatus] = useState<OtpVerificationStatus>("idle");
+  const [signedInEmail, setSignedInEmail] = useState<string>("");
+
+  useEffect(() => {
+    const { auth } = getFirebaseClient();
+    if (!auth) return;
+    const unsub = auth.onAuthStateChanged((user) => {
+      const userEmail = (user?.email || "").trim().toLowerCase();
+      setSignedInEmail(userEmail);
+      if (userEmail) {
+        setEmail((prev) => (prev.trim() ? prev : userEmail));
+      }
+      if (user?.displayName) {
+        setFullName((prev) => (prev.trim() ? prev : user.displayName || ""));
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  const isSessionEmailVerified =
+    Boolean(signedInEmail) && email.trim().toLowerCase() === signedInEmail;
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -185,6 +206,8 @@ export function PrivacyRequestsCentre() {
       if (!res.ok) throw new Error(data.error || "Failed to dispatch code");
       setOtpSent(true);
     } catch (err: any) {
+      setOtpSent(false);
+      setOtpStatus("idle");
       setError(err.message || "Could not dispatch verification code.");
     } finally {
       setSendingOtp(false);
@@ -485,14 +508,21 @@ export function PrivacyRequestsCentre() {
                           placeholder="you@example.com"
                           className="flex-1 px-3.5 py-2.5 text-xs rounded-xl border border-[#D8DED8] dark:border-[#D8DED8]/20 bg-[#FAF9F3] dark:bg-[#10251D]"
                         />
-                        <button
-                          type="button"
-                          disabled={sendingOtp}
-                          onClick={handleRequestOtp}
-                          className="px-3 py-2 rounded-xl border border-[#046A38] text-[#046A38] dark:text-[#9EF6B6] text-[11px] font-bold shrink-0 cursor-pointer"
-                        >
-                          {sendingOtp ? "..." : otpSent ? "Resend OTP" : "Verify Email"}
-                        </button>
+                        {isSessionEmailVerified ? (
+                          <span className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[#046A38] dark:text-[#9EF6B6] text-[11px] font-bold shrink-0">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Signed In Verified</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={sendingOtp}
+                            onClick={handleRequestOtp}
+                            className="px-3 py-2 rounded-xl border border-[#046A38] text-[#046A38] dark:text-[#9EF6B6] text-[11px] font-bold shrink-0 cursor-pointer"
+                          >
+                            {sendingOtp ? "..." : otpSent ? "Resend OTP" : "Verify Email"}
+                          </button>
+                        )}
                       </div>
                     </div>
                     <div>
@@ -506,7 +536,7 @@ export function PrivacyRequestsCentre() {
                         className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-[#D8DED8] dark:border-[#D8DED8]/20 bg-[#FAF9F3] dark:bg-[#10251D]"
                       />
                     </div>
-                    {otpSent && (
+                    {otpSent && !isSessionEmailVerified && (
                       <div className="sm:col-span-2">
                         <AnimatedOtpVerification
                           length={6}

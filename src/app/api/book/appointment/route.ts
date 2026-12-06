@@ -32,7 +32,7 @@ const BookingSchema = z.object({
   startTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, "Invalid start time format"),
   endTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, "Invalid end time format"),
   customerName: z.string().min(2, "Customer name must be at least 2 characters"),
-  customerEmail: z.string().email("Invalid customer email address"),
+  customerEmail: z.string().email("Invalid customer email address").optional().or(z.literal("")),
   customerPhone: z
     .string()
     .refine((val) => {
@@ -105,7 +105,7 @@ export async function POST(request: Request) {
     const startTimeClean = validated.startTime.length === 5 ? `${validated.startTime}:00` : validated.startTime;
     const endTimeClean = validated.endTime.length === 5 ? `${validated.endTime}:00` : validated.endTime;
     const cleanPhone = validated.customerPhone.replace(/\D/g, "").slice(-10) || validated.customerPhone.trim();
-    const cleanEmail = validated.customerEmail.toLowerCase().trim();
+    const cleanEmail = (validated.customerEmail || "").toLowerCase().trim();
     const customerFullName = stripDangerousMarkup(validated.customerName, 120);
     const safeNotes = validated.customerNotes ? stripDangerousMarkup(validated.customerNotes, 500) : "";
 

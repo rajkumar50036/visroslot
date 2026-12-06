@@ -39,6 +39,7 @@ export default function AppointmentsPage() {
   const [business, setBusiness] = useState<Business | null>(null);
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [servicesList, setServicesList] = useState<Service[]>([]);
+  const [crmCustomers, setCrmCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Filters
@@ -145,6 +146,13 @@ export default function AppointmentsPage() {
       if (srvs.length > 0 && !manualForm.serviceId) {
         setManualForm((prev) => ({ ...prev, serviceId: srvs[0].id }));
       }
+
+      authFetch(`/api/customers?businessId=${encodeURIComponent(activeBusId)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.customers)) setCrmCustomers(d.customers);
+        })
+        .catch(() => {});
     } catch (e) {
       console.error("Error fetching appointments:", e);
     } finally {
@@ -303,6 +311,34 @@ export default function AppointmentsPage() {
       setCancellingLoading(false);
     }
   };
+
+  const matchedManualCustomer = useMemo(() => {
+    const rawDigits = (manualForm.customerPhone || "").replace(/\D/g, "");
+    const phone10 = rawDigits.length >= 10 ? rawDigits.slice(-10) : "";
+    if (!phone10) return null;
+    const fromCrm = crmCustomers.find((c) => {
+      const cd = String(c.phone || "").replace(/\D/g, "");
+      return (cd.length >= 10 ? cd.slice(-10) : cd) === phone10;
+    });
+    if (fromCrm) return fromCrm;
+    const fromAppt = appointments.find((a) => {
+      const ad = String(a.customer_phone || "").replace(/\D/g, "");
+      return (ad.length >= 10 ? ad.slice(-10) : ad) === phone10;
+    });
+    if (fromAppt) {
+      return {
+        full_name: fromAppt.customer_name,
+        email: fromAppt.customer_email || "",
+        phone: fromAppt.customer_phone,
+        total_appointments: appointments.filter((a) => {
+          const ad = String(a.customer_phone || "").replace(/\D/g, "");
+          return (ad.length >= 10 ? ad.slice(-10) : ad) === phone10;
+        }).length,
+        last_appointment_date: fromAppt.appointment_date,
+      };
+    }
+    return null;
+  }, [manualForm.customerPhone, crmCustomers, appointments]);
 
   // Filtered Appointments
   const todayStr = new Date().toISOString().split("T")[0];
@@ -1040,13 +1076,29 @@ export default function AppointmentsPage() {
                     required
                     placeholder="+91 98765 43210"
                     value={manualForm.customerPhone}
-                    onChange={(e) => setManualForm({ ...manualForm, customerPhone: e.target.value })}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const digits = val.replace(/\D/g, "");
+                      const p10 = digits.length >= 10 ? digits.slice(-10) : "";
+                      const hit = p10
+                        ? crmCustomers.find((c) => {
+                            const cd = String(c.phone || "").replace(/\D/g, "");
+                            return (cd.length >= 10 ? cd.slice(-10) : cd) === p10;
+                          })
+                        : null;
+                      setManualForm((prev) => ({
+                        ...prev,
+                        customerPhone: val,
+                        customerName: hit?.full_name && !prev.customerName.trim() ? hit.full_name : prev.customerName,
+                        customerEmail: hit?.email && !prev.customerEmail.trim() ? hit.email : prev.customerEmail,
+                      }));
+                    }}
                     className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Email Address
+                    Email Address <span className="font-normal text-slate-400">(Optional)</span>
                   </label>
                   <input
                     type="email"
@@ -1057,6 +1109,35 @@ export default function AppointmentsPage() {
                   />
                 </div>
               </div>
+
+              {matchedManualCustomer && (
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="font-bold text-[#046A38] dark:text-emerald-300">
+                      Returning Customer Profile Found: {matchedManualCustomer.full_name}
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                      {matchedManualCustomer.total_appointments || 0} past/booked appointments
+                      {matchedManualCustomer.last_appointment_date
+                        ? ` • Last visit: ${matchedManualCustomer.last_appointment_date}`
+                        : ""}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setManualForm((prev) => ({
+                        ...prev,
+                        customerName: matchedManualCustomer.full_name || prev.customerName,
+                        customerEmail: matchedManualCustomer.email || prev.customerEmail,
+                      }))
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-[#046A38] text-white text-[11px] font-semibold cursor-pointer"
+                  >
+                    Use Saved Details
+                  </button>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

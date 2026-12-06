@@ -10,11 +10,13 @@ import {
   Loader2,
   Mail,
   Phone,
+  Plus,
   Search,
   ShieldCheck,
   UserCheck,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { CustomerProfileView } from "@/components/customers/CustomerProfileView";
@@ -83,6 +85,10 @@ export default function CustomersPage() {
   >("all");
   const [sortBy, setSortBy] = useState<"recent" | "visits" | "name">("recent");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createForm, setCreateForm] = useState({ full_name: "", phone: "", email: "", notes: "" });
+  const [createSaving, setCreateSaving] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const loadCustomers = useCallback(async () => {
     setLoading(true);
@@ -108,7 +114,8 @@ export default function CustomersPage() {
 
   const filteredCustomers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    const qDigits = q.replace(/\D/g, "");
+    const qDigitsRaw = q.replace(/\D/g, "");
+    const qDigits10 = qDigitsRaw.length >= 10 ? qDigitsRaw.slice(-10) : qDigitsRaw;
 
     const list = customers.filter((c) => {
       if (segmentFilter === "new" && c.is_returning_customer) return false;
@@ -119,9 +126,11 @@ export default function CustomersPage() {
 
       if (!q) return true;
       const matchesName = (c.full_name || "").toLowerCase().includes(q);
+      const phoneDigits = (c.phone || "").replace(/\D/g, "");
+      const phone10 = phoneDigits.length >= 10 ? phoneDigits.slice(-10) : phoneDigits;
       const matchesPhone =
         (c.phone || "").toLowerCase().includes(q) ||
-        (qDigits.length >= 3 && (c.phone || "").replace(/\D/g, "").includes(qDigits));
+        (qDigitsRaw.length >= 3 && (phoneDigits.includes(qDigitsRaw) || (qDigits10.length >= 3 && phone10.includes(qDigits10))));
       const matchesId =
         c.id.toLowerCase().includes(q) ||
         (c.customer_code || "").toLowerCase().includes(q);
@@ -139,6 +148,7 @@ export default function CustomersPage() {
   }, [customers, searchQuery, segmentFilter, sortBy]);
 
   const handleExportCsv = () => {
+    const exportList = filteredCustomers.length > 0 ? filteredCustomers : customers;
     const header = [
       "Customer ID",
       "Name",
@@ -155,7 +165,7 @@ export default function CustomersPage() {
       "Last Visit",
     ];
     const escape = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = filteredCustomers.map((c) =>
+    const rows = exportList.map((c) =>
       [
         c.customer_code,
         c.full_name,
@@ -222,9 +232,21 @@ export default function CustomersPage() {
 
           <button
             type="button"
+            onClick={() => {
+              setCreateError(null);
+              setCreateForm({ full_name: "", phone: "", email: "", notes: "" });
+              setShowCreateModal(true);
+            }}
+            className="px-4 py-2.5 rounded-2xl bg-[#046A38] hover:bg-[#03542C] text-white text-xs font-mono font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Customer</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleExportCsv}
-            disabled={filteredCustomers.length === 0}
-            className="px-4 py-2.5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 text-xs font-mono font-bold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-navy-800 inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            className="px-4 py-2.5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 text-xs font-mono font-bold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-navy-800 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-[#046A38] dark:text-[#C49A46]" />
             <span>Export CSV</span>
@@ -466,6 +488,127 @@ export default function CustomersPage() {
           </div>
         )}
       </div>
+
+      {/* Create Customer Profile Modal (First-Time Name & Phone Number) */}
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-navy-800 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-navy-800">
+              <div>
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#046A38] dark:text-[#C49A46]">
+                  QUICK CRM PROFILE
+                </span>
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  Create Customer Profile
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-navy-800 text-slate-400 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {createError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 text-rose-700 dark:text-rose-300 text-xs">
+                {createError}
+              </div>
+            )}
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (createSaving) return;
+                setCreateSaving(true);
+                setCreateError(null);
+                try {
+                  const res = await authFetch("/api/customers", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      full_name: createForm.full_name.trim(),
+                      phone: createForm.phone.trim(),
+                      email: createForm.email.trim() || undefined,
+                      notes: createForm.notes.trim() || undefined,
+                    }),
+                  });
+                  const data = await res.json().catch(() => ({}));
+                  if (!res.ok) {
+                    throw new Error(data.message || data.error || "Unable to create customer profile.");
+                  }
+                  setShowCreateModal(false);
+                  await loadCustomers();
+                  if (data.customer?.id) {
+                    setSelectedId(data.customer.id);
+                  }
+                } catch (err: any) {
+                  setCreateError(err.message || "Unable to save customer profile.");
+                } finally {
+                  setCreateSaving(false);
+                }
+              }}
+              className="space-y-3.5"
+            >
+              <div>
+                <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Customer Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Raj Sharma"
+                  value={createForm.full_name}
+                  onChange={(e) => setCreateForm({ ...createForm, full_name: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Phone Number
+                </label>
+                <input
+                  type="tel"
+                  required
+                  placeholder="+91 98765 43210"
+                  value={createForm.phone}
+                  onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Email <span className="font-normal text-slate-400">(Optional)</span>
+                </label>
+                <input
+                  type="email"
+                  placeholder="Optional email address"
+                  value={createForm.email}
+                  onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
+                />
+              </div>
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-mono font-bold border border-slate-200 dark:border-navy-700 text-slate-700 dark:text-slate-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={createSaving}
+                  className="px-5 py-2 rounded-xl text-xs font-mono font-bold bg-[#046A38] hover:bg-[#03542C] text-white cursor-pointer disabled:opacity-50"
+                >
+                  {createSaving ? "Saving..." : "Save Profile"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

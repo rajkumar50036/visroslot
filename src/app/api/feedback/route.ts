@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 const FeedbackSubmitSchema = z.object({
   rating: z.coerce.number().int().min(1, "Please select a rating between 1 and 5.").max(5),
+  sentiment: z.string().trim().max(80).optional().default(""),
   comment: z
     .string()
     .trim()
@@ -77,6 +78,9 @@ export async function POST(req: NextRequest) {
     const cleanComment = parsed.data.comment
       ? stripDangerousMarkup(parsed.data.comment, 500)
       : "";
+    const cleanSentiment = parsed.data.sentiment
+      ? stripDangerousMarkup(parsed.data.sentiment, 80)
+      : "";
     const cleanPage = stripDangerousMarkup(parsed.data.page || "/app/overview", 200) || "/app/overview";
     const nowIso = new Date().toISOString();
 
@@ -84,6 +88,7 @@ export async function POST(req: NextRequest) {
     const record = {
       id: docRef.id,
       rating: parsed.data.rating,
+      sentiment: cleanSentiment || null,
       comment: cleanComment,
       page: cleanPage,
       user_id: authUser?.uid || null,

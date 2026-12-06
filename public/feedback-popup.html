@@ -8,38 +8,54 @@
   body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #f6f7fb; color: #1b1f2a; }
   .demo { max-width: 720px; margin: 40px auto; }
   .demo p { color: #5b6275; }
-  button.demo-btn { padding: 10px 16px; border-radius: 8px; border: 1px solid #c9cddb; background: #fff; cursor: pointer; }
+  button.demo-btn { padding: 10px 16px; border-radius: 8px; border: 1px solid #c9cddb; background: #fff; cursor: pointer; font-weight: 600; }
 </style>
 </head>
 <body>
 <div class="demo">
-  <h1>VISROSLOT Feedback Widget</h1>
-  <p>This feedback popup is integrated into the VISROSLOT dashboard and reports submissions directly to the Admin Portal (/super-admin/feedback). You can preview it immediately below.</p>
+  <h1>VISROSLOT Partner Feedback Widget</h1>
+  <p>This feedback popup is integrated into the VISROSLOT dashboard and reports submissions directly to the Admin Portal (/super-admin/feedback). It appears automatically at most 2 times in a 30-day month with a minimum 15-day gap.</p>
   <button class="demo-btn" onclick="window.visroslotFeedback.open(true)">Show popup now</button>
 </div>
 
 <!-- ===== VISROSLOT FEEDBACK POPUP: START ===== -->
 <style>
   #vs-fb-backdrop { position: fixed; right: 20px; bottom: 20px; z-index: 99999; display: none; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-  #vs-fb-card { width: min(360px, calc(100vw - 32px)); background: #fff; color: #1b1f2a; border: 1px solid #e1e4ee; border-radius: 14px; box-shadow: 0 12px 32px rgba(20,24,40,.18); padding: 18px; }
-  #vs-fb-card h2 { margin: 0 28px 4px 0; font-size: 17px; line-height: 1.3; }
-  #vs-fb-card p { margin: 0 0 12px; font-size: 13px; color: #5b6275; }
-  #vs-fb-close { position: absolute; top: 10px; right: 12px; border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: #5b6275; }
-  #vs-fb-stars { display: flex; gap: 6px; margin-bottom: 12px; }
-  #vs-fb-stars button { flex: 1; padding: 8px 0; font-size: 18px; border-radius: 8px; border: 1px solid #d3d7e6; background: #fff; cursor: pointer; color: #9aa1b5; }
-  #vs-fb-stars button.on { background: #fff4d6; border-color: #f0b429; color: #b7791f; }
-  #vs-fb-card textarea { width: 100%; box-sizing: border-box; min-height: 72px; border: 1px solid #d3d7e6; border-radius: 8px; padding: 8px; font: inherit; font-size: 14px; resize: vertical; color: #1b1f2a; background: #fff; }
-  #vs-fb-send { margin-top: 10px; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: #046A38; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
-  #vs-fb-send:disabled { background: #b8c9bf; cursor: not-allowed; }
-  #vs-fb-note { margin-top: 8px; font-size: 11px; color: #7a8196; }
-  #vs-fb-note a { color: #046A38; }
-  #vs-fb-thanks { display: none; font-size: 14px; }
+  #vs-fb-card {
+    width: min(376px, calc(100vw - 32px));
+    background: linear-gradient(180deg, #ffffff 0%, #faf9f5 100%);
+    color: #161b18;
+    border: 1px solid #d9dfd9;
+    border-radius: 18px;
+    box-shadow: 0 20px 44px rgba(16, 37, 29, .22), 0 2px 8px rgba(196, 154, 70, .14);
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  #vs-fb-topbar { position: absolute; top: 0; left: 0; right: 0; height: 4px; background: linear-gradient(90deg, #046A38 0%, #C49A46 100%); }
+  #vs-fb-badge { display: inline-block; margin-bottom: 6px; padding: 3px 9px; border-radius: 999px; background: rgba(196, 154, 70, 0.14); border: 1px solid rgba(196, 154, 70, 0.35); color: #8f6b20; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  #vs-fb-card h2 { margin: 0 28px 4px 0; font-size: 17px; line-height: 1.3; font-weight: 800; color: #10251D; }
+  #vs-fb-card p { margin: 0 0 12px; font-size: 12.5px; color: #546159; }
+  #vs-fb-close { position: absolute; top: 12px; right: 12px; border: 0; background: #f2f4f2; width: 28px; height: 28px; border-radius: 999px; font-size: 18px; line-height: 1; cursor: pointer; color: #546159; }
+  #vs-fb-stars { display: flex; gap: 6px; margin-bottom: 10px; }
+  #vs-fb-stars button { flex: 1; padding: 9px 0; font-size: 20px; border-radius: 10px; border: 1px solid #dce2dd; background: #fff; cursor: pointer; color: #b8c1ba; }
+  #vs-fb-stars button.on { background: linear-gradient(180deg, #fff8e6 0%, #ffefc2 100%); border-color: #C49A46; color: #b7791f; }
+  #vs-fb-sentiment { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; margin-bottom: 10px; padding: 6px 10px; border-radius: 10px; background: #f4f7f4; border: 1px solid #e3eae4; font-size: 12.5px; font-weight: 700; color: #6c7770; }
+  #vs-fb-emoji { font-size: 20px; line-height: 1; }
+  #vs-fb-card textarea { width: 100%; box-sizing: border-box; min-height: 70px; border: 1px solid #d5ddd7; border-radius: 10px; padding: 9px 10px; font: inherit; font-size: 13px; resize: vertical; color: #161b18; background: #fff; }
+  #vs-fb-send { margin-top: 10px; width: 100%; padding: 11px; border: 0; border-radius: 10px; background: linear-gradient(135deg, #046A38 0%, #034e2a 100%); color: #fff; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+  #vs-fb-send:disabled { background: #c5d1c8; cursor: not-allowed; }
+  #vs-fb-note { margin-top: 8px; font-size: 11px; color: #6c7770; }
+  #vs-fb-note a { color: #046A38; font-weight: 600; }
+  #vs-fb-thanks { display: none; text-align: center; padding: 14px 6px; font-size: 14px; color: #10251D; }
 </style>
 
 <div id="vs-fb-backdrop" role="dialog" aria-labelledby="vs-fb-title" aria-modal="false">
-  <div id="vs-fb-card" style="position:relative">
+  <div id="vs-fb-card">
+    <div id="vs-fb-topbar"></div>
     <button id="vs-fb-close" aria-label="Close feedback">&times;</button>
     <div id="vs-fb-form">
+      <span id="vs-fb-badge">VISROSLOT Partner Pulse</span>
       <h2 id="vs-fb-title">How is VISROSLOT doing?</h2>
       <p>Tell us how booking and scheduling is going for your business.</p>
       <div id="vs-fb-stars" role="radiogroup" aria-label="Rating out of 5">
@@ -49,10 +65,14 @@
         <button type="button" data-v="4" aria-label="4 stars">&#9733;</button>
         <button type="button" data-v="5" aria-label="5 stars">&#9733;</button>
       </div>
+      <div id="vs-fb-sentiment">
+        <span id="vs-fb-emoji" aria-hidden="true">✨</span>
+        <span id="vs-fb-label">Tap a star to rate your experience</span>
+      </div>
       <label for="vs-fb-text" style="display:none">Your feedback</label>
       <textarea id="vs-fb-text" maxlength="500" placeholder="What is working well, and what should we improve? (optional)"></textarea>
       <button id="vs-fb-send" disabled>Send feedback</button>
-      <div id="vs-fb-note">Optional. Please do not include customer phone numbers or other personal details. See our <a href="/privacy-policy" target="_blank" rel="noopener">Privacy Policy</a>.</div>
+      <div id="vs-fb-note">Shown at most twice a month (15-day gap). See our <a href="/privacy-policy" target="_blank" rel="noopener">Privacy Policy</a>.</div>
     </div>
     <div id="vs-fb-thanks">Thank you. Your feedback helps us improve VISROSLOT.</div>
   </div>
@@ -61,44 +81,93 @@
 <script>
 (function () {
   var SHOW_AFTER_SECONDS = 60;
-  var SNOOZE_DAYS_AFTER_SUBMIT = 90;
-  var SNOOZE_DAYS_AFTER_CLOSE = 14;
+  var THIRTY_DAYS_MS = 30 * 86400000;
+  var FIFTEEN_DAYS_MS = 15 * 86400000;
+  var MAX_SHOWS_PER_MONTH = 2;
   var FEEDBACK_ENDPOINT = "/api/feedback";
+  var KEY = "visroslot_feedback_schedule_v2";
 
-  var KEY = "visroslot_feedback_snooze_until";
+  var SENTIMENTS = {
+    1: { emoji: "😞", label: "Needs Immediate Fix", color: "#b91c1c" },
+    2: { emoji: "😕", label: "Could Be Better", color: "#c2410c" },
+    3: { emoji: "🙂", label: "Pretty Good", color: "#a16207" },
+    4: { emoji: "😊", label: "Great Experience!", color: "#046A38" },
+    5: { emoji: "🤩", label: "Loving VISROSLOT!", color: "#046A38" }
+  };
+
   var backdrop = document.getElementById("vs-fb-backdrop");
   var stars = document.querySelectorAll("#vs-fb-stars button");
   var sendBtn = document.getElementById("vs-fb-send");
   var textEl = document.getElementById("vs-fb-text");
+  var sentimentEl = document.getElementById("vs-fb-sentiment");
+  var emojiEl = document.getElementById("vs-fb-emoji");
+  var labelEl = document.getElementById("vs-fb-label");
   var rating = 0;
 
-  function getSnooze() { try { return Number(localStorage.getItem(KEY)) || 0; } catch (e) { return 0; } }
-  function setSnooze(days) { try { localStorage.setItem(KEY, String(Date.now() + days * 86400000)); } catch (e) {} }
-
+  function readSched() {
+    try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; }
+  }
+  function writeSched(s) {
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
+  }
+  function canAutoShow() {
+    var now = Date.now();
+    var s = readSched();
+    var hist = (Array.isArray(s.shownHistory) ? s.shownHistory : []).filter(function (t) { return now - t < THIRTY_DAYS_MS; });
+    if (hist.length >= MAX_SHOWS_PER_MONTH) return false;
+    var lastTouch = Math.max(Number(s.lastShownAt) || 0, Number(s.lastClosedAt) || 0, Number(s.lastSubmittedAt) || 0, 0);
+    if (lastTouch > 0 && now - lastTouch < FIFTEEN_DAYS_MS) return false;
+    return true;
+  }
   function open(force) {
-    if (!force && Date.now() < getSnooze()) return;
+    if (!force && !canAutoShow()) return;
+    if (!force) {
+      var now = Date.now();
+      var s = readSched();
+      var hist = (Array.isArray(s.shownHistory) ? s.shownHistory : []).filter(function (t) { return now - t < THIRTY_DAYS_MS; });
+      hist.push(now);
+      s.shownHistory = hist;
+      s.lastShownAt = now;
+      writeSched(s);
+    }
     backdrop.style.display = "block";
   }
-  function close(days) { backdrop.style.display = "none"; if (days) setSnooze(days); }
+  function close(markClosed) {
+    backdrop.style.display = "none";
+    if (markClosed) {
+      var s = readSched();
+      s.lastClosedAt = Date.now();
+      writeSched(s);
+    }
+  }
 
   stars.forEach(function (b) {
     b.addEventListener("click", function () {
       rating = Number(b.getAttribute("data-v"));
       stars.forEach(function (s) { s.classList.toggle("on", Number(s.getAttribute("data-v")) <= rating); });
+      var meta = SENTIMENTS[rating];
+      if (meta) {
+        emojiEl.textContent = meta.emoji;
+        labelEl.textContent = rating + "/5 — " + meta.label;
+        sentimentEl.style.color = meta.color;
+      }
       sendBtn.disabled = false;
     });
   });
 
-  document.getElementById("vs-fb-close").addEventListener("click", function () { close(SNOOZE_DAYS_AFTER_CLOSE); });
+  document.getElementById("vs-fb-close").addEventListener("click", function () { close(true); });
 
   sendBtn.addEventListener("click", function () {
     sendBtn.disabled = true;
-    var payload = { rating: rating, comment: textEl.value.trim(), page: location.pathname, time: new Date().toISOString() };
+    var meta = SENTIMENTS[rating] || {};
+    var payload = { rating: rating, sentiment: meta.label || "", comment: textEl.value.trim(), page: location.pathname, time: new Date().toISOString() };
     function done() {
       document.getElementById("vs-fb-form").style.display = "none";
       document.getElementById("vs-fb-thanks").style.display = "block";
-      setSnooze(SNOOZE_DAYS_AFTER_SUBMIT);
-      setTimeout(function () { close(0); }, 2500);
+      var s = readSched();
+      s.lastSubmittedAt = Date.now();
+      writeSched(s);
+      setTimeout(function () { close(false); }, 2600);
     }
     fetch(FEEDBACK_ENDPOINT, {
       method: "POST",
@@ -110,7 +179,9 @@
       .catch(function () { sendBtn.disabled = false; sendBtn.textContent = "Could not send. Try again"; });
   });
 
-  setTimeout(function () { open(false); }, SHOW_AFTER_SECONDS * 1000);
+  if (canAutoShow()) {
+    setTimeout(function () { open(false); }, SHOW_AFTER_SECONDS * 1000);
+  }
   window.visroslotFeedback = { open: open };
 })();
 </script>

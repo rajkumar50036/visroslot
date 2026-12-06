@@ -105,6 +105,16 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
     phone: "",
     notes: "",
   });
+  const [savedRevisitProfile, setSavedRevisitProfile] = useState<{
+    customerId?: string;
+    customerCode?: string;
+    fullName: string;
+    phone: string;
+    email?: string;
+    managementToken?: string;
+    totalCount?: number;
+    recentAppointments?: any[];
+  } | null>(null);
 
   // DPDP Act 2023 Statutory Consent State (Non-preselected)
   const [dpdpConsent, setDpdpConsent] = useState(false);
@@ -123,6 +133,56 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
     if (typeof document !== "undefined") {
       document.documentElement.classList.remove("dark");
       document.documentElement.classList.add("light");
+    }
+
+    if (business?.id && typeof window !== "undefined") {
+      try {
+        const rawSaved = localStorage.getItem(`visroslot_cust_${business.id}`);
+        if (rawSaved) {
+          const parsed = JSON.parse(rawSaved);
+          if (parsed?.fullName && parsed?.phone) {
+            setSavedRevisitProfile(parsed);
+            setCustomer((prev) => ({
+              ...prev,
+              fullName: prev.fullName || parsed.fullName,
+              phone: prev.phone || parsed.phone,
+              email: prev.email || parsed.email || "",
+            }));
+            if (parsed.managementToken) {
+              fetch("/api/book/customer-lookup", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  businessId: business.id,
+                  phone: parsed.phone,
+                  managementToken: parsed.managementToken,
+                }),
+              })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((lookup) => {
+                  if (lookup?.success) {
+                    const recentList = [
+                      ...(lookup.upcoming || []),
+                      ...(lookup.completed || []),
+                    ].slice(0, 3);
+                    setSavedRevisitProfile((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            totalCount: Number(lookup.totalCount || recentList.length),
+                            recentAppointments: recentList,
+                          }
+                        : prev
+                    );
+                  }
+                })
+                .catch(() => {});
+            }
+          }
+        }
+      } catch {
+        // ignore parse error
+      }
     }
   }, [business]);
 
@@ -370,6 +430,23 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
       }
 
       setConfirmationData(data);
+      // Save lightweight revisit profile per business so subsequent visits auto-show customer data & pre-fill details
+      if (business?.id && typeof window !== "undefined") {
+        try {
+          const profilePayload = {
+            customerId: data.customerId,
+            customerCode: data.customerCode,
+            fullName: customer.fullName.trim(),
+            phone: customer.phone.trim(),
+            email: customer.email.trim(),
+            managementToken: data.managementToken,
+          };
+          localStorage.setItem(`visroslot_cust_${business.id}`, JSON.stringify(profilePayload));
+          setSavedRevisitProfile(profilePayload);
+        } catch {
+          // ignore storage quota errors
+        }
+      }
       setStep(5);
       // Immediately refresh slot availability in background after booking confirmation
       void fetchSlots();
@@ -649,6 +726,66 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
             )}
           </div>
         </section>
+
+        {/* Returning Customer Revisit Banner (auto-shows profile & history on revisit) */}
+        {savedRevisitProfile && aiMode === "book" && step < 5 && (
+          <div className="p-4 rounded-xl bg-white dark:bg-[#043D2E] border border-[#046A38]/25 shadow-2xs space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#046A38] dark:text-[#9EF6B6]">
+                  Welcome Back • {savedRevisitProfile.customerCode || "Saved Profile"}
+                </div>
+                <div className="text-sm font-bold text-[#10251D] dark:text-white">
+                  {savedRevisitProfile.fullName} ({savedRevisitProfile.phone})
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {typeof savedRevisitProfile.totalCount === "number" && savedRevisitProfile.totalCount > 0 && (
+                  <span className="px-2.5 py-1 rounded-full bg-[#EBF4EE] text-[#046A38] text-[11px] font-semibold">
+                    {savedRevisitProfile.totalCount}{" "}
+                    {savedRevisitProfile.totalCount === 1 ? "Booking" : "Bookings"}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (business?.id && typeof window !== "undefined") {
+                      localStorage.removeItem(`visroslot_cust_${business.id}`);
+                    }
+                    setSavedRevisitProfile(null);
+                    setCustomer({ fullName: "", email: "", phone: "", notes: "" });
+                  }}
+                  className="text-[11px] font-medium text-slate-500 hover:text-slate-900 underline cursor-pointer"
+                >
+                  Not you? New customer
+                </button>
+              </div>
+            </div>
+            {Array.isArray(savedRevisitProfile.recentAppointments) &&
+              savedRevisitProfile.recentAppointments.length > 0 && (
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                    Your Recent Appointments
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {savedRevisitProfile.recentAppointments.slice(0, 2).map((apt: any) => (
+                      <div
+                        key={apt.id || apt.booking_reference}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#FAF9F3] dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-[11px] flex items-center justify-between gap-2"
+                      >
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                          {apt.service_name || "Appointment"}
+                        </span>
+                        <span className="font-mono text-slate-500 shrink-0">
+                          {apt.appointment_date} {String(apt.start_time || "").slice(0, 5)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+          </div>
+        )}
 
         {/* 7-Step Multi-Stage Journey Navigation with Step-by-Step Unlock */}
         <div id="booking-wizard-section" className="bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 rounded-xl p-4 sm:p-5 shadow-xs space-y-3">
@@ -1237,11 +1374,11 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Email Address
+                        Email Address <span className="text-slate-400 font-normal">(Optional)</span>
                       </label>
                       <input
                         type="email"
-                        placeholder="e.g. priya@gmail.com"
+                        placeholder="Optional — e.g. priya@gmail.com"
                         value={customer.email}
                         onChange={(e) => setCustomer({ ...customer, email: e.target.value })}
                         className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#046A38]"
@@ -1304,7 +1441,6 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     disabled={
                       !customer.fullName.trim() ||
                       !customer.phone.trim() ||
-                      !customer.email.trim() ||
                       !dpdpConsent
                     }
                     onClick={() => {
@@ -1314,13 +1450,14 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                         normalized10.length === 10
                           ? /^[6-9]\d{9}$/.test(normalized10)
                           : digits.length >= 10 && digits.length <= 15;
-                      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email.trim());
+                      const cleanEmail = customer.email.trim();
+                      const validEmail = !cleanEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
                       if (!validPhone) {
                         setSubmitError("Please enter a valid 10-digit Indian mobile number (starting with 6-9).");
                         return;
                       }
                       if (!validEmail) {
-                        setSubmitError("Please enter a valid email address for booking confirmation.");
+                        setSubmitError("Please enter a valid email address or leave it blank.");
                         return;
                       }
                       setSubmitError(null);
@@ -1612,7 +1749,12 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     onClick={() => {
                       setStep(1);
                       setSelectedSlot(null);
-                      setCustomer({ fullName: "", email: "", phone: "", notes: "" });
+                      setCustomer((prev) => ({
+                        fullName: savedRevisitProfile?.fullName || prev.fullName,
+                        phone: savedRevisitProfile?.phone || prev.phone,
+                        email: savedRevisitProfile?.email || prev.email,
+                        notes: "",
+                      }));
                       setConfirmationData(null);
                     }}
                     className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"

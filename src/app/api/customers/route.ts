@@ -1,14 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { resolveAuthorizedBusinessMember } from "@/lib/auth/serverAuth";
+import { stripDangerousMarkup } from "@/lib/privacy/dpdpEngine";
 import {
   computeAppointmentStats,
   generateCustomerCode,
   normalizeCustomerPhone,
+  recalculateCustomerStats,
   resolveTodayDateString,
+  upsertAndSyncCustomerForBooking,
 } from "@/lib/crm/customerSync";
 
 export const dynamic = "force-dynamic";
+
+const CreateCustomerSchema = z.object({
+  businessId: z.string().optional(),
+  full_name: z.string().trim().min(2, "Please enter the customer's full name (at least 2 characters).").max(120),
+  phone: z
+    .string()
+    .trim()
+    .refine((val) => {
+      const digits = (val || "").replace(/\D/g, "");
+      if (digits.length === 10) return /^[6-9]\d{9}$/.test(digits);
+      if (digits.length === 12 && digits.startsWith("91")) return /^[6-9]\d{9}$/.test(digits.slice(2));
+      return digits.length >= 10 && digits.length <= 15;
+    }, "Please enter a valid 10-digit Indian mobile number (starting with 6-9) or international phone number."),
+  email: z.string().trim().email("Invalid email address").optional().or(z.literal("")),
+  notes: z.string().trim().max(500).optional(),
+});
 
 export async function GET(req: NextRequest) {
   try {
@@ -44,9 +64,60 @@ export async function GET(req: NextRequest) {
     ]);
 
     const rawAppts: Array<Record<string, any>> = apptsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
-    const rawCustomers: Array<Record<string, any>> = custSnap.docs
+    let rawCustomers: Array<Record<string, any>> = custSnap.docs
       .map((d: any) => ({ id: d.id, ...d.data() }))
       .filter((c: any) => !c.merged_into);
+
+    // Backfill any unlinked appointments that don't yet have a CRM customer profile
+    const knownIds = new Set(rawCustomers.map((c) => c.id));
+    const knownPhones = new Set(
+      rawCustomers
+        .map((c) => normalizeCustomerPhone(c.normalized_phone || c.phone))
+        .filter(Boolean)
+    );
+    const unlinkedAppts = rawAppts
+      .filter((a: any) => {
+        if (a.customer_id && knownIds.has(a.customer_id)) return false;
+        const ap = normalizeCustomerPhone(a.customer_phone || a.customer?.phone);
+        if (ap && knownPhones.has(ap)) return false;
+        return Boolean(ap || a.customer_name || a.customer?.name);
+      })
+      .sort((a: any, b: any) =>
+        String(a.created_at || a.appointment_date || "").localeCompare(
+          String(b.created_at || b.appointment_date || "")
+        )
+      );
+
+    if (unlinkedAppts.length > 0) {
+      let backfilledAny = false;
+      for (const a of unlinkedAppts) {
+        const rawPhone = String(a.customer_phone || a.customer?.phone || "").trim();
+        const normPhone = normalizeCustomerPhone(rawPhone);
+        if (normPhone && knownPhones.has(normPhone)) continue;
+        try {
+          const synced = await upsertAndSyncCustomerForBooking(db, {
+            businessId,
+            appointmentId: a.id,
+            customerName: String(a.customer_name || a.customer?.name || "Guest Client").trim(),
+            customerPhone: rawPhone || normPhone,
+            customerEmail: String(a.customer_email || a.customer?.email || "").trim(),
+            appointmentDate: String(a.appointment_date || todayStr),
+            startTime: String(a.start_time || "10:00:00"),
+          });
+          if (normPhone) knownPhones.add(normPhone);
+          knownIds.add(synced.customerId);
+          backfilledAny = true;
+        } catch {
+          // non-fatal backfill
+        }
+      }
+      if (backfilledAny) {
+        const freshCustSnap = await db.collection("customers").where("business_id", "==", businessId).get();
+        rawCustomers = freshCustSnap.docs
+          .map((d: any) => ({ id: d.id, ...d.data() }))
+          .filter((c: any) => !c.merged_into);
+      }
+    }
 
     const cutoff30dMs = Date.now() - 30 * 86400 * 1000;
 
@@ -112,12 +183,21 @@ export async function GET(req: NextRequest) {
       const favoriteService =
         Array.from(serviceCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 
+      const resolvedPhone =
+        String(c.phone || "").trim() ||
+        String(
+          matchingAppts.find((a: any) => a.customer_phone || a.customer?.phone)?.customer_phone ||
+            matchingAppts.find((a: any) => a.customer?.phone)?.customer?.phone ||
+            c.normalized_phone ||
+            ""
+        ).trim();
+
       return {
         id: c.id,
         customer_code: c.customer_code || generateCustomerCode(c.id),
         business_id: businessId,
         full_name: c.full_name || "Guest Client",
-        phone: c.phone || "",
+        phone: resolvedPhone,
         email: c.email || "",
         photo_url: c.photo_url || null,
         tags: Array.isArray(c.tags) ? c.tags : [],
@@ -204,5 +284,135 @@ export async function GET(req: NextRequest) {
   } catch (err: any) {
     console.error("[Customers GET Error]:", err);
     return NextResponse.json({ error: err.message || "Failed to load customers" }, { status: 500 });
+  }
+}
+
+// POST: Create customer profile with Name + Phone Number only (deduplicated per business)
+export async function POST(req: NextRequest) {
+  try {
+    const { db } = getFirebaseAdmin();
+    if (!db) {
+      return NextResponse.json({ error: "DB_UNAVAILABLE" }, { status: 503 });
+    }
+
+    const body = await req.json().catch(() => null);
+    const parsed = CreateCustomerSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "VALIDATION_ERROR", message: parsed.error.errors[0]?.message || "Name and valid phone number are required." },
+        { status: 400 }
+      );
+    }
+
+    const authCheck = await resolveAuthorizedBusinessMember(req, db, {
+      businessId: parsed.data.businessId,
+    });
+    if (!authCheck.authorized) {
+      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+    }
+    if (!authCheck.permissions.can_view_customers) {
+      return NextResponse.json(
+        { error: "FORBIDDEN", message: "You do not have permission to create customer profiles." },
+        { status: 403 }
+      );
+    }
+
+    const { businessId } = authCheck;
+    const cleanName = stripDangerousMarkup(parsed.data.full_name, 120);
+    const cleanPhoneRaw = stripDangerousMarkup(parsed.data.phone, 24);
+    const normPhone = normalizeCustomerPhone(cleanPhoneRaw) || cleanPhoneRaw.replace(/\D/g, "");
+    const formattedPhone =
+      normPhone.length === 10 ? `+91 ${normPhone.slice(0, 5)} ${normPhone.slice(5)}` : cleanPhoneRaw;
+    const cleanEmail = parsed.data.email ? stripDangerousMarkup(parsed.data.email, 120).toLowerCase() : "";
+    const cleanNotes = parsed.data.notes ? stripDangerousMarkup(parsed.data.notes, 500) : "";
+
+    const existingSnap = await db.collection("customers").where("business_id", "==", businessId).get();
+    const existingMatch = existingSnap.docs
+      .map((d: any) => ({ id: d.id, ref: d.ref, ...d.data() }))
+      .find((c: any) => !c.merged_into && normalizeCustomerPhone(c.normalized_phone || c.phone) === normPhone);
+
+    const nowIso = new Date().toISOString();
+    if (existingMatch) {
+      return NextResponse.json({
+        success: true,
+        alreadyExists: true,
+        message: "Existing customer profile found for this phone number.",
+        customer: {
+          id: existingMatch.id,
+          customer_code: existingMatch.customer_code || generateCustomerCode(existingMatch.id),
+          business_id: businessId,
+          full_name: existingMatch.full_name,
+          phone: existingMatch.phone || formattedPhone,
+          email: existingMatch.email || "",
+          total_appointments: Number(existingMatch.total_appointments || 0),
+          is_returning_customer: Boolean(existingMatch.is_returning_customer),
+          customer_label: existingMatch.customer_label || "New Customer",
+        },
+      });
+    }
+
+    const custRef = db.collection("customers").doc();
+    const customerId = custRef.id;
+    const customerCode = generateCustomerCode(customerId);
+    const newRecord = {
+      id: customerId,
+      customer_code: customerCode,
+      business_id: businessId,
+      full_name: cleanName,
+      phone: formattedPhone,
+      normalized_phone: normPhone,
+      email: cleanEmail,
+      photo_url: null,
+      notes: cleanNotes || null,
+      tags: [],
+      phone_verified: false,
+      verification_status: "UNVERIFIED",
+      verification_method: null,
+      verified_at: null,
+      pending_merge_candidate: null,
+      merged_into: null,
+      total_bookings: 0,
+      total_appointments: 0,
+      completed_appointments: 0,
+      cancelled_appointments: 0,
+      no_show_appointments: 0,
+      upcoming_appointments: 0,
+      first_appointment_date: null,
+      last_appointment_date: null,
+      last_visit_at: null,
+      is_returning_customer: false,
+      customer_label: "New Customer" as const,
+      dpdp_consent: true,
+      marketing_consent: false,
+      consent_timestamp: nowIso,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    await custRef.set(newRecord);
+
+    // Link any historical unlinked appointments with matching normalized phone
+    const apptsSnap = await db.collection("appointments").where("business_id", "==", businessId).get();
+    const matchingAppts = apptsSnap.docs.filter((d: any) => {
+      const a = d.data() || {};
+      const ap = normalizeCustomerPhone(a.customer_phone || a.customer?.phone);
+      return ap && ap === normPhone && !a.customer_id;
+    });
+    if (matchingAppts.length > 0) {
+      await Promise.all(
+        matchingAppts.map((d: any) => d.ref.update({ customer_id: customerId, updated_at: nowIso }).catch(() => {}))
+      );
+      await recalculateCustomerStats(db, businessId, customerId).catch(() => {});
+    }
+
+    return NextResponse.json({
+      success: true,
+      alreadyExists: false,
+      message: "Customer profile created.",
+      customer: newRecord,
+    });
+  } catch (err: any) {
+    console.error("[Customers POST Error]:", err);
+    return NextResponse.json({ error: err.message || "Failed to create customer profile" }, { status: 500 });
   }
 }

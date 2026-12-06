@@ -11,6 +11,7 @@ import {
   syncDateSlotLock,
   timeToMinutes,
 } from "@/lib/booking/slotCapacity";
+import { recalculateCustomerStats } from "@/lib/crm/customerSync";
 
 export const dynamic = "force-dynamic";
 
@@ -185,6 +186,9 @@ export async function POST(req: NextRequest) {
 
       if (previousDate && previousDate !== newDate) {
         await syncDateSlotLock(db, businessId, previousDate);
+      }
+      if (apptData.customer_id) {
+        await recalculateCustomerStats(db, businessId, apptData.customer_id).catch(() => {});
       }
     } catch (txErr: any) {
       if (txErr.message === "SLOT_EXPIRED") {

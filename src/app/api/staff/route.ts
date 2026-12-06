@@ -71,12 +71,22 @@ export async function POST(req: NextRequest) {
     }
 
     const nowIso = new Date().toISOString();
+    const rawPerms = body.permissions && typeof body.permissions === "object" ? body.permissions : {};
     const newStaffData = {
       business_id: businessId,
+      user_id: typeof body.user_id === "string" && body.user_id.trim() ? body.user_id.trim() : null,
       name: body.name.trim(),
       email: (body.email || "").trim().toLowerCase(),
       phone: (body.phone || "").trim(),
       role: (body.role || "Specialist").trim(),
+      permissions: {
+        can_view_customers: rawPerms.can_view_customers !== false,
+        can_view_all_notes: rawPerms.can_view_all_notes !== false,
+        can_add_notes: rawPerms.can_add_notes !== false,
+        can_edit_own_notes: rawPerms.can_edit_own_notes !== false,
+        can_view_restricted_notes: rawPerms.can_view_restricted_notes === true,
+        can_manage_merges: rawPerms.can_manage_merges === true,
+      },
       is_active: body.is_active !== false,
       created_at: nowIso,
       updated_at: nowIso,

@@ -10,6 +10,7 @@ import {
   syncDateSlotLock,
   timeToMinutes,
 } from "@/lib/booking/slotCapacity";
+import { recalculateCustomerStats } from "@/lib/crm/customerSync";
 
 export async function GET(req: NextRequest) {
   try {
@@ -67,6 +68,7 @@ export async function GET(req: NextRequest) {
         status: apptData.status,
         booking_reference: apptData.booking_reference,
         customer_name: apptData.customer_name,
+        phone_verified: Boolean(apptData.phone_verified),
         cancellation_notice_hours: minAdvanceHours,
       },
       businessName,
@@ -152,6 +154,9 @@ export async function POST(req: NextRequest) {
         updated_at: nowIso,
       });
       await syncDateSlotLock(db, apptData.business_id, apptData.appointment_date);
+      if (apptData.customer_id && apptData.business_id) {
+        await recalculateCustomerStats(db, apptData.business_id, apptData.customer_id).catch(() => {});
+      }
       return NextResponse.json({ success: true, message: "Appointment cancelled successfully." });
     }
 
@@ -243,6 +248,9 @@ export async function POST(req: NextRequest) {
 
         if (apptData.business_id && previousDate && previousDate !== newDate) {
           await syncDateSlotLock(db, apptData.business_id, previousDate);
+        }
+        if (apptData.business_id && apptData.customer_id) {
+          await recalculateCustomerStats(db, apptData.business_id, apptData.customer_id).catch(() => {});
         }
       } catch (txErr: any) {
         if (txErr.message === "SLOT_EXPIRED") {

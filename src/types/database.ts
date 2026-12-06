@@ -103,6 +103,15 @@ export interface Service {
   updated_at: string;
 }
 
+export interface StaffCrmPermissions {
+  can_view_customers?: boolean;
+  can_view_all_notes?: boolean;
+  can_add_notes?: boolean;
+  can_edit_own_notes?: boolean;
+  can_view_restricted_notes?: boolean;
+  can_manage_merges?: boolean;
+}
+
 export interface Staff {
   id: string;
   business_id: string;
@@ -111,7 +120,9 @@ export interface Staff {
   email?: string | null;
   phone?: string | null;
   role_title: string;
+  role?: string;
   avatar_url?: string | null;
+  permissions?: StaffCrmPermissions;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -153,16 +164,89 @@ export interface BusinessHoliday {
   created_at: string;
 }
 
+export interface CustomerMergeCandidate {
+  candidate_customer_id: string;
+  candidate_customer_code?: string;
+  candidate_name: string;
+  candidate_phone?: string | null;
+  candidate_email?: string | null;
+  reason: string;
+  detected_at: string;
+}
+
 export interface Customer {
   id: string;
+  customer_code?: string;
   business_id: string;
   full_name: string;
   email: string;
   phone: string;
+  normalized_phone?: string;
+  photo_url?: string | null;
   notes?: string | null;
+  tags?: string[];
   total_bookings: number;
+  total_appointments?: number;
+  completed_appointments?: number;
+  cancelled_appointments?: number;
+  no_show_appointments?: number;
+  upcoming_appointments?: number;
+  first_appointment_date?: string | null;
+  last_appointment_date?: string | null;
+  last_visit_at?: string | null;
+  phone_verified?: boolean;
+  verification_status?: 'VERIFIED' | 'UNVERIFIED';
+  verification_method?: string | null;
+  verified_at?: string | null;
+  is_returning_customer?: boolean;
+  customer_label?: 'Returning Customer' | 'New Customer';
+  pending_merge_candidate?: CustomerMergeCandidate | null;
+  merged_into?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export type CustomerNoteVisibility = 'ALL_STAFF' | 'OWNER_ONLY';
+
+export interface CustomerNote {
+  id: string;
+  customer_id: string;
+  business_id: string;
+  author_uid: string;
+  author_name: string;
+  author_role: 'OWNER' | 'STAFF';
+  staff_id?: string | null;
+  visibility: CustomerNoteVisibility;
+  content: string;
+  is_deleted?: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CustomerNoteAudit {
+  id: string;
+  note_id: string;
+  customer_id: string;
+  business_id: string;
+  actor_uid: string;
+  actor_name: string;
+  actor_role: 'OWNER' | 'STAFF';
+  action: 'CREATED' | 'EDITED' | 'DELETED';
+  previous_content?: string | null;
+  new_content?: string | null;
+  created_at: string;
+}
+
+export interface CustomerVerificationRecord {
+  id: string;
+  customer_id: string;
+  business_id: string;
+  phone: string;
+  email?: string | null;
+  verification_method: 'OTP_EMAIL' | 'OTP_SMS' | 'OWNER_MANUAL';
+  verification_status: 'VERIFIED' | 'FAILED' | 'PENDING';
+  verified_at: string;
+  created_at: string;
 }
 
 export interface Appointment {

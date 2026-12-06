@@ -428,5 +428,16 @@ service cloud.firestore {
     match /email_notifications/{nid} {
       allow read, write: if isSuperAdmin();
     }
+
+    // Customer CRM Private Notes, Audit History & Contact Verifications (Strictly Server Admin SDK / Super Admin)
+    match /customer_notes/{noteId} {
+      allow read, write: if isSuperAdmin();
+    }
+    match /customer_note_audits/{auditId} {
+      allow read, write: if isSuperAdmin();
+    }
+    match /customer_verifications/{verId} {
+      allow read, write: if isSuperAdmin();
+    }
   }
 }

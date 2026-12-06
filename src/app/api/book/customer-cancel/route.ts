@@ -3,6 +3,7 @@ import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { sendAppointmentNotification } from "@/lib/notifications/appointmentNotifications";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 import { syncDateSlotLock } from "@/lib/booking/slotCapacity";
+import { recalculateCustomerStats } from "@/lib/crm/customerSync";
 
 export const dynamic = "force-dynamic";
 
@@ -131,6 +132,9 @@ export async function POST(req: NextRequest) {
 
     // Restore available slot capacity & unlock if full
     await syncDateSlotLock(db, businessId, apptData.appointment_date);
+    if (apptData.customer_id) {
+      await recalculateCustomerStats(db, businessId, apptData.customer_id).catch(() => {});
+    }
 
     // 5. Send Cancellation Notification
     try {

@@ -527,8 +527,22 @@ export default function AppointmentsPage() {
                   <tr key={apt.id} className="hover:bg-slate-50/70 dark:hover:bg-navy-950/40 transition-colors">
                     {/* Client */}
                     <td className="py-4 px-6">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 dark:text-white">{apt.customer_name || "Guest"}</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {apt.customer_id ? (
+                          <Link
+                            href={`/app/customers/${apt.customer_id}`}
+                            className="font-bold text-slate-900 dark:text-white hover:text-[#046A38] dark:hover:text-[#C49A46] hover:underline"
+                          >
+                            {apt.customer_name || "Guest"}
+                          </Link>
+                        ) : (
+                          <span className="font-bold text-slate-900 dark:text-white">{apt.customer_name || "Guest"}</span>
+                        )}
+                        {(apt as any).is_returning_customer && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                            Returning
+                          </span>
+                        )}
                         {apt.booking_reference && (
                           <span className="font-mono text-[10px] text-slate-400">#{apt.booking_reference}</span>
                         )}
@@ -720,6 +734,14 @@ export default function AppointmentsPage() {
 
             {/* Quick Actions */}
             <div className="pt-2 border-t border-slate-100 dark:border-navy-800 flex flex-wrap items-center gap-2 justify-end">
+              {viewingAppt.customer_id && (
+                <Link
+                  href={`/app/customers/${viewingAppt.customer_id}`}
+                  className="mr-auto px-4 py-2 rounded-xl text-xs font-mono font-bold bg-[#046A38]/10 text-[#046A38] dark:bg-[#C49A46]/15 dark:text-[#C49A46] hover:opacity-90"
+                >
+                  Customer Profile →
+                </Link>
+              )}
               {viewingAppt.status !== "COMPLETED" && (
                 <button
                   onClick={() => {

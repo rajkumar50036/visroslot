@@ -4,6 +4,7 @@ import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { CustomerAppointmentSummary } from "@/types/database";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 import { maskEmail } from "@/lib/privacy/dpdpEngine";
+import { recordCustomerContactVerification } from "@/lib/crm/customerSync";
 
 export const dynamic = "force-dynamic";
 
@@ -240,6 +241,15 @@ export async function POST(req: NextRequest) {
 
     // Sort descending by appointment date and time
     allMatching.sort((a, b) => `${b.appointment_date} ${b.start_time}`.localeCompare(`${a.appointment_date} ${a.start_time}`));
+
+    if (verifiedViaOtp && allMatching.length > 0) {
+      await recordCustomerContactVerification(db, {
+        businessId,
+        phone: cleanPhone,
+        email: email || allMatching[0]?.customer_email || null,
+        method: "OTP_EMAIL",
+      }).catch(() => {});
+    }
 
     const upcoming = allMatching.filter(a => (a.status === "CONFIRMED" || a.status === "PENDING") && a.can_cancel);
     const completed = allMatching.filter(a => a.status === "COMPLETED" || (!a.can_cancel && a.status === "CONFIRMED"));

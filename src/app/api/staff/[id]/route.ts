@@ -47,10 +47,21 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     const updatePayload: any = { updated_at: nowIso };
 
     if (body.name && typeof body.name === "string") updatePayload.name = body.name.trim();
+    if (body.user_id !== undefined) updatePayload.user_id = typeof body.user_id === "string" && body.user_id.trim() ? body.user_id.trim() : null;
     if (body.email !== undefined) updatePayload.email = (body.email || "").trim().toLowerCase();
     if (body.phone !== undefined) updatePayload.phone = (body.phone || "").trim();
     if (body.role !== undefined) updatePayload.role = (body.role || "Specialist").trim();
     if (body.is_active !== undefined) updatePayload.is_active = Boolean(body.is_active);
+    if (body.permissions && typeof body.permissions === "object") {
+      updatePayload.permissions = {
+        can_view_customers: body.permissions.can_view_customers !== false,
+        can_view_all_notes: body.permissions.can_view_all_notes !== false,
+        can_add_notes: body.permissions.can_add_notes !== false,
+        can_edit_own_notes: body.permissions.can_edit_own_notes !== false,
+        can_view_restricted_notes: body.permissions.can_view_restricted_notes === true,
+        can_manage_merges: body.permissions.can_manage_merges === true,
+      };
+    }
 
     await staffDoc.ref.update(updatePayload);
 

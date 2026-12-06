@@ -22,6 +22,7 @@ import {
   recordConsentEvent,
   stripDangerousMarkup,
 } from "@/lib/privacy/dpdpEngine";
+import { upsertAndSyncCustomerForBooking } from "@/lib/crm/customerSync";
 
 const BookingSchema = z.object({
   businessId: z.string().min(1, "Business identifier is required"),
@@ -486,68 +487,27 @@ export async function POST(request: Request) {
       throw txErr;
     }
 
-    // 4a. Upsert CRM Customer profile strictly AFTER atomic appointment commit succeeds
+    // 4a. Upsert CRM Customer profile & recalculate history stats strictly AFTER atomic commit
+    let isReturningCustomer = false;
+    let customerCode = "";
     try {
-      const custQueryByPhone = await db
-        .collection("customers")
-        .where("business_id", "==", validated.businessId)
-        .where("phone", "==", cleanPhone)
-        .limit(1)
-        .get();
-
-      let matchedCustDoc = custQueryByPhone.empty ? null : custQueryByPhone.docs[0];
-      if (!matchedCustDoc && cleanEmail) {
-        const custQueryByEmail = await db
-          .collection("customers")
-          .where("business_id", "==", validated.businessId)
-          .where("email", "==", cleanEmail)
-          .limit(1)
-          .get();
-        if (!custQueryByEmail.empty) {
-          matchedCustDoc = custQueryByEmail.docs[0];
-        }
-      }
-
-      const nowIso = new Date().toISOString();
-      const visitTimestamp = `${validated.appointmentDate}T${startTimeClean}Z`;
-      if (matchedCustDoc) {
-        customerId = matchedCustDoc.id;
-        const existingData = matchedCustDoc.data();
-        const currentBookings = Number(existingData.total_bookings ?? 0);
-        await matchedCustDoc.ref.update({
-          full_name: customerFullName || existingData.full_name,
-          email: cleanEmail || existingData.email,
-          total_bookings: currentBookings + 1,
-          last_visit_at: visitTimestamp,
-          updated_at: nowIso,
-        });
-        await db.collection("appointments").doc(newAppointmentId).update({
-          customer_id: customerId,
-          customer: {
-            id: customerId,
-            name: customerFullName,
-            full_name: customerFullName,
-            email: cleanEmail,
-            phone: cleanPhone,
-          },
-        }).catch(() => {});
-      } else {
-        await provisionalCustomerRef.set({
-          id: customerId,
-          business_id: validated.businessId,
-          full_name: customerFullName,
-          email: cleanEmail,
-          phone: cleanPhone,
-          notes: validated.customerNotes || null,
-          total_bookings: 1,
-          last_visit_at: visitTimestamp,
-          dpdp_consent: true,
-          marketing_consent: Boolean(validated.marketingConsent),
-          consent_timestamp: validated.consentTimestamp || nowIso,
-          created_at: nowIso,
-          updated_at: nowIso,
-        });
-      }
+      const crmSync = await upsertAndSyncCustomerForBooking(db, {
+        businessId: validated.businessId,
+        appointmentId: newAppointmentId,
+        customerName: customerFullName,
+        customerPhone: cleanPhone,
+        customerEmail: cleanEmail,
+        appointmentDate: validated.appointmentDate,
+        startTime: startTimeClean,
+        dpdpConsent: true,
+        marketingConsent: childGuard.effectiveMarketingConsent,
+        consentTimestamp: validated.consentTimestamp || null,
+        customerNotes: safeNotes || null,
+        provisionalCustomerId: customerId,
+      });
+      customerId = crmSync.customerId;
+      customerCode = crmSync.customerCode;
+      isReturningCustomer = crmSync.isReturningCustomer;
     } catch (crmErr) {
       console.error("CRM Customer sync non-fatal error:", crmErr);
     }
@@ -583,7 +543,9 @@ export async function POST(request: Request) {
 
     // 5. Send Web Push Notification to business owner's devices
     sendBookingPushNotification(validated.businessId, {
-      title: `🔔 New Booking: ${customerFullName}`,
+      title: isReturningCustomer
+        ? `🔔 Returning Customer: ${customerFullName}`
+        : `🔔 New Booking: ${customerFullName}`,
       body: `${serviceName} • ${validated.appointmentDate} at ${startTimeClean}`,
       appointmentId: newAppointmentId,
       customerName: customerFullName,
@@ -625,7 +587,9 @@ export async function POST(request: Request) {
       startTime: startTimeClean,
       endTime: endTimeClean,
       customerId,
+      customerCode,
       customerName: customerFullName,
+      isReturningCustomer,
       serviceName,
       servicePrice,
       assignedStaffName,

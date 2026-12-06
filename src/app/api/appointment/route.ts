@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { resolveAuthorizedBusiness } from "@/lib/auth/serverAuth";
 import { sendAppointmentNotification } from "@/lib/notifications/appointmentNotifications";
+import { upsertAndSyncCustomerForBooking } from "@/lib/crm/customerSync";
 import {
   buildSlotLockSummary,
   countOverlappingActiveAppointments,
@@ -230,43 +231,7 @@ export async function POST(req: NextRequest) {
       staffId = picked.id;
       staffName = picked.name;
 
-      // Check/create customer
-      const custQuery = await db
-        .collection("customers")
-        .where("business_id", "==", validated.businessId)
-        .where("phone", "==", cleanPhone)
-        .limit(1)
-        .get();
-
-      const visitTimestamp = `${validated.appointmentDate}T${startTimeClean}Z`;
-
-      if (!custQuery.empty) {
-        const custDoc = custQuery.docs[0];
-        customerId = custDoc.id;
-        const cData = custDoc.data();
-        transaction.update(custDoc.ref, {
-          full_name: customerFullName || cData.full_name,
-          email: cleanEmail || cData.email,
-          total_bookings: (Number(cData.total_bookings) || 0) + 1,
-          last_visit_at: visitTimestamp,
-          updated_at: nowIso,
-        });
-      } else {
-        const newCustRef = db.collection("customers").doc();
-        customerId = newCustRef.id;
-        transaction.set(newCustRef, {
-          id: customerId,
-          business_id: validated.businessId,
-          full_name: customerFullName,
-          email: cleanEmail,
-          phone: cleanPhone,
-          notes: validated.customerNotes || null,
-          total_bookings: 1,
-          last_visit_at: visitTimestamp,
-          created_at: nowIso,
-          updated_at: nowIso,
-        });
-      }
+      customerId = db.collection("customers").doc().id;
 
       const activeAfterInsert = [
         ...conflictQuery.docs.map((d: any) => d.data()),
@@ -318,6 +283,24 @@ export async function POST(req: NextRequest) {
         transaction.set(apptRef, apptData);
       }
     });
+
+    // Sync unified Customer CRM profile & recalculated stats after atomic commit
+    try {
+      const crmSync = await upsertAndSyncCustomerForBooking(db, {
+        businessId: validated.businessId,
+        appointmentId: newApptId,
+        customerName: customerFullName,
+        customerPhone: cleanPhone,
+        customerEmail: cleanEmail,
+        appointmentDate: validated.appointmentDate,
+        startTime: startTimeClean,
+        customerNotes: validated.customerNotes || null,
+        provisionalCustomerId: customerId,
+      });
+      customerId = crmSync.customerId;
+    } catch (crmErr) {
+      console.warn("Manual booking CRM sync warning:", crmErr);
+    }
 
     // 4. Dispatch Email Confirmation if email provided
     if (cleanEmail) {

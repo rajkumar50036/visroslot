@@ -42,6 +42,14 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
   const [selectedSlot, setSelectedSlot] = useState<{ startTime: string; endTime: string; formattedTime: string } | null>(null);
   const [rescheduling, setRescheduling] = useState(false);
 
+  // Contact verification / update state
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [verifyPhone, setVerifyPhone] = useState("");
+  const [verifyEmail, setVerifyEmail] = useState("");
+  const [verifyOtpCode, setVerifyOtpCode] = useState("");
+  const [verifyCodeSent, setVerifyCodeSent] = useState(false);
+  const [verifyingBusy, setVerifyingBusy] = useState(false);
+
   useEffect(() => {
     async function loadAppt() {
       setLoading(true);
@@ -145,6 +153,61 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
       setErrorMsg(e.message || "Reschedule error");
     } finally {
       setRescheduling(false);
+    }
+  };
+
+  const handleRequestContactOtp = async () => {
+    setVerifyingBusy(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch("/api/customers/verify-contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "request-code",
+          managementToken: token,
+          newPhone: verifyPhone.trim() || undefined,
+          newEmail: verifyEmail.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || data.error || "Failed to send verification code");
+      setVerifyCodeSent(true);
+      setActionSuccess("Verification code sent to your email address.");
+    } catch (e: any) {
+      setErrorMsg(e.message || "Failed to request verification code");
+    } finally {
+      setVerifyingBusy(false);
+    }
+  };
+
+  const handleConfirmContactOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setVerifyingBusy(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch("/api/customers/verify-contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "confirm",
+          managementToken: token,
+          newPhone: verifyPhone.trim() || undefined,
+          newEmail: verifyEmail.trim() || undefined,
+          verificationCode: verifyOtpCode.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || data.error || "Verification failed");
+      setAppointment((prev: any) => ({ ...prev, phone_verified: true }));
+      setVerifyOpen(false);
+      setVerifyCodeSent(false);
+      setVerifyOtpCode("");
+      setActionSuccess("Your mobile contact has been securely verified.");
+    } catch (e: any) {
+      setErrorMsg(e.message || "Verification failed");
+    } finally {
+      setVerifyingBusy(false);
     }
   };
 
@@ -275,8 +338,74 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
             )}
             <div className="flex items-center justify-between">
               <span className="text-slate-400 font-mono uppercase">Client Name</span>
-              <span className="font-bold text-slate-900 dark:text-white">{appointment.customer_name}</span>
+              <span className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                {appointment.customer_name}
+                {appointment.phone_verified ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                    Verified Contact
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setVerifyOpen((v) => !v)}
+                    className="text-[11px] font-semibold text-[#046A38] hover:underline"
+                  >
+                    Verify / Update Contact
+                  </button>
+                )}
+              </span>
             </div>
+            {verifyOpen && (
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#043D2E] border border-slate-200 dark:border-[#D8DED8]/20 space-y-2.5">
+                <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                  Verify or update your mobile number via email OTP
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="tel"
+                    placeholder="Mobile number (10 digits)"
+                    value={verifyPhone}
+                    onChange={(e) => setVerifyPhone(e.target.value)}
+                    className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#D8DED8]/20 bg-slate-50 dark:bg-[#10251D]"
+                  />
+                  <input
+                    type="email"
+                    placeholder="Email (optional override)"
+                    value={verifyEmail}
+                    onChange={(e) => setVerifyEmail(e.target.value)}
+                    className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#D8DED8]/20 bg-slate-50 dark:bg-[#10251D]"
+                  />
+                </div>
+                {verifyCodeSent ? (
+                  <form onSubmit={handleConfirmContactOtp} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Enter 6-digit OTP"
+                      value={verifyOtpCode}
+                      onChange={(e) => setVerifyOtpCode(e.target.value)}
+                      className="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#D8DED8]/20 bg-slate-50 dark:bg-[#10251D]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={verifyingBusy}
+                      className="px-3.5 py-2 rounded-lg bg-[#046A38] text-white text-xs font-semibold disabled:opacity-50"
+                    >
+                      Confirm OTP
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={verifyingBusy}
+                    onClick={handleRequestContactOtp}
+                    className="px-3.5 py-2 rounded-lg bg-[#046A38] text-white text-xs font-semibold disabled:opacity-50"
+                  >
+                    {verifyingBusy ? "Sending..." : "Send Verification Code"}
+                  </button>
+                )}
+              </div>
+            )}
             <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-[#D8DED8]/20">
               <span className="text-slate-400 font-mono uppercase">Price</span>
               <span className="font-display font-black text-[#046A38] text-sm">

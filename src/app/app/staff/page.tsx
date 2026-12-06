@@ -40,6 +40,13 @@ export default function StaffManagementPage() {
   const [formPhone, setFormPhone] = useState("");
   const [formRole, setFormRole] = useState("Specialist");
   const [formActive, setFormActive] = useState(true);
+  const [formPermissions, setFormPermissions] = useState({
+    can_view_customers: true,
+    can_view_all_notes: true,
+    can_add_notes: true,
+    can_edit_own_notes: true,
+    can_view_restricted_notes: false,
+  });
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -108,6 +115,13 @@ export default function StaffManagementPage() {
     setFormPhone("");
     setFormRole("Specialist");
     setFormActive(true);
+    setFormPermissions({
+      can_view_customers: true,
+      can_view_all_notes: true,
+      can_add_notes: true,
+      can_edit_own_notes: true,
+      can_view_restricted_notes: false,
+    });
     setErrorMsg("");
     setModalOpen(true);
   };
@@ -119,6 +133,14 @@ export default function StaffManagementPage() {
     setFormPhone(s.phone || "");
     setFormRole((s as any).role || "Specialist");
     setFormActive(s.is_active !== false);
+    const p = s.permissions || {};
+    setFormPermissions({
+      can_view_customers: p.can_view_customers !== false,
+      can_view_all_notes: p.can_view_all_notes !== false,
+      can_add_notes: p.can_add_notes !== false,
+      can_edit_own_notes: p.can_edit_own_notes !== false,
+      can_view_restricted_notes: p.can_view_restricted_notes === true,
+    });
     setErrorMsg("");
     setModalOpen(true);
   };
@@ -138,6 +160,7 @@ export default function StaffManagementPage() {
         phone: formPhone.trim(),
         role: formRole.trim(),
         is_active: formActive,
+        permissions: formPermissions,
       };
 
       let res: Response;
@@ -403,6 +426,68 @@ export default function StaffManagementPage() {
                 <label htmlFor="staffActiveCheck" className="text-xs text-navy-700 font-medium">
                   Staff member is on-duty and eligible for automated appointment assignment
                 </label>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-navy-50/70 border border-navy-100 space-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-navy-700">
+                  <Shield className="w-3.5 h-3.5 text-gold-600" />
+                  <span>Customer CRM &amp; Private Notes Permissions</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-navy-700">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formPermissions.can_view_customers}
+                      onChange={(e) =>
+                        setFormPermissions((p) => ({ ...p, can_view_customers: e.target.checked }))
+                      }
+                    />
+                    <span>View Customer Profiles</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formPermissions.can_view_all_notes}
+                      onChange={(e) =>
+                        setFormPermissions((p) => ({ ...p, can_view_all_notes: e.target.checked }))
+                      }
+                    />
+                    <span>View Team Private Notes</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formPermissions.can_add_notes}
+                      onChange={(e) =>
+                        setFormPermissions((p) => ({ ...p, can_add_notes: e.target.checked }))
+                      }
+                    />
+                    <span>Add Private Notes</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formPermissions.can_edit_own_notes}
+                      onChange={(e) =>
+                        setFormPermissions((p) => ({ ...p, can_edit_own_notes: e.target.checked }))
+                      }
+                    />
+                    <span>Edit Own Notes</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer sm:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={formPermissions.can_view_restricted_notes}
+                      onChange={(e) =>
+                        setFormPermissions((p) => ({
+                          ...p,
+                          can_view_restricted_notes: e.target.checked,
+                        }))
+                      }
+                    />
+                    <span>Access Owner-Restricted Private Notes</span>
+                  </label>
+                </div>
               </div>
 
               <div className="pt-4 border-t border-navy-100 flex items-center justify-end gap-3">

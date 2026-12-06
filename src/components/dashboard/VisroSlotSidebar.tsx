@@ -173,7 +173,7 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
     { href: "/app/calendar", label: "Calendar Matrix", icon: CalendarDays },
     { href: "/app/services", label: "Services", icon: Layers },
     { href: "/app/staff", label: "Staff Roster", icon: UserCheck },
-    { href: "/app/customers", label: "Customer CRM", icon: Users },
+    { href: "/app/customers", label: "Customers", icon: Users },
     { href: "/app/reviews", label: "Customer Reviews", icon: Star },
     { href: "/app/availability", label: "Hours & Buffer", icon: Clock },
     { href: "/app/analytics", label: "Analytics", icon: BarChart3 },

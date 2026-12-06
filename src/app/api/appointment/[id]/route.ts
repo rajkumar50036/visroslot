@@ -11,6 +11,7 @@ import {
   syncDateSlotLock,
   timeToMinutes,
 } from "@/lib/booking/slotCapacity";
+import { recalculateCustomerStats } from "@/lib/crm/customerSync";
 
 export const dynamic = "force-dynamic";
 
@@ -145,6 +146,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
       if (newStatus === "CANCELLED" || newStatus === "NO_SHOW") {
         await syncDateSlotLock(db, apptData.business_id, apptData.appointment_date);
+      }
+
+      if (apptData.customer_id) {
+        await recalculateCustomerStats(db, apptData.business_id, apptData.customer_id).catch(() => {});
       }
 
       // Dispatch appropriate notification to customer
@@ -286,6 +291,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       await syncDateSlotLock(db, apptData.business_id, newDate, maxCustomersPerSlot);
       if (previousDate && previousDate !== newDate) {
         await syncDateSlotLock(db, apptData.business_id, previousDate, maxCustomersPerSlot);
+      }
+
+      if (apptData.customer_id) {
+        await recalculateCustomerStats(db, apptData.business_id, apptData.customer_id).catch(() => {});
       }
 
       // Dispatch reschedule email

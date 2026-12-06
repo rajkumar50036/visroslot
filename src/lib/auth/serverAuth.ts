@@ -12,6 +12,28 @@ export interface AuthenticatedUser {
   userData: Record<string, any> | null;
 }
 
+export interface BusinessMemberPermissions {
+  can_view_customers: boolean;
+  can_view_all_notes: boolean;
+  can_add_notes: boolean;
+  can_edit_own_notes: boolean;
+  can_edit_any_note: boolean;
+  can_view_restricted_notes: boolean;
+  can_manage_merges: boolean;
+}
+
+export interface AuthorizedBusinessMemberResult {
+  authorized: true;
+  user: AuthenticatedUser;
+  businessId: string;
+  business: Record<string, any>;
+  businessRef?: any;
+  memberRole: "OWNER" | "STAFF";
+  memberName: string;
+  staffId: string | null;
+  permissions: BusinessMemberPermissions;
+}
+
 export interface AuthorizedBusinessResult {
   authorized: true;
   user: AuthenticatedUser;
@@ -264,6 +286,151 @@ export async function resolveAuthorizedBusiness(
     business: bDoc.data() || {},
     businessRef: bDoc.ref,
   };
+}
+
+function buildOwnerPermissions(): BusinessMemberPermissions {
+  return {
+    can_view_customers: true,
+    can_view_all_notes: true,
+    can_add_notes: true,
+    can_edit_own_notes: true,
+    can_edit_any_note: true,
+    can_view_restricted_notes: true,
+    can_manage_merges: true,
+  };
+}
+
+function buildStaffPermissions(raw?: Record<string, any> | null): BusinessMemberPermissions {
+  const p = raw || {};
+  return {
+    can_view_customers: p.can_view_customers !== false,
+    can_view_all_notes: p.can_view_all_notes !== false,
+    can_add_notes: p.can_add_notes !== false,
+    can_edit_own_notes: p.can_edit_own_notes !== false,
+    can_edit_any_note: false,
+    can_view_restricted_notes: p.can_view_restricted_notes === true,
+    can_manage_merges: p.can_manage_merges === true,
+  };
+}
+
+/**
+ * Verifies caller identity AND strict multi-tenant access as either Business Owner OR Active Staff.
+ * Never grants access to customers or members of another business.
+ */
+export async function resolveAuthorizedBusinessMember(
+  req: Request | NextRequest,
+  db: any,
+  opts?: { businessId?: string | null }
+): Promise<AuthorizedBusinessMemberResult | UnauthorizedBusinessResult> {
+  const user = await resolveAuthenticatedUser(req, db);
+  if (!user) {
+    return { authorized: false, status: 401, error: "UNAUTHORIZED" };
+  }
+
+  const requestedBizId = opts?.businessId?.trim();
+  let bDoc: any = null;
+
+  if (requestedBizId) {
+    const docSnap = await db.collection("businesses").doc(requestedBizId).get();
+    if (!docSnap?.exists) {
+      return { authorized: false, status: 404, error: "BUSINESS_NOT_FOUND" };
+    }
+    bDoc = docSnap;
+  } else {
+    let busSnap = await db.collection("businesses").where("owner_id", "==", user.uid).limit(1).get();
+    if (busSnap.empty && user.email) {
+      busSnap = await db.collection("businesses").where("owner_email", "==", user.email).limit(1).get();
+    }
+    if (!busSnap.empty) {
+      bDoc = busSnap.docs[0];
+    } else {
+      // Check active staff assignment for this authenticated user
+      let staffSnap = await db.collection("staff").where("user_id", "==", user.uid).limit(5).get();
+      if (staffSnap.empty && user.email) {
+        staffSnap = await db.collection("staff").where("email", "==", user.email).limit(5).get();
+      }
+      const activeStaff = staffSnap.docs.find((d: any) => d.data()?.is_active !== false && d.data()?.business_id);
+      if (activeStaff) {
+        const sData = activeStaff.data() || {};
+        const busSnapFromStaff = await db.collection("businesses").doc(sData.business_id).get();
+        if (busSnapFromStaff?.exists) {
+          return {
+            authorized: true,
+            user,
+            businessId: busSnapFromStaff.id,
+            business: busSnapFromStaff.data() || {},
+            businessRef: busSnapFromStaff.ref,
+            memberRole: "STAFF",
+            memberName: sData.name || user.userData?.full_name || user.email || "Staff Member",
+            staffId: activeStaff.id,
+            permissions: buildStaffPermissions(sData.permissions),
+          };
+        }
+      }
+      if (user.isPlatformOwner) {
+        busSnap = await db.collection("businesses").limit(1).get();
+        if (!busSnap.empty) bDoc = busSnap.docs[0];
+      }
+    }
+  }
+
+  if (!bDoc) {
+    return { authorized: false, status: 404, error: "BUSINESS_NOT_FOUND" };
+  }
+
+  const bData = bDoc.data() || {};
+  const businessId = bDoc.id || requestedBizId!;
+  const isOwner =
+    user.isPlatformOwner ||
+    bData.owner_id === user.uid ||
+    bData.ownerUid === user.uid ||
+    (user.email && bData.owner_email && String(bData.owner_email).toLowerCase().trim() === user.email);
+
+  if (isOwner) {
+    return {
+      authorized: true,
+      user,
+      businessId,
+      business: bData,
+      businessRef: bDoc.ref,
+      memberRole: "OWNER",
+      memberName:
+        bData.owner_name ||
+        user.userData?.full_name ||
+        bData.name ||
+        user.email ||
+        "Business Owner",
+      staffId: null,
+      permissions: buildOwnerPermissions(),
+    };
+  }
+
+  // Check if user is active staff of THIS requested business
+  const staffSnap = await db.collection("staff").where("business_id", "==", businessId).get();
+  const matchingStaff = staffSnap.docs.find((d: any) => {
+    const s = d.data() || {};
+    if (s.is_active === false) return false;
+    const uidMatches = Boolean(s.user_id && s.user_id === user.uid);
+    const emailMatches = Boolean(user.email && s.email && String(s.email).toLowerCase().trim() === user.email);
+    return uidMatches || emailMatches;
+  });
+
+  if (matchingStaff) {
+    const sData = matchingStaff.data() || {};
+    return {
+      authorized: true,
+      user,
+      businessId,
+      business: bData,
+      businessRef: bDoc.ref,
+      memberRole: "STAFF",
+      memberName: sData.name || user.userData?.full_name || user.email || "Staff Member",
+      staffId: matchingStaff.id,
+      permissions: buildStaffPermissions(sData.permissions),
+    };
+  }
+
+  return { authorized: false, status: 403, error: "FORBIDDEN" };
 }
 
 export function setSignedUserSessionCookies(response: NextResponse, uid: string): void {

@@ -1588,7 +1588,23 @@ export default function OverviewPage() {
                     {(apt.customer_name || "C")[0].toUpperCase()}
                   </div>
                   <div>
-                    <div className="font-bold text-slate-900 dark:text-white text-sm">{apt.customer_name}</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {apt.customer_id ? (
+                        <Link
+                          href={`/app/customers/${apt.customer_id}`}
+                          className="font-bold text-slate-900 dark:text-white text-sm hover:text-[#046A38] dark:hover:text-[#C49A46] hover:underline"
+                        >
+                          {apt.customer_name}
+                        </Link>
+                      ) : (
+                        <span className="font-bold text-slate-900 dark:text-white text-sm">{apt.customer_name}</span>
+                      )}
+                      {(apt as any).is_returning_customer && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          Returning Customer
+                        </span>
+                      )}
+                    </div>
                     <div className="text-xs text-slate-600 dark:text-navy-300 font-mono">
                       {apt.service_name} • ₹{apt.service_price || 0}
                       {apt.staff_name ? ` • Specialist: ${apt.staff_name}` : ""}

@@ -711,9 +711,8 @@ export default function OverviewPage() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[500px] text-slate-500 dark:text-navy-400">
-        <Loader2 className="w-8 h-8 animate-spin text-gold-500 mb-3" />
-        <span className="font-mono text-xs">Loading live Firestore analytics & queue...</span>
+      <div className="flex items-center justify-center min-h-[500px] text-slate-500 dark:text-navy-400">
+        <Loader2 className="w-8 h-8 animate-spin text-gold-500" aria-label="Loading" />
       </div>
     );
   }

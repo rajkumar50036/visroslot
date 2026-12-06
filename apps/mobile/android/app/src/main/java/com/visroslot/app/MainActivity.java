@@ -6,7 +6,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.Window;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -27,6 +29,18 @@ public class MainActivity extends BridgeActivity {
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
+            WebSettings settings = webView.getSettings();
+            String currentUa = settings.getUserAgentString();
+            if (currentUa != null && !currentUa.contains("VisroSlotAndroid")) {
+                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.5");
+            }
+            webView.addJavascriptInterface(new Object() {
+                @JavascriptInterface
+                public boolean isInstalledApp() {
+                    return true;
+                }
+            }, "VisroAndroidNative");
+
             CookieManager.getInstance().setAcceptCookie(true);
             CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
 

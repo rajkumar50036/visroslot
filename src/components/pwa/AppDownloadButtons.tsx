@@ -61,11 +61,20 @@ export function AppDownloadButtons({
   };
 
   useEffect(() => {
-    setInsideApp(detectInstalledAppContext());
+    const refreshDetection = () => {
+      const detected = detectInstalledAppContext();
+      setInsideApp(detected);
+      return detected;
+    };
+
+    refreshDetection();
     setReady(true);
     setCanPromptInstall(Boolean(window.__visroslotInstallPrompt));
 
-    const syncShell = () => setInsideApp(detectInstalledAppContext());
+    const t1 = window.setTimeout(refreshDetection, 200);
+    const t2 = window.setTimeout(refreshDetection, 800);
+
+    const syncShell = () => refreshDetection();
     const onReady = () => setCanPromptInstall(Boolean(window.__visroslotInstallPrompt));
     const onInstalled = () => {
       setInsideApp(true);
@@ -81,6 +90,7 @@ export function AppDownloadButtons({
     };
 
     window.addEventListener("visroslot-app-shell-detected", syncShell);
+    document.addEventListener("deviceready", syncShell);
     window.addEventListener("visroslot-install-ready", onReady);
     window.addEventListener("visroslot-app-installed", onInstalled);
     if (listenForShortcutKey) {
@@ -88,7 +98,10 @@ export function AppDownloadButtons({
     }
 
     return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
       window.removeEventListener("visroslot-app-shell-detected", syncShell);
+      document.removeEventListener("deviceready", syncShell);
       window.removeEventListener("visroslot-install-ready", onReady);
       window.removeEventListener("visroslot-app-installed", onInstalled);
       if (listenForShortcutKey) {

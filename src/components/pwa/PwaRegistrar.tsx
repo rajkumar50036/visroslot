@@ -21,11 +21,18 @@ declare global {
       isNativePlatform?: () => boolean;
       getPlatform?: () => string;
     };
+    VisroAndroidNative?: {
+      isInstalledApp?: () => boolean;
+    };
+    androidBridge?: unknown;
+    CapacitorCookiesAndroidInterface?: unknown;
+    CapacitorHttpAndroidInterface?: unknown;
   }
 }
 
 export const APP_SHELL_SESSION_KEY = "visroslot_installed_app";
 export const APP_SHELL_LOCAL_KEY = "visroslot_installed_shell";
+export const APP_SHELL_COOKIE_NAME = "visroslot_shell";
 export const STORED_WEB_VERSION_KEY = "visroslot_web_version";
 export const STORED_RELEASE_ID_KEY = "visroslot_release_id";
 export const DISMISSED_MAJOR_UPDATE_KEY = "visroslot_dismissed_major_release";
@@ -58,39 +65,59 @@ export function markPlatformDownloaded(platform: "pc" | "android") {
   }
 }
 
+function persistDetectedShell(shell: "pc" | "android") {
+  try {
+    window.sessionStorage.setItem(APP_SHELL_SESSION_KEY, shell);
+    window.localStorage.setItem(APP_SHELL_LOCAL_KEY, shell);
+    document.cookie = `${APP_SHELL_COOKIE_NAME}=${shell}; path=/; max-age=31536000; SameSite=Lax`;
+  } catch {
+    // Ignore storage/cookie access restrictions cleanly
+  }
+}
+
+function readShellCookie(): "pc" | "android" | null {
+  if (typeof document === "undefined") return null;
+  try {
+    const match = document.cookie.match(/(?:^|;\s*)visroslot_shell=(pc|android)(?:;|$)/i);
+    if (match) {
+      const val = match[1].toLowerCase();
+      if (val === "pc" || val === "android") return val;
+    }
+  } catch {
+    // Ignore cookie read restrictions
+  }
+  return null;
+}
+
 export function detectInstalledShellType(): "web" | "pc" | "android" {
   if (typeof window === "undefined") return "web";
 
   const params = new URLSearchParams(window.location.search);
   const appParam = (params.get("app") || "").toLowerCase();
   if (appParam === "pc" || appParam === "android") {
-    try {
-      window.sessionStorage.setItem(APP_SHELL_SESSION_KEY, appParam);
-      window.localStorage.setItem(APP_SHELL_LOCAL_KEY, appParam);
-    } catch {
-      // Ignore storage access restrictions cleanly
-    }
+    persistDetectedShell(appParam);
     return appParam;
   }
 
   const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
   if (window.visroDesktop || /VisroSlotDesktop/i.test(ua)) {
-    try {
-      window.sessionStorage.setItem(APP_SHELL_SESSION_KEY, "pc");
-      window.localStorage.setItem(APP_SHELL_LOCAL_KEY, "pc");
-    } catch {}
+    persistDetectedShell("pc");
     return "pc";
   }
 
   if (
+    window.VisroAndroidNative?.isInstalledApp?.() ||
+    typeof window.VisroAndroidNative !== "undefined" ||
+    typeof window.androidBridge !== "undefined" ||
+    typeof window.CapacitorCookiesAndroidInterface !== "undefined" ||
+    typeof window.CapacitorHttpAndroidInterface !== "undefined" ||
+    Boolean(window.Capacitor) ||
     window.Capacitor?.isNativePlatform?.() ||
     /VisroSlotAndroid/i.test(ua) ||
-    (/Android/i.test(ua) && /;\s*wv\)/i.test(ua))
+    (/Android/i.test(ua) && /;\s*wv\)/i.test(ua)) ||
+    (typeof document !== "undefined" && document.referrer.toLowerCase().startsWith("android-app://"))
   ) {
-    try {
-      window.sessionStorage.setItem(APP_SHELL_SESSION_KEY, "android");
-      window.localStorage.setItem(APP_SHELL_LOCAL_KEY, "android");
-    } catch {}
+    persistDetectedShell("android");
     return "android";
   }
 
@@ -103,13 +130,27 @@ export function detectInstalledShellType(): "web" | "pc" | "android" {
     // Ignore storage access restrictions cleanly
   }
 
+  const cookieShell = readShellCookie();
+  if (cookieShell) {
+    persistDetectedShell(cookieShell);
+    return cookieShell;
+  }
+
   const standalone =
     window.matchMedia?.("(display-mode: standalone)")?.matches ||
     window.matchMedia?.("(display-mode: window-controls-overlay)")?.matches ||
-    (window.navigator as { standalone?: boolean }).standalone === true;
+    window.matchMedia?.("(display-mode: minimal-ui)")?.matches ||
+    window.matchMedia?.("(display-mode: fullscreen)")?.matches ||
+    (window.navigator as { standalone?: boolean }).standalone === true ||
+    (!/Android|iPhone|iPad|iPod|Mobi/i.test(ua) &&
+      !window.opener &&
+      (window as any).menubar?.visible === false &&
+      (window as any).toolbar?.visible === false);
 
   if (standalone) {
-    return /Android/i.test(ua) ? "android" : "pc";
+    const shell = /Android/i.test(ua) ? "android" : "pc";
+    persistDetectedShell(shell);
+    return shell;
   }
 
   return "web";

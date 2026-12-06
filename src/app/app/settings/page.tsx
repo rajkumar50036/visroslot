@@ -116,13 +116,21 @@ export default function SettingsPage() {
     if (sp.get("tab") === "updates") {
       setActiveTab("updates");
     }
-    const installed = detectInstalledAppContext();
-    const shellType = detectInstalledShellType();
-    setIsInstalledAppShell(installed);
-    setClientShellType(shellType);
+    const syncShellState = () => {
+      setIsInstalledAppShell(detectInstalledAppContext());
+      setClientShellType(detectInstalledShellType());
+    };
+    syncShellState();
+    const t1 = window.setTimeout(syncShellState, 250);
+    window.addEventListener("visroslot-app-shell-detected", syncShellState);
+    document.addEventListener("deviceready", syncShellState);
     setAutoNotifyUpdates(window.localStorage.getItem(AUTO_NOTIFY_UPDATES_KEY) !== "false");
     checkForClientUpdates(false);
-    return () => {};
+    return () => {
+      window.clearTimeout(t1);
+      window.removeEventListener("visroslot-app-shell-detected", syncShellState);
+      document.removeEventListener("deviceready", syncShellState);
+    };
   }, []);
   const [business, setBusiness] = useState<Business | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);

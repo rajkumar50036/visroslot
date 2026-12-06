@@ -108,12 +108,44 @@ export async function POST(req: NextRequest) {
               ...(fullName ? { fullName } : {}),
               ...(photoURL ? { photoURL } : {}),
               ...(isOwnerEmail ? { is_owner: true, lifetime_free: true } : {}),
+              dpdp_consent: existingData.dpdp_consent === true || profile?.dpdpConsent === true,
               last_login_at: nowIso,
               updated_at: nowIso,
               updatedAt: nowIso,
             },
             { merge: true }
           );
+        }
+
+        // Persist any prior anonymous cookie Accept All / Reject Optional choice onto user_${uid}
+        const rawCookieConsent = req.cookies.get("visroslot_cookie_consent")?.value;
+        if (rawCookieConsent) {
+          try {
+            const parsedCookie = JSON.parse(decodeURIComponent(rawCookieConsent));
+            if (parsedCookie && (typeof parsedCookie.analytics === "boolean" || parsedCookie.choice)) {
+              const analytics = parsedCookie.analytics === true;
+              const choice =
+                parsedCookie.choice === "ACCEPT_ALL" || analytics ? "ACCEPT_ALL" : "REJECT_OPTIONAL";
+              await db
+                .collection("cookie_preferences")
+                .doc(`user_${verified.uid}`)
+                .set(
+                  {
+                    id: `user_${verified.uid}`,
+                    user_id: verified.uid,
+                    user_email: verified.email || null,
+                    essential: true,
+                    analytics,
+                    choice,
+                    version: String(parsedCookie.version || "v2.0"),
+                    updated_at: nowIso,
+                  },
+                  { merge: true }
+                );
+            }
+          } catch {
+            // ignore cookie parse errors
+          }
         }
       } catch {
         // Session minting stays operational even if optional user sync fails

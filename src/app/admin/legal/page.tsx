@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -50,6 +51,12 @@ export default function AdminLegalManagementPage() {
   const [requestMetrics, setRequestMetrics] = useState<any>({});
   const [incidents, setIncidents] = useState<any[]>([]);
   const [acceptances, setAcceptances] = useState<any[]>([]);
+  const [cookieConsentRecords, setCookieConsentRecords] = useState<any[]>([]);
+  const [cookieMetrics, setCookieMetrics] = useState<{ total: number; acceptAll: number; rejectOptional: number }>({
+    total: 0,
+    acceptAll: 0,
+    rejectOptional: 0,
+  });
   const [retentionConfig, setRetentionConfig] = useState<any>({});
 
   // Document Editor State
@@ -89,6 +96,8 @@ export default function AdminLegalManagementPage() {
       setRequestMetrics(data.requestMetrics || {});
       setIncidents(data.incidents || []);
       setAcceptances(data.acceptances || []);
+      setCookieConsentRecords(data.cookieConsentRecords || []);
+      setCookieMetrics(data.cookieMetrics || { total: 0, acceptAll: 0, rejectOptional: 0 });
       setRetentionConfig(data.retentionConfig || {});
     } catch (err: any) {
       setError(err.message || "Failed to load Admin Legal Management Centre.");
@@ -245,7 +254,7 @@ export default function AdminLegalManagementPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAF9F6] flex flex-col items-center justify-center gap-3 text-slate-600">
-        <span className="font-mono text-xs">Loading Admin Legal &amp; DPDP Management Centre...</span>
+        <LoadingText label="Loading" className="font-mono text-xs" />
       </div>
     );
   }
@@ -1076,6 +1085,63 @@ export default function AdminLegalManagementPage() {
                       </span>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-2 p-5 rounded-2xl bg-white border border-slate-200 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-base font-bold">
+                  Cookie &amp; Privacy Consent Records (Accept All vs Reject Optional)
+                </h2>
+                <div className="flex items-center gap-2 font-mono text-[11px]">
+                  <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                    Total: {cookieMetrics.total}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+                    Accept All: {cookieMetrics.acceptAll}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-semibold">
+                    Reject Optional: {cookieMetrics.rejectOptional}
+                  </span>
+                </div>
+              </div>
+              {cookieConsentRecords.length === 0 ? (
+                <p className="text-slate-400">No cookie accept/reject records logged yet.</p>
+              ) : (
+                <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                  {cookieConsentRecords.map((rec) => {
+                    const isAcceptAll = String(rec.choice || "").toUpperCase() === "ACCEPT_ALL";
+                    return (
+                      <div
+                        key={rec.id}
+                        className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              isAcceptAll
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {isAcceptAll ? "Accept All" : "Reject Optional"}
+                          </span>
+                          <span className="font-semibold text-slate-800">
+                            {rec.user_email || rec.user_id || rec.visitor_id || "Anonymous Visitor"}
+                          </span>
+                          <span className="text-slate-500">
+                            {rec.page || "/"} • {rec.source || "COOKIE_BANNER"}
+                          </span>
+                        </div>
+                        <span className="font-mono text-slate-400">
+                          {rec.recorded_at
+                            ? new Date(rec.recorded_at).toLocaleString("en-IN")
+                            : "—"}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

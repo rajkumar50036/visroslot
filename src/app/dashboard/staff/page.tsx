@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import { Sidebar } from "@/components/dashboard/Sidebar";
 import { 
@@ -180,7 +181,7 @@ export default function StaffPage() {
         <div className="flex-1 overflow-y-auto p-8 space-y-6">
           {loading ? (
             <div className="py-20 text-center space-y-3">
-              <p className="text-xs font-mono text-[#77736D]">Loading practitioners...</p>
+              <LoadingText label="Loading" className="text-xs font-mono text-[#77736D]" />
             </div>
           ) : staffList.length === 0 ? (
             <div className="p-12 text-center rounded-2xl border border-dashed border-[#DCD8CF] bg-white space-y-3">

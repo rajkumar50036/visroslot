@@ -13,8 +13,8 @@
 </head>
 <body>
 <div class="demo">
-  <h1>VISROSLOT Partner Feedback Widget</h1>
-  <p>This feedback popup is integrated into the VISROSLOT dashboard and reports submissions directly to the Admin Portal (/super-admin/feedback). It appears automatically at most 2 times in a 30-day month with a minimum 15-day gap.</p>
+  <h1>VISROSLOT Feedback Widget</h1>
+  <p>This feedback popup is integrated into the VISROSLOT dashboard and reports submissions directly to the Admin Portal (/super-admin/feedback). It does not display during the first 4 days and appears at most 2 times in a 30-day month with a minimum 15-day gap.</p>
   <button class="demo-btn" onclick="window.visroslotFeedback.open(true)">Show popup now</button>
 </div>
 
@@ -33,8 +33,7 @@
     overflow: hidden;
   }
   #vs-fb-topbar { position: absolute; top: 0; left: 0; right: 0; height: 4px; background: linear-gradient(90deg, #046A38 0%, #C49A46 100%); }
-  #vs-fb-badge { display: inline-block; margin-bottom: 6px; padding: 3px 9px; border-radius: 999px; background: rgba(196, 154, 70, 0.14); border: 1px solid rgba(196, 154, 70, 0.35); color: #8f6b20; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-  #vs-fb-card h2 { margin: 0 28px 4px 0; font-size: 17px; line-height: 1.3; font-weight: 800; color: #10251D; }
+  #vs-fb-card h2 { margin: 4px 28px 4px 0; font-size: 17px; line-height: 1.3; font-weight: 800; color: #10251D; }
   #vs-fb-card p { margin: 0 0 12px; font-size: 12.5px; color: #546159; }
   #vs-fb-close { position: absolute; top: 12px; right: 12px; border: 0; background: #f2f4f2; width: 28px; height: 28px; border-radius: 999px; font-size: 18px; line-height: 1; cursor: pointer; color: #546159; }
   #vs-fb-stars { display: flex; gap: 6px; margin-bottom: 10px; }
@@ -45,8 +44,6 @@
   #vs-fb-card textarea { width: 100%; box-sizing: border-box; min-height: 70px; border: 1px solid #d5ddd7; border-radius: 10px; padding: 9px 10px; font: inherit; font-size: 13px; resize: vertical; color: #161b18; background: #fff; }
   #vs-fb-send { margin-top: 10px; width: 100%; padding: 11px; border: 0; border-radius: 10px; background: linear-gradient(135deg, #046A38 0%, #034e2a 100%); color: #fff; font-size: 13.5px; font-weight: 700; cursor: pointer; }
   #vs-fb-send:disabled { background: #c5d1c8; cursor: not-allowed; }
-  #vs-fb-note { margin-top: 8px; font-size: 11px; color: #6c7770; }
-  #vs-fb-note a { color: #046A38; font-weight: 600; }
   #vs-fb-thanks { display: none; text-align: center; padding: 14px 6px; font-size: 14px; color: #10251D; }
 </style>
 
@@ -55,7 +52,6 @@
     <div id="vs-fb-topbar"></div>
     <button id="vs-fb-close" aria-label="Close feedback">&times;</button>
     <div id="vs-fb-form">
-      <span id="vs-fb-badge">VISROSLOT Partner Pulse</span>
       <h2 id="vs-fb-title">How is VISROSLOT doing?</h2>
       <p>Tell us how booking and scheduling is going for your business.</p>
       <div id="vs-fb-stars" role="radiogroup" aria-label="Rating out of 5">
@@ -72,7 +68,6 @@
       <label for="vs-fb-text" style="display:none">Your feedback</label>
       <textarea id="vs-fb-text" maxlength="500" placeholder="What is working well, and what should we improve? (optional)"></textarea>
       <button id="vs-fb-send" disabled>Send feedback</button>
-      <div id="vs-fb-note">Shown at most twice a month (15-day gap). See our <a href="/privacy-policy" target="_blank" rel="noopener">Privacy Policy</a>.</div>
     </div>
     <div id="vs-fb-thanks">Thank you. Your feedback helps us improve VISROSLOT.</div>
   </div>
@@ -81,6 +76,7 @@
 <script>
 (function () {
   var SHOW_AFTER_SECONDS = 60;
+  var FOUR_DAYS_MS = 4 * 86400000;
   var THIRTY_DAYS_MS = 30 * 86400000;
   var FIFTEEN_DAYS_MS = 15 * 86400000;
   var MAX_SHOWS_PER_MONTH = 2;
@@ -113,6 +109,12 @@
   function canAutoShow() {
     var now = Date.now();
     var s = readSched();
+    if (!s.firstSeenAt) {
+      s.firstSeenAt = now;
+      writeSched(s);
+      return false;
+    }
+    if (now - Number(s.firstSeenAt) < FOUR_DAYS_MS) return false;
     var hist = (Array.isArray(s.shownHistory) ? s.shownHistory : []).filter(function (t) { return now - t < THIRTY_DAYS_MS; });
     if (hist.length >= MAX_SHOWS_PER_MONTH) return false;
     var lastTouch = Math.max(Number(s.lastShownAt) || 0, Number(s.lastClosedAt) || 0, Number(s.lastSubmittedAt) || 0, 0);
@@ -126,6 +128,7 @@
       var s = readSched();
       var hist = (Array.isArray(s.shownHistory) ? s.shownHistory : []).filter(function (t) { return now - t < THIRTY_DAYS_MS; });
       hist.push(now);
+      s.firstSeenAt = s.firstSeenAt || now;
       s.shownHistory = hist;
       s.lastShownAt = now;
       writeSched(s);
@@ -136,6 +139,7 @@
     backdrop.style.display = "none";
     if (markClosed) {
       var s = readSched();
+      s.firstSeenAt = s.firstSeenAt || Date.now();
       s.lastClosedAt = Date.now();
       writeSched(s);
     }
@@ -165,6 +169,7 @@
       document.getElementById("vs-fb-form").style.display = "none";
       document.getElementById("vs-fb-thanks").style.display = "block";
       var s = readSched();
+      s.firstSeenAt = s.firstSeenAt || Date.now();
       s.lastSubmittedAt = Date.now();
       writeSched(s);
       setTimeout(function () { close(false); }, 2600);

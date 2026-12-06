@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import {
   CreditCard,
@@ -70,7 +71,7 @@ export default function SuperAdminPaymentsPage() {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-          Loading payment records...
+          <LoadingText label="Loading" />
         </span>
       </div>
     );

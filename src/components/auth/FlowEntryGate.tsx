@@ -66,6 +66,7 @@ export default function FlowEntryGate({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [dpdpConsent, setDpdpConsent] = useState(false);
+  const [privacyAlreadyAccepted, setPrivacyAlreadyAccepted] = useState(false);
 
   const [infoOpen, setInfoOpen] = useState(false);
   const [policiesOpen, setPoliciesOpen] = useState(false);
@@ -74,6 +75,21 @@ export default function FlowEntryGate({
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const manualAuthInFlightRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      const storedAccepted =
+        typeof window !== "undefined" &&
+        window.localStorage.getItem("visroslot_privacy_accepted_v1") === "1";
+      const cookieAccepted =
+        typeof document !== "undefined" &&
+        document.cookie.includes("visroslot_privacy_accepted=1");
+      if (storedAccepted || cookieAccepted) {
+        setPrivacyAlreadyAccepted(true);
+        setDpdpConsent(true);
+      }
+    } catch {}
+  }, []);
 
   useEffect(() => {
     if (searchParams.get("logout") === "true") {
@@ -121,6 +137,17 @@ export default function FlowEntryGate({
     };
   }, [searchParams]);
 
+  const markPrivacyAcceptedOnce = () => {
+    if (typeof document !== "undefined") {
+      document.cookie = "visroslot_privacy_accepted=1; path=/; max-age=31536000; SameSite=Lax";
+    }
+    try {
+      window.localStorage.setItem("visroslot_privacy_accepted_v1", "1");
+    } catch {}
+    setPrivacyAlreadyAccepted(true);
+    setDpdpConsent(true);
+  };
+
   const setSessionCookies = (uid: string) => {
     if (typeof document !== "undefined") {
       document.cookie = `visroslot_session=${uid}; path=/; max-age=604800; SameSite=Lax`;
@@ -128,6 +155,7 @@ export default function FlowEntryGate({
     }
     try {
       window.localStorage.setItem("visroslot_has_account", "1");
+      window.dispatchEvent(new Event("visroslot-auth-changed"));
     } catch {}
   };
 
@@ -166,7 +194,7 @@ export default function FlowEntryGate({
   const handleGoogleAuth = async () => {
     setErrorMessage(null);
 
-    if (!dpdpConsent) {
+    if (!privacyAlreadyAccepted && !dpdpConsent) {
       setErrorMessage(
         "Please accept the Terms & Conditions and Privacy Policy before continuing with Google."
       );
@@ -202,6 +230,7 @@ export default function FlowEntryGate({
       const cleanEmail = (user.email || "").toLowerCase();
 
       const isOwnerEmail = cleanEmail === OWNER_EMAIL;
+      markPrivacyAcceptedOnce();
       setSessionCookies(user.uid);
       await syncServerSessionCookie(user, true, {
         fullName:
@@ -212,17 +241,19 @@ export default function FlowEntryGate({
         dpdpConsent: true,
       });
 
-      fetch("/api/legal/accept", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          documents: ["terms", "privacy-policy"],
-          essentialConsent: true,
-          marketingConsent: false,
-          method: "EXPLICIT_CHECKBOX",
-          source: "GOOGLE_AUTH",
-        }),
-      }).catch(() => {});
+      if (!privacyAlreadyAccepted) {
+        fetch("/api/legal/accept", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            documents: ["terms", "privacy-policy"],
+            essentialConsent: true,
+            marketingConsent: false,
+            method: "EXPLICIT_CHECKBOX",
+            source: "GOOGLE_AUTH",
+          }),
+        }).catch(() => {});
+      }
 
       if (db) {
         try {
@@ -329,8 +360,22 @@ export default function FlowEntryGate({
 
       if (authMode === "signin") {
         const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+        markPrivacyAcceptedOnce();
         setSessionCookies(cred.user.uid);
         await syncServerSessionCookie(cred.user, true);
+        if (!privacyAlreadyAccepted) {
+          fetch("/api/legal/accept", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              documents: ["terms", "privacy-policy"],
+              essentialConsent: true,
+              marketingConsent: false,
+              method: dpdpConsent ? "EXPLICIT_CHECKBOX" : "EXISTING_ACCOUNT_SIGNIN",
+              source: "EMAIL_SIGNIN",
+            }),
+          }).catch(() => {});
+        }
         if (db) {
           await setDoc(
             doc(db, "users", cred.user.uid),
@@ -346,6 +391,7 @@ export default function FlowEntryGate({
         const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
         await updateProfile(cred.user, { displayName: fullName.trim() }).catch(() => {});
         await sendEmailVerification(cred.user).catch(() => {});
+        markPrivacyAcceptedOnce();
         setSessionCookies(cred.user.uid);
         await syncServerSessionCookie(cred.user, true, {
           fullName: fullName.trim(),
@@ -674,45 +720,47 @@ export default function FlowEntryGate({
             )}
           </div>
 
-          <label
-            htmlFor="auth-terms-consent"
-            className="flex items-start gap-2.5 p-3 rounded-[10px] bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] text-xs text-[#4B5751] dark:text-[#A6B5AD] cursor-pointer select-none"
-          >
-            <input
-              id="auth-terms-consent"
-              type="checkbox"
-              checked={dpdpConsent}
-              onChange={(e) => {
-                setDpdpConsent(e.target.checked);
-                if (e.target.checked) setErrorMessage(null);
-              }}
-              className="mt-0.5 rounded border-[#E6EBE5] text-[#123C30] accent-[#123C30] shrink-0"
-            />
-            <span>
-              I accept the{" "}
-              <Link
-                href="/terms"
-                className="text-[#123C30] dark:text-[#C6A15B] font-medium underline"
-              >
-                Terms &amp; Conditions
-              </Link>{" "}
-              and acknowledge the{" "}
-              <Link
-                href="/privacy-policy"
-                className="text-[#123C30] dark:text-[#C6A15B] font-medium underline"
-              >
-                Privacy Policy
-              </Link>{" "}
-              and{" "}
-              <Link
-                href="/data-deletion"
-                className="text-[#123C30] dark:text-[#C6A15B] font-medium underline"
-              >
-                Data Deletion Notice
-              </Link>
-              .
-            </span>
-          </label>
+          {!privacyAlreadyAccepted && (
+            <label
+              htmlFor="auth-terms-consent"
+              className="flex items-start gap-2.5 p-3 rounded-[10px] bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D] text-xs text-[#4B5751] dark:text-[#A6B5AD] cursor-pointer select-none"
+            >
+              <input
+                id="auth-terms-consent"
+                type="checkbox"
+                checked={dpdpConsent}
+                onChange={(e) => {
+                  setDpdpConsent(e.target.checked);
+                  if (e.target.checked) setErrorMessage(null);
+                }}
+                className="mt-0.5 rounded border-[#E6EBE5] text-[#123C30] accent-[#123C30] shrink-0"
+              />
+              <span>
+                I accept the{" "}
+                <Link
+                  href="/terms"
+                  className="text-[#123C30] dark:text-[#C6A15B] font-medium underline"
+                >
+                  Terms &amp; Conditions
+                </Link>{" "}
+                and acknowledge the{" "}
+                <Link
+                  href="/privacy-policy"
+                  className="text-[#123C30] dark:text-[#C6A15B] font-medium underline"
+                >
+                  Privacy Policy
+                </Link>{" "}
+                and{" "}
+                <Link
+                  href="/data-deletion"
+                  className="text-[#123C30] dark:text-[#C6A15B] font-medium underline"
+                >
+                  Data Deletion Notice
+                </Link>
+                .
+              </span>
+            </label>
+          )}
 
           {/* Legal & DPDP Disclosures */}
           <div className="pt-2 space-y-3 text-center">

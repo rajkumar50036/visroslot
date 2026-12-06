@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import {
   PhoneCall,
@@ -174,7 +175,7 @@ export default function PlatformLeadsPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[500px] text-navy-400">
-        <span className="font-mono text-xs uppercase">Loading Sales CRM Leads from Firestore...</span>
+        <LoadingText label="Loading" className="font-mono text-xs uppercase" />
       </div>
     );
   }

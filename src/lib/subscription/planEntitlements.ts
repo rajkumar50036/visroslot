@@ -497,7 +497,15 @@ export async function verifyAndSyncBusinessPaymentState(params: {
   let syncedBusiness = businessRaw ? { ...businessRaw } : null;
   let syncedUser = userData ? { ...userData } : null;
 
-  if (syncedBusiness && hasVerifiedActiveAccess && !isManuallyPaused) {
+  const quotaReachedOnStarter = Boolean(
+    !isFounder &&
+      verifiedPlan === "professional" &&
+      (syncedBusiness?.booking_quota_reached === true ||
+        String(syncedBusiness?.publicBookingPauseReason || "").toUpperCase() === "QUOTA_EXCEEDED" ||
+        String(syncedBusiness?.publicBookingPauseReason || "").toUpperCase() === "QUOTA_300_UPGRADE_REQUIRED")
+  );
+
+  if (syncedBusiness && hasVerifiedActiveAccess && !isManuallyPaused && !quotaReachedOnStarter) {
     const nextStatusUpper = isActiveTrialSub && !hasValidVerifiedPaymentRecord && !isActivePaidSub
       ? "TRIALING"
       : resolvedSubSt === "CANCELLED" && isCancelledWithRemainingAccess
@@ -596,14 +604,41 @@ export async function verifyAndSyncBusinessPaymentState(params: {
     isFounder,
     isLifetimeFree: isFounder || syncedBusiness?.lifetime_free === true,
     isTrial: isActiveTrialSub && !isActivePaidSub && !hasValidVerifiedPaymentRecord,
-    isActive: hasVerifiedActiveAccess,
+    isActive: hasVerifiedActiveAccess && !quotaReachedOnStarter,
     isExpired,
     isCancelled: resolvedSubSt === "CANCELLED" && !isCancelledWithRemainingAccess,
-    isManuallyPaused,
+    isManuallyPaused: isManuallyPaused || quotaReachedOnStarter,
     hasPaymentVerified: hasVerifiedActiveAccess || Boolean(syncedBusiness?.payment_verified || syncedUser?.payment_verified),
     validThrough,
     billingCycle: sub?.billing_cycle || sub?.billingFrequency || latestPay?.billing_period || syncedBusiness?.billing_cycle,
   });
+
+  if (
+    syncedBusiness &&
+    !isFounder &&
+    (quotaReachedOnStarter || isExpired || (!hasVerifiedActiveAccess && !isActiveTrialSub))
+  ) {
+    const targetPauseReason = quotaReachedOnStarter
+      ? "QUOTA_EXCEEDED"
+      : isExpired
+      ? "PLAN_EXPIRED"
+      : "PAYMENT_VERIFICATION_REQUIRED";
+    if (
+      String(syncedBusiness.publicBookingStatus || "").toUpperCase() !== "PAUSED" ||
+      syncedBusiness.publicBookingPauseReason !== targetPauseReason
+    ) {
+      const pausePatch = {
+        publicBookingStatus: "PAUSED",
+        publicBookingPauseReason: targetPauseReason,
+        updated_at: nowIso,
+        updatedAt: nowIso,
+      };
+      syncedBusiness = { ...syncedBusiness, ...pausePatch };
+      if (businessId) {
+        await db.collection("businesses").doc(businessId).set(pausePatch, { merge: true }).catch(() => {});
+      }
+    }
+  }
 
   return {
     business: syncedBusiness,

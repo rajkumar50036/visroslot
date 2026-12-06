@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifySuperAdminSession, logAdminAudit, SUPER_ADMIN_EMAIL } from "@/lib/auth/superAdmin";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { findLatestVerifiedCommercialPayment, normalizePlanId } from "@/lib/subscription/planEntitlements";
 
 export async function POST(request: Request) {
   const authResult = await verifySuperAdminSession(request);
@@ -185,46 +186,141 @@ export async function POST(request: Request) {
         const isLifetime = planMode === "lifetime_free";
         const isTrial = planMode === "trial";
         const canonicalPlan = isLifetime || planMode === "business" ? "business" : "professional";
-        const isUnlimited = canonicalPlan === "business";
         const daysToAdd = isLifetime ? 3650 : isTrial ? 7 : 30;
-        const expIso = new Date(Date.now() + daysToAdd * 86400000).toISOString();
-        const statusUpper = isTrial ? "TRIALING" : "ACTIVE";
+        let expIso = new Date(Date.now() + daysToAdd * 86400000).toISOString();
+
+        const bizDocs = data?.businessId
+          ? [await db.collection("businesses").doc(data.businessId).get()].filter((d: any) => d.exists)
+          : await findUserBusinessDocs(userId);
+        const primaryBizId = bizDocs[0]?.id || data?.businessId || null;
+
+        let isOwnerAccount = false;
+        let hasVerifiedPayment = isLifetime;
+
+        if (userId) {
+          const uSnap = await db.collection("users").doc(userId).get().catch(() => null);
+          const uEmail = String(uSnap?.data()?.email || "").toLowerCase().trim();
+          if (uEmail === SUPER_ADMIN_EMAIL.toLowerCase()) {
+            isOwnerAccount = true;
+            hasVerifiedPayment = true;
+          }
+        }
+
+        if (!isLifetime && !isTrial && !isOwnerAccount) {
+          const latestPay = await findLatestVerifiedCommercialPayment(db, {
+            businessId: primaryBizId,
+            userId: userId || null,
+          });
+          if (latestPay?.created_at) {
+            const cycleDays =
+              String(latestPay.billing_period || latestPay.billing_cycle || "").toLowerCase() === "yearly"
+                ? 365
+                : 30;
+            const payDate = new Date(latestPay.created_at);
+            const payExpMs = payDate.getTime() + cycleDays * 86400 * 1000;
+            if (Number.isFinite(payExpMs) && payExpMs > Date.now()) {
+              const payAmt = Number(latestPay.amount || 0);
+              const payPlan = normalizePlanId(latestPay.plan, payAmt);
+              if (canonicalPlan === "professional" && payAmt >= 499) {
+                hasVerifiedPayment = true;
+                expIso = new Date(payExpMs).toISOString();
+              } else if (
+                canonicalPlan === "business" &&
+                (payAmt >= 999 || (payPlan === "business" && payAmt >= 500))
+              ) {
+                hasVerifiedPayment = true;
+                expIso = new Date(payExpMs).toISOString();
+              }
+            }
+          }
+
+          if (!hasVerifiedPayment && primaryBizId) {
+            const sSnap = await db
+              .collection("subscriptions")
+              .where("business_id", "==", primaryBizId)
+              .get()
+              .catch(() => ({ docs: [] }));
+            for (const sd of sSnap.docs || []) {
+              const s = sd.data() || {};
+              const st = String(s.subscriptionStatus || s.status || "").toUpperCase();
+              const subExp = s.paid_through_date || s.paidThrough || s.expires_at;
+              const subExpMs = subExp ? new Date(subExp).getTime() : NaN;
+              const subPlan = normalizePlanId(s.plan || s.plan_id, s.amount, s.is_unlimited);
+              const subHasProof = Boolean(
+                s.payment_verification_status === "verified" ||
+                  s.razorpay_payment_id ||
+                  s.razorpay_subscription_id ||
+                  Number(s.paid_amount || 0) >= 499
+              );
+              if (
+                (st === "ACTIVE" || st === "AUTHENTICATED") &&
+                s.is_trial !== true &&
+                subHasProof &&
+                (!subExp || (Number.isFinite(subExpMs) && subExpMs > Date.now())) &&
+                (canonicalPlan === "professional" || subPlan === "business")
+              ) {
+                hasVerifiedPayment = true;
+                if (subExp) expIso = new Date(subExp).toISOString();
+                break;
+              }
+            }
+          }
+        }
+
+        const unlockAccess = isLifetime || isTrial || hasVerifiedPayment;
+        const isUnlimited = (isLifetime || canonicalPlan === "business") && unlockAccess;
+        const maxStaff = isLifetime ? 999 : isTrial ? 1 : canonicalPlan === "business" ? 10 : 3;
+        const bookingQuota = isTrial ? 10 : canonicalPlan === "business" || isLifetime ? null : 300;
+        const advancedAnalyticsUnlocked = (isLifetime || canonicalPlan === "business") && unlockAccess;
+        const statusUpper = isTrial ? "TRIALING" : unlockAccess ? "ACTIVE" : "PAYMENT_PENDING";
+        const linkStatus = unlockAccess ? "ACTIVE" : "PAUSED";
+        const pauseReason = unlockAccess
+          ? null
+          : canonicalPlan === "business"
+          ? "UPGRADE_PAYMENT_REQUIRED"
+          : "PAYMENT_VERIFICATION_REQUIRED";
 
         if (userId) {
           await db.collection("users").doc(userId).set(
             {
               plan: canonicalPlan,
-              lifetime_free: isLifetime,
+              lifetime_free: isLifetime || isOwnerAccount,
               is_unlimited: isUnlimited,
-              accountStatus: statusUpper,
+              max_staff: maxStaff,
+              booking_quota: bookingQuota,
+              advanced_analytics_unlocked: advancedAnalyticsUnlocked,
+              accountStatus: unlockAccess ? statusUpper : "PAYMENT_PENDING",
               subscription_status: statusUpper.toLowerCase(),
               subscriptionStatus: statusUpper,
-              payment_verified: true,
-              paymentVerified: true,
-              paid_through_date: expIso,
+              payment_verified: hasVerifiedPayment,
+              paymentVerified: hasVerifiedPayment,
+              paid_through_date: unlockAccess ? expIso : null,
               updatedAt: nowIso,
             },
             { merge: true }
           );
         }
 
-        const bizDocs = data?.businessId
-          ? [await db.collection("businesses").doc(data.businessId).get()].filter((d: any) => d.exists)
-          : await findUserBusinessDocs(userId);
-
         for (const bd of bizDocs) {
           await bd.ref.update({
             plan: canonicalPlan,
-            lifetime_free: isLifetime,
+            lifetime_free: isLifetime || isOwnerAccount,
             is_unlimited: isUnlimited,
+            max_staff: maxStaff,
+            booking_quota: bookingQuota,
+            advanced_analytics_unlocked: advancedAnalyticsUnlocked,
             is_trial: isTrial,
             trial_ends_at: isTrial ? expIso : null,
-            subscription_expires_at: expIso,
-            paid_through_date: expIso,
+            subscription_expires_at: unlockAccess ? expIso : null,
+            paid_through_date: unlockAccess ? expIso : null,
             subscription_status: statusUpper.toLowerCase(),
             subscriptionStatus: statusUpper,
-            publicBookingStatus: "ACTIVE",
-            publicBookingPauseReason: null,
+            payment_verified: hasVerifiedPayment,
+            paymentVerified: hasVerifiedPayment,
+            sharing_link_unlocked: unlockAccess,
+            sharingLinkUnlocked: unlockAccess,
+            publicBookingStatus: linkStatus,
+            publicBookingPauseReason: pauseReason,
             booking_quota_reached: false,
             updated_at: nowIso,
             updatedAt: nowIso,
@@ -235,15 +331,15 @@ export async function POST(request: Request) {
             await sd.ref.update({
               plan: canonicalPlan,
               plan_id: canonicalPlan,
-              lifetime_free: isLifetime,
+              lifetime_free: isLifetime || isOwnerAccount,
               is_unlimited: isUnlimited,
               is_trial: isTrial,
               status: statusUpper.toLowerCase(),
               subscriptionStatus: statusUpper,
-              expires_at: expIso,
-              paid_through_date: expIso,
-              paidThrough: expIso,
-              nextRenewalAt: expIso,
+              expires_at: unlockAccess ? expIso : null,
+              paid_through_date: unlockAccess ? expIso : null,
+              paidThrough: unlockAccess ? expIso : null,
+              nextRenewalAt: unlockAccess ? expIso : null,
               updated_at: nowIso,
             }).catch(() => {});
           }
@@ -256,11 +352,37 @@ export async function POST(request: Request) {
           target_record: userId || data?.businessId,
           target_type: "user",
           outcome: "SUCCESS",
-          metadata: { planMode, canonicalPlan, isLifetime, isTrial, expIso },
+          metadata: {
+            planMode,
+            canonicalPlan,
+            isLifetime,
+            isTrial,
+            hasVerifiedPayment,
+            linkStatus,
+            maxStaff,
+            bookingQuota,
+            advancedAnalyticsUnlocked,
+            expIso,
+          },
           ip_address: request.headers.get("x-forwarded-for") || "unknown",
         });
 
-        return NextResponse.json({ success: true, plan: canonicalPlan, expiresAt: expIso });
+        return NextResponse.json({
+          success: true,
+          plan: canonicalPlan,
+          paymentVerified: hasVerifiedPayment,
+          paused: !unlockAccess,
+          expiresAt: unlockAccess ? expIso : null,
+          unlockedFeatures: {
+            maxStaff,
+            bookingQuota: bookingQuota ?? "UNLIMITED",
+            advancedAnalytics: advancedAnalyticsUnlocked,
+            publicBookingStatus: linkStatus,
+          },
+          message: unlockAccess
+            ? `Verified ${canonicalPlan} plan active — booking link unlocked (${maxStaff === 999 ? "Unlimited" : maxStaff} staff).`
+            : `No verified payment found for ${canonicalPlan} plan — booking link paused and plan features locked until payment is verified.`,
+        });
       }
 
       case "EXTEND_USER_DAYS": {

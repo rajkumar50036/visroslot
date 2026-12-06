@@ -23,6 +23,7 @@ import {
   AnimatedOtpVerification,
   type OtpVerificationStatus,
 } from "@/components/ui/AnimatedOtpVerification";
+import { LoadingText } from "@/components/ui/LoadingText";
 
 export default function ManageAppointmentPage({ params }: { params: { token: string } }) {
   const { token } = params;
@@ -224,9 +225,7 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
   if (loading) {
     return (
       <div className="min-h-screen bg-[#043D2E] text-white flex flex-col items-center justify-center p-6">
-        <span className="font-mono text-xs uppercase text-slate-300">
-          Validating Security Token...
-        </span>
+        <LoadingText label="Loading" className="text-slate-200" />
       </div>
     );
   }

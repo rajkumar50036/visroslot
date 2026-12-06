@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -512,7 +513,7 @@ function AdminMessagesInboxContent() {
 
           {loading && messages.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#6B7A70]">
-              Loading messages from Firestore...
+              <LoadingText label="Loading" />
             </div>
           ) : filteredMessages.length === 0 ? (
             <div className="p-10 text-center">
@@ -834,7 +835,7 @@ export default function AdminMessagesPage() {
     <Suspense
       fallback={
         <div className="p-8 text-center text-sm text-[#58685E]">
-          Loading Admin Message Inbox...
+          <LoadingText label="Loading" />
         </div>
       }
     >

@@ -1,7 +1,9 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   CalendarDays,
   ChevronLeft,
@@ -32,6 +34,7 @@ import { Appointment, Business, Staff, Service } from "@/types/database";
 import { AvailableSlotsPicker } from "@/components/booking/AvailableSlotsPicker";
 
 export default function CalendarMatrixPage() {
+  const router = useRouter();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [servicesList, setServicesList] = useState<Service[]>([]);
@@ -185,6 +188,29 @@ export default function CalendarMatrixPage() {
     return null;
   }, [manualForm.customerPhone, crmCustomers, appointments]);
 
+  const isStarterPlan = useMemo(() => {
+    const p = String(business?.plan || "").toLowerCase();
+    return !(
+      business?.lifetime_free === true ||
+      (business as any)?.is_unlimited === true ||
+      p.includes("business") ||
+      p.includes("premium") ||
+      p.includes("999") ||
+      String(business?.owner_email || "").toLowerCase() === "rajkumar50036@gmail.com"
+    );
+  }, [business]);
+  const currentMonthPrefix = new Date().toISOString().slice(0, 7);
+  const monthlyActiveBookings = useMemo(
+    () =>
+      appointments.filter(
+        (a) =>
+          String(a.status || "").toUpperCase() !== "CANCELLED" &&
+          String(a.appointment_date || a.created_at || "").startsWith(currentMonthPrefix)
+      ).length,
+    [appointments, currentMonthPrefix]
+  );
+  const is300LimitReached = isStarterPlan && monthlyActiveBookings >= 300;
+
   // Filtered Appointments
   const filteredAppointments = useMemo(() => {
     return appointments.filter((a) => {
@@ -330,7 +356,16 @@ export default function CalendarMatrixPage() {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || data.error || "Failed to schedule appointment");
+      if (!res.ok) {
+        if (data.error === "QUOTA_EXCEEDED" || data.upgradeRequired) {
+          setManualError(
+            "Your Starter plan 300 monthly bookings limit is over. Upgrade to the ₹999/month Unlimited Plan to continue."
+          );
+          router.push(data.upgradeUrl || "/app/subscription?plan=business");
+          return;
+        }
+        throw new Error(data.message || data.error || "Failed to schedule appointment");
+      }
 
       setShowManualModal(false);
       await loadCalendarData();
@@ -369,7 +404,7 @@ export default function CalendarMatrixPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[500px] text-slate-500">
-        <span className="font-mono text-xs">Loading live calendar matrix...</span>
+        <LoadingText label="Loading" className="font-mono text-xs" />
       </div>
     );
   }
@@ -447,14 +482,40 @@ export default function CalendarMatrixPage() {
 
           {/* New Appointment Button */}
           <button
-            onClick={() => setShowManualModal(true)}
+            onClick={() => {
+              if (is300LimitReached) {
+                router.push("/app/subscription?plan=business");
+                return;
+              }
+              setShowManualModal(true);
+            }}
             className="px-4 py-2.5 rounded-2xl bg-[#C49A46] hover:bg-[#D9B66E] text-white text-xs font-mono font-bold shadow-xs flex items-center gap-1.5 cursor-pointer transition-all"
           >
             <Plus className="w-4 h-4" />
-            <span>New Booking</span>
+            <span>{is300LimitReached ? "Upgrade ₹999 Plan" : "New Booking"}</span>
           </button>
         </div>
       </div>
+
+      {is300LimitReached && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5 text-xs">
+            <div className="font-bold uppercase tracking-wider text-amber-900">
+              300 Monthly Bookings Limit Reached ({monthlyActiveBookings}/300)
+            </div>
+            <p className="text-amber-900/80">
+              Your Starter plan limit of 300 monthly bookings is over. Upgrade to the ₹999/month Unlimited Plan to continue accepting appointments.
+            </p>
+          </div>
+          <Link
+            href="/app/subscription?plan=business"
+            className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#03542C] text-white text-xs font-mono font-bold inline-flex items-center gap-1.5 shrink-0"
+          >
+            <span>Upgrade to ₹999 Plan</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      )}
 
       {/* Filter Toolbar */}
       <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-xs">

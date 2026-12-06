@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { VisroSlotLogo, VisroContactPhone } from "@/components/brand/VisroSlotLogo";
+import { LoadingText } from "@/components/ui/LoadingText";
 
 const FOUNDER_UIDS = ["vMZQTGlYSfM8adohQAZmSE3cNX02", "B0BY4eXhWzdPfzT5dl2dTieDkKp1"];
 const FOUNDER_EMAILS = ["rajkumar50036@gmail.com"];
@@ -68,9 +69,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
   if (isAuthorized === null) {
     return (
       <div className="min-h-screen bg-navy-950 text-white flex flex-col items-center justify-center p-6">
-        <span className="font-mono text-xs uppercase text-navy-300">
-          Verifying Founder Authority...
-        </span>
+        <LoadingText label="Loading" className="text-navy-300" />
       </div>
     );
   }

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import {
   UserCheck,
@@ -234,7 +235,7 @@ export default function StaffManagementPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[500px] text-navy-600">
-        <span className="font-mono text-xs">Loading staff roster from Firestore...</span>
+        <LoadingText label="Loading" className="font-mono text-xs" />
       </div>
     );
   }

@@ -40,6 +40,7 @@ import { CustomerAiExploreServices } from "@/components/booking/CustomerAiExplor
 import { CustomerAiMyAppointments } from "@/components/booking/CustomerAiMyAppointments";
 import { CustomerAiReschedule } from "@/components/booking/CustomerAiReschedule";
 import { CustomerAiCancel } from "@/components/booking/CustomerAiCancel";
+import { LoadingText } from "@/components/ui/LoadingText";
 import { getZonedNowParts, resolveBusinessTimezone } from "@/lib/booking/slotCapacity";
 
 interface SlotItem {
@@ -493,9 +494,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
   if (loadingBusiness) {
     return (
       <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] text-slate-900 dark:text-white font-sans flex items-center justify-center p-6 transition-colors">
-        <p className="text-sm font-medium text-[#404944] dark:text-[#D8DED8]">
-          Loading booking page...
-        </p>
+        <LoadingText label="Loading" className="text-sm font-medium text-[#404944] dark:text-[#D8DED8]" />
       </div>
     );
   }
@@ -1358,32 +1357,18 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Phone Number
-                      </label>
-                      <input
-                        type="tel"
-                        required
-                        placeholder="e.g. +91 98765 43210"
-                        value={customer.phone}
-                        onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
-                        className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#046A38]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Email Address <span className="text-slate-400 font-normal">(Optional)</span>
-                      </label>
-                      <input
-                        type="email"
-                        placeholder="Optional — e.g. priya@gmail.com"
-                        value={customer.email}
-                        onChange={(e) => setCustomer({ ...customer, email: e.target.value })}
-                        className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#046A38]"
-                      />
-                    </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Phone Number
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      placeholder="e.g. +91 98765 43210"
+                      value={customer.phone}
+                      onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
+                      className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#046A38]"
+                    />
                   </div>
 
                   <div>
@@ -1450,14 +1435,8 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                         normalized10.length === 10
                           ? /^[6-9]\d{9}$/.test(normalized10)
                           : digits.length >= 10 && digits.length <= 15;
-                      const cleanEmail = customer.email.trim();
-                      const validEmail = !cleanEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
                       if (!validPhone) {
                         setSubmitError("Please enter a valid 10-digit Indian mobile number (starting with 6-9).");
-                        return;
-                      }
-                      if (!validEmail) {
-                        setSubmitError("Please enter a valid email address or leave it blank.");
                         return;
                       }
                       setSubmitError(null);

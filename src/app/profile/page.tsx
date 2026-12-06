@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -212,7 +213,7 @@ export default function CustomerProfilePage() {
       <div className="min-h-screen flex flex-col justify-between bg-[#FAF9F3] dark:bg-[#10251D] text-[#10251D] dark:text-[#FFFFFF]">
         <Navbar />
         <div className="flex flex-col items-center justify-center py-32">
-          <span className="font-mono text-xs text-[#707974]">Loading your profile...</span>
+          <LoadingText label="Loading" className="font-mono text-xs text-[#707974]" />
         </div>
         <Footer />
       </div>

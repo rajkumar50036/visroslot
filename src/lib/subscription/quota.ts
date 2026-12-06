@@ -368,6 +368,20 @@ export async function checkBusinessBookingQuota(
     const isTrialQuotaReached = trialAppointmentsUsed >= trialLimit;
 
     if (!isTrialExpired) {
+      if (isTrialQuotaReached && String(busData.publicBookingStatus || "").toUpperCase() !== "PAUSED") {
+        db.collection("businesses")
+          .doc(businessId)
+          .set(
+            {
+              publicBookingStatus: "PAUSED",
+              publicBookingPauseReason: "TRIAL_QUOTA_REACHED",
+              booking_quota_reached: true,
+              updated_at: now.toISOString(),
+            },
+            { merge: true }
+          )
+          .catch(() => {});
+      }
       return {
         businessId,
         plan: targetPlan,
@@ -404,6 +418,19 @@ export async function checkBusinessBookingQuota(
     }
 
     if (isTrialExpired) {
+      if (String(busData.publicBookingStatus || "").toUpperCase() !== "PAUSED") {
+        db.collection("businesses")
+          .doc(businessId)
+          .set(
+            {
+              publicBookingStatus: "PAUSED",
+              publicBookingPauseReason: "TRIAL_EXPIRED",
+              updated_at: now.toISOString(),
+            },
+            { merge: true }
+          )
+          .catch(() => {});
+      }
       return {
         businessId,
         plan: targetPlan,
@@ -450,6 +477,19 @@ export async function checkBusinessBookingQuota(
     (status !== "ACTIVE" && status !== "CANCELLED");
 
   if (isPlanExpired) {
+    if (String(busData.publicBookingStatus || "").toUpperCase() !== "PAUSED") {
+      db.collection("businesses")
+        .doc(businessId)
+        .set(
+          {
+            publicBookingStatus: "PAUSED",
+            publicBookingPauseReason: "PLAN_EXPIRED",
+            updated_at: now.toISOString(),
+          },
+          { merge: true }
+        )
+        .catch(() => {});
+    }
     return {
       businessId,
       plan: targetPlan,
@@ -513,6 +553,25 @@ export async function checkBusinessBookingQuota(
   const isQuotaReached = currentUsage >= quota;
   const remainingSlots = Math.max(0, quota - currentUsage);
   const canAcceptBooking = !isQuotaReached;
+
+  if (
+    isQuotaReached &&
+    (String(busData.publicBookingStatus || "").toUpperCase() !== "PAUSED" ||
+      busData.booking_quota_reached !== true)
+  ) {
+    db.collection("businesses")
+      .doc(businessId)
+      .set(
+        {
+          publicBookingStatus: "PAUSED",
+          publicBookingPauseReason: "QUOTA_EXCEEDED",
+          booking_quota_reached: true,
+          updated_at: now.toISOString(),
+        },
+        { merge: true }
+      )
+      .catch(() => {});
+  }
 
   return {
     businessId,

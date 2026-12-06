@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import {
   Clock,
@@ -288,7 +289,7 @@ export default function AvailabilityPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[500px] text-navy-600">
-        <span className="font-mono text-xs">Loading availability matrix from Firestore...</span>
+        <LoadingText label="Loading" className="font-mono text-xs" />
       </div>
     );
   }

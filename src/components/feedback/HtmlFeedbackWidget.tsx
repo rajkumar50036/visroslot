@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 
 const SHOW_AFTER_SECONDS = 60;
+const FOUR_DAYS_MS = 4 * 86400 * 1000;
 const THIRTY_DAYS_MS = 30 * 86400 * 1000;
 const FIFTEEN_DAYS_MS = 15 * 86400 * 1000;
 const MAX_SHOWS_PER_MONTH = 2;
@@ -18,6 +19,7 @@ const STAR_SENTIMENTS: Record<number, { emoji: string; label: string; tone: stri
 };
 
 interface FeedbackScheduleState {
+  firstSeenAt: number;
   shownHistory: number[];
   lastShownAt: number;
   lastClosedAt: number;
@@ -30,6 +32,7 @@ function readSchedule(): FeedbackScheduleState {
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
+        firstSeenAt: Number(parsed?.firstSeenAt) || 0,
         shownHistory: Array.isArray(parsed?.shownHistory)
           ? parsed.shownHistory.filter((n: unknown) => typeof n === "number" && Number.isFinite(n))
           : [],
@@ -41,7 +44,7 @@ function readSchedule(): FeedbackScheduleState {
   } catch {
     // ignore
   }
-  return { shownHistory: [], lastShownAt: 0, lastClosedAt: 0, lastSubmittedAt: 0 };
+  return { firstSeenAt: 0, shownHistory: [], lastShownAt: 0, lastClosedAt: 0, lastSubmittedAt: 0 };
 }
 
 function writeSchedule(state: FeedbackScheduleState) {
@@ -54,6 +57,11 @@ function writeSchedule(state: FeedbackScheduleState) {
 
 function canAutoShowFeedback(nowMs = Date.now()): boolean {
   const sched = readSchedule();
+  if (!sched.firstSeenAt) {
+    writeSchedule({ ...sched, firstSeenAt: nowMs });
+    return false;
+  }
+  if (nowMs - sched.firstSeenAt < FOUR_DAYS_MS) return false;
   const recentShows = sched.shownHistory.filter((ts) => nowMs - ts < THIRTY_DAYS_MS);
   if (recentShows.length >= MAX_SHOWS_PER_MONTH) return false;
   const lastTouch = Math.max(sched.lastShownAt, sched.lastClosedAt, sched.lastSubmittedAt, 0);
@@ -67,6 +75,7 @@ function recordFeedbackShow(nowMs = Date.now()) {
   recentShows.push(nowMs);
   writeSchedule({
     ...sched,
+    firstSeenAt: sched.firstSeenAt || nowMs,
     shownHistory: recentShows,
     lastShownAt: nowMs,
   });
@@ -106,6 +115,7 @@ export function HtmlFeedbackWidget() {
       const sched = readSchedule();
       writeSchedule({
         ...sched,
+        firstSeenAt: sched.firstSeenAt || nowMs,
         lastClosedAt: nowMs,
       });
     }
@@ -155,6 +165,7 @@ export function HtmlFeedbackWidget() {
       const sched = readSchedule();
       writeSchedule({
         ...sched,
+        firstSeenAt: sched.firstSeenAt || nowMs,
         lastSubmittedAt: nowMs,
       });
       window.setTimeout(() => {
@@ -192,20 +203,7 @@ export function HtmlFeedbackWidget() {
           height: 4px;
           background: linear-gradient(90deg, #046A38 0%, #C49A46 100%);
         }
-        #vs-fb-badge {
-          display: inline-block;
-          margin-bottom: 6px;
-          padding: 3px 9px;
-          border-radius: 999px;
-          background: rgba(196, 154, 70, 0.14);
-          border: 1px solid rgba(196, 154, 70, 0.35);
-          color: #8f6b20;
-          font-size: 10px;
-          font-weight: 700;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-        }
-        #vs-fb-card h2 { margin: 0 28px 4px 0; font-size: 17px; line-height: 1.3; font-weight: 800; color: #10251D; }
+        #vs-fb-card h2 { margin: 4px 28px 4px 0; font-size: 17px; line-height: 1.3; font-weight: 800; color: #10251D; }
         #vs-fb-card p { margin: 0 0 12px; font-size: 12.5px; color: #546159; line-height: 1.45; }
         #vs-fb-close { position: absolute; top: 12px; right: 12px; border: 0; background: #f2f4f2; width: 28px; height: 28px; border-radius: 999px; font-size: 18px; line-height: 1; cursor: pointer; color: #546159; display: flex; align-items: center; justify-content: center; }
         #vs-fb-close:hover { background: #e5eae6; color: #10251D; }
@@ -254,8 +252,6 @@ export function HtmlFeedbackWidget() {
           box-shadow: 0 4px 12px rgba(4, 106, 56, 0.22);
         }
         #vs-fb-send:disabled { background: #c5d1c8; box-shadow: none; cursor: not-allowed; }
-        #vs-fb-note { margin-top: 8px; font-size: 11px; color: #6c7770; line-height: 1.4; }
-        #vs-fb-note a { color: #046A38; font-weight: 600; }
         #vs-fb-thanks { text-align: center; padding: 14px 6px; }
         #vs-fb-thanks .thanks-emoji { font-size: 32px; display: block; margin-bottom: 8px; }
         #vs-fb-thanks .thanks-title { font-size: 15px; font-weight: 800; color: #10251D; margin-bottom: 4px; }
@@ -275,7 +271,6 @@ export function HtmlFeedbackWidget() {
 
           {!submitted ? (
             <div id="vs-fb-form">
-              <span id="vs-fb-badge">VISROSLOT Partner Pulse</span>
               <h2 id="vs-fb-title">How is VISROSLOT doing?</h2>
               <p>Tell us how booking and scheduling is going for your business.</p>
               <div id="vs-fb-stars" role="radiogroup" aria-label="Rating out of 5">
@@ -329,14 +324,6 @@ export function HtmlFeedbackWidget() {
               >
                 {errorMsg || (sending ? "Sending feedback..." : "Send feedback")}
               </button>
-              <div id="vs-fb-note">
-                Shown at most twice a month (15-day gap). Please do not include customer phone
-                numbers or personal details. See our{" "}
-                <a href="/privacy-policy" target="_blank" rel="noopener noreferrer">
-                  Privacy Policy
-                </a>
-                .
-              </div>
             </div>
           ) : (
             <div id="vs-fb-thanks">

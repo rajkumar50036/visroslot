@@ -570,14 +570,16 @@ export async function GET(request: Request) {
             (bData.subscription_status || "").toLowerCase() === "cancelled" ||
             (bData.subscription_status || "").toLowerCase() === "payment_failed")));
 
-    if ((inActiveTrialWindow || subResult.isPaid) && bData.publicBookingStatus === "PAUSED" && !isManuallyPaused) {
+    const starterQuotaHit = Boolean((quotaCheck as any)?.isQuotaReached === true && (quotaCheck as any)?.canAcceptBooking === false);
+
+    if ((inActiveTrialWindow || subResult.isPaid) && !starterQuotaHit && bData.publicBookingStatus === "PAUSED" && !isManuallyPaused) {
       // Self-heal stale PAUSED flag whenever trial or paid subscription is verified active
       verifyPostTrialDeductionAndEnforcePause({
         db,
         businessId: busDoc.id,
         syncWithRazorpay: false,
       }).catch(() => {});
-    } else if (!inActiveTrialWindow && !isManuallyPaused && (isExplicitlyPaused || isBusExpired || (quotaCheck as any)?.isPaused === true) && !isFounder && !bData.lifetime_free) {
+    } else if (!inActiveTrialWindow && !isManuallyPaused && !starterQuotaHit && (isExplicitlyPaused || isBusExpired || (quotaCheck as any)?.isPaused === true) && !isFounder && !bData.lifetime_free) {
       // Check Razorpay & payment records and unpause immediately if paid/renewed
       const checkRes = await verifyPostTrialDeductionAndEnforcePause({
         db,
@@ -597,15 +599,34 @@ export async function GET(request: Request) {
         (quotaCheck as any)?.canAcceptBooking === false ||
         (quotaCheck as any)?.isPaused === true)
     ) {
+      const pauseReason =
+        (quotaCheck as any)?.publicBookingPauseReason ||
+        bData.publicBookingPauseReason ||
+        (isBusExpired ? "PLAN_EXPIRED" : "RENEWAL_PENDING");
+      if (String(bData.publicBookingStatus || "").toUpperCase() !== "PAUSED") {
+        db.collection("businesses")
+          .doc(busDoc.id)
+          .set(
+            {
+              publicBookingStatus: "PAUSED",
+              publicBookingPauseReason: pauseReason,
+              booking_quota_reached: Boolean((quotaCheck as any)?.isQuotaReached),
+              updated_at: new Date().toISOString(),
+            },
+            { merge: true }
+          )
+          .catch(() => {});
+      }
       return NextResponse.json(
         {
           error: "BOOKINGS_PAUSED",
           heading: "Bookings Temporarily Unavailable",
           message:
+            (quotaCheck as any)?.upgradeMessage ||
             "This business's booking service is temporarily paused. Please contact the business directly.",
           isPaused: true,
           isExpired: isBusExpired,
-          reason: bData.publicBookingPauseReason || "RENEWAL_PENDING",
+          reason: pauseReason,
         },
         { status: 403 }
       );

@@ -45,6 +45,7 @@ import { Appointment, Business } from "@/types/database";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { getUserPersonalBusiness, OWNER_EMAIL } from "@/lib/auth/userBusiness";
 import { BookingAlarmManager } from "@/components/dashboard/BookingAlarmManager";
+import { LoadingText } from "@/components/ui/LoadingText";
 import {
   buildOwnerDashboardGreeting,
   getMsUntilNextGreetingBoundary,
@@ -730,7 +731,7 @@ export default function OverviewPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[500px] text-slate-500 dark:text-navy-400">
-        <span className="font-mono text-xs">Loading dashboard...</span>
+        <LoadingText label="Loading" />
       </div>
     );
   }
@@ -1196,21 +1197,21 @@ export default function OverviewPage() {
                 </span>
               </div>
               <p className="text-xs text-amber-900/80 mt-1 leading-relaxed">
-                You have reached your 300 monthly booking limit. Your public booking page is temporarily paused from taking new appointments. Upgrade to the Business Plan (₹999/month) to unlock UNLIMITED bookings immediately.
+                You have reached all 300 monthly bookings on your Starter plan. Upgrade to the ₹999/month Unlimited Plan to continue accepting new appointments.
               </p>
             </div>
           </div>
           <Link
-            href="/app/subscription#plans"
+            href="/app/subscription?plan=business"
             className="px-5 py-2.5 rounded-xl bg-navy-950 hover:bg-navy-900 text-gold-400 font-mono text-xs font-bold uppercase shadow-sm flex items-center gap-2 shrink-0 cursor-pointer"
           >
-            <span>Upgrade to Business (Unlimited)</span>
+            <span>Upgrade to ₹999 Plan</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       )}
 
-      {/* Section 8: Complete Dashboard Analytics Matrix (Directly from Firestore) */}
+      {/* Section 8: Complete Dashboard Analytics Matrix */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -1220,7 +1221,7 @@ export default function OverviewPage() {
             </h2>
           </div>
           <span className="text-xs font-mono text-slate-400 dark:text-navy-400">
-            Real Firestore Records (0 Dummy Data)
+            Live Business Records
           </span>
         </div>
 

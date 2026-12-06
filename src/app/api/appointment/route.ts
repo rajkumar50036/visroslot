@@ -3,6 +3,7 @@ import { z } from "zod";
 import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { resolveAuthorizedBusiness } from "@/lib/auth/serverAuth";
+import { checkBusinessBookingQuota } from "@/lib/subscription/quota";
 import { sendAppointmentNotification } from "@/lib/notifications/appointmentNotifications";
 import { upsertAndSyncCustomerForBooking } from "@/lib/crm/customerSync";
 import {
@@ -151,6 +152,25 @@ export async function POST(req: NextRequest) {
     const validated = ManualBookingSchema.parse(preAuthBody);
 
     const { bData } = authCheck;
+
+    const quotaResult = await checkBusinessBookingQuota(db, validated.businessId);
+    if (!quotaResult.canAcceptBooking) {
+      return NextResponse.json(
+        {
+          error: "QUOTA_EXCEEDED",
+          message:
+            "You have reached all 300 monthly bookings on your Starter plan. Upgrade to the ₹999/month Unlimited Plan to continue accepting appointments.",
+          quota: quotaResult.quota,
+          currentUsage: quotaResult.currentUsage,
+          plan: quotaResult.plan,
+          upgradePrice: 999,
+          upgradeUrl: "/app/subscription?plan=business",
+          upgradeRequired: true,
+        },
+        { status: 422 }
+      );
+    }
+
     const startTimeClean = validated.startTime.length === 5 ? `${validated.startTime}:00` : validated.startTime;
     const endTimeClean = validated.endTime.length === 5 ? `${validated.endTime}:00` : validated.endTime;
     const cleanPhone = validated.customerPhone.trim();

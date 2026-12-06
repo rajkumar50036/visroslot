@@ -12,7 +12,6 @@ import {
   CreditCard,
   ShieldBan,
   ShieldCheck,
-  CalendarPlus,
   ExternalLink,
   Crown,
   Sparkles,
@@ -161,8 +160,8 @@ export default function SuperAdminUsersPage() {
         throw new Error(json.error || "Action failed");
       }
       setFeedback({
-        type: "success",
-        text: successMsg || `Updated (${action.toLowerCase().replace(/_/g, " ")})`,
+        type: json.paused && json.paymentVerified === false ? "error" : "success",
+        text: json.message || successMsg || `Updated (${action.toLowerCase().replace(/_/g, " ")})`,
       });
       await loadData();
     } catch (err) {
@@ -647,25 +646,6 @@ export default function SuperAdminUsersPage() {
                               </button>
                             )}
 
-                            {/* Extend 30 Days */}
-                            <button
-                              type="button"
-                              disabled={actingKey === `${u.id}:extend`}
-                              onClick={() =>
-                                runAction(
-                                  `${u.id}:extend`,
-                                  "EXTEND_USER_DAYS",
-                                  u.id,
-                                  { days: 30, businessId: u.businessId },
-                                  `Extended ${u.fullName}'s expiry by 30 days`
-                                )
-                              }
-                              className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-navy-950 dark:hover:bg-navy-800 text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
-                            >
-                              <CalendarPlus className="w-3 h-3" />
-                              <span>+30d</span>
-                            </button>
-
                             {/* Plan Switcher */}
                             <select
                               aria-label={`Change plan for ${u.fullName}`}
@@ -691,10 +671,10 @@ export default function SuperAdminUsersPage() {
                             >
                               <option value="trial">Trial Plan</option>
                               <option value="professional">
-                                Professional (₹999)
+                                Starter / Professional (₹499)
                               </option>
                               <option value="business">
-                                Business (₹1,999)
+                                Business Suite (₹999)
                               </option>
                               <option value="lifetime_free">
                                 Lifetime Free VIP

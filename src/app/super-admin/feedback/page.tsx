@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Check,
@@ -304,7 +305,7 @@ export default function SuperAdminFeedbackPage() {
       <div className="rounded-2xl bg-white dark:bg-[#101A2B] border border-slate-200/80 dark:border-navy-800 divide-y divide-slate-100 dark:divide-navy-800">
         {loading ? (
           <div className="py-12 text-center text-xs text-slate-500">
-            Loading feedback reports...
+            <LoadingText label="Loading" />
           </div>
         ) : filteredReports.length === 0 ? (
           <div className="py-14 px-6 text-center space-y-2">

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import {
   Star,
@@ -117,7 +118,7 @@ export default function SuperAdminReviewsPage() {
       {/* Moderation Queue */}
       {loading ? (
         <div className="py-20 text-center text-slate-400 dark:text-navy-500 space-y-2">
-          <span className="font-mono text-xs">Loading reported reviews...</span>
+          <LoadingText label="Loading" className="font-mono text-xs" />
         </div>
       ) : reviews.length === 0 ? (
         <div className="p-12 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-sm text-center space-y-3">

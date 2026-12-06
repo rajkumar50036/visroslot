@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import { Sidebar } from "@/components/dashboard/Sidebar";
 import { 
@@ -132,7 +133,7 @@ export default function CustomersPage() {
           <div className="bg-white rounded-2xl border border-[#DCD8CF] shadow-xs overflow-hidden">
             {loading ? (
               <div className="py-20 text-center space-y-3">
-                <p className="text-xs font-mono text-[#77736D]">Loading customer records from database...</p>
+                <LoadingText label="Loading" className="text-xs font-mono text-[#77736D]" />
               </div>
             ) : filteredCustomers.length === 0 ? (
               <div className="py-16 text-center space-y-3">

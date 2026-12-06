@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import {
   Repeat,
@@ -474,7 +475,7 @@ export default function SuperAdminSubscriptionsPage() {
         </div>
         {loading ? (
           <div className="py-12 text-center text-xs text-slate-400">
-            <span>Loading active subscriptions from Firestore...</span>
+            <LoadingText label="Loading" />
           </div>
         ) : subscriptions.length === 0 ? (
           <div className="py-12 text-center text-xs text-slate-400">

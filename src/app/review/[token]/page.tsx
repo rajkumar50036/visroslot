@@ -16,6 +16,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { VisroSlotLogo, VisroContactPhone } from "@/components/brand/VisroSlotLogo";
+import { LoadingText } from "@/components/ui/LoadingText";
 
 const RATING_LABELS: Record<number, { label: string; desc: string }> = {
   1: { label: "Very Poor", desc: "Did not meet expectations" },
@@ -103,9 +104,7 @@ export default function ReviewPage({ params }: { params: { token: string } }) {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] text-slate-900 dark:text-white flex flex-col items-center justify-center p-6">
-        <span className="font-mono text-xs text-slate-500 dark:text-navy-400 uppercase tracking-wider">
-          Verifying Appointment Completion...
-        </span>
+        <LoadingText label="Loading" className="text-slate-500 dark:text-navy-400" />
       </div>
     );
   }

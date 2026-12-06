@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -298,12 +299,21 @@ function SubscriptionContent() {
         String((business as any)?.publicBookingPauseReason || "").toUpperCase() === "MANUALLY_PAUSED")
   );
 
+  const quotaReachedPause = Boolean(
+    !isFounder &&
+      !isBusinessPlan &&
+      ((business as any)?.booking_quota_reached === true ||
+        String((business as any)?.publicBookingPauseReason || "")
+          .toUpperCase()
+          .includes("QUOTA"))
+  );
+
   const isBookingLinkPaused = Boolean(
     !isFounder &&
       !(business as any)?.lifetime_free &&
       !subscription?.lifetime_free &&
-      !isWithinActiveTrial &&
-      (isManuallyPaused || isPlanExpired || isCancelled)
+      (quotaReachedPause ||
+        (!isWithinActiveTrial && (isManuallyPaused || isPlanExpired || isCancelled || !isPaidActiveStatus)))
   );
 
   const isPaymentVerifiedActive = Boolean(
@@ -313,6 +323,7 @@ function SubscriptionContent() {
       (!isWithinActiveTrial &&
         !isPlanExpired &&
         !isCancelled &&
+        !quotaReachedPause &&
         (entitlements?.publicBookingUnlocked ||
           entitlements?.isActive ||
           isPaidActiveStatus ||
@@ -409,6 +420,7 @@ function SubscriptionContent() {
         setPaymentSuccessMessage(
           orderData.message || "Your subscription is already active."
         );
+        await loadBillingWorkspace();
         setCheckoutLoading(null);
         return;
       }
@@ -624,7 +636,7 @@ function SubscriptionContent() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[450px] text-[#161B18]/60 dark:text-[#FAF9F6]/60">
-        <span className="text-sm font-medium">Loading billing &amp; AutoPay settings...</span>
+        <LoadingText label="Loading" className="text-sm font-medium" />
       </div>
     );
   }
@@ -1112,7 +1124,11 @@ function SubscriptionContent() {
               </ul>
             </div>
 
-            {isPaymentVerifiedActive && isProfessionalPlan ? (
+            {quotaReachedPause && isProfessionalPlan ? (
+              <div className="w-full py-3 px-4 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-semibold text-xs text-center">
+                300/300 Monthly Limit Reached — Public Booking Link Paused • Upgrade to ₹999 Plan to Unlock
+              </div>
+            ) : isPaymentVerifiedActive && isProfessionalPlan ? (
               <div className="w-full py-3 px-5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 font-semibold text-sm flex items-center justify-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>Active Current Plan • Renews {renewalFormatted}</span>
@@ -1432,7 +1448,7 @@ export default function SubscriptionPage() {
       fallback={
         <div className="flex items-center justify-center min-h-[400px]">
           <span className="text-sm font-medium text-[#161B18]/60 dark:text-[#FAF9F6]/60">
-            Loading subscription details...
+            <LoadingText label="Loading" />
           </span>
         </div>
       }

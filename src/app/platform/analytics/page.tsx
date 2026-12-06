@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import {
   BarChart3,
@@ -74,7 +75,7 @@ export default function PlatformAnalyticsPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[500px] text-navy-400">
-        <span className="font-mono text-xs uppercase">Compiling Global Platform Data...</span>
+        <LoadingText label="Loading" className="font-mono text-xs uppercase" />
       </div>
     );
   }

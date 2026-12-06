@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
   }
 
-  const [{ documents }, adminSettings, docsSnap, versionsSnap, reqSnap, incSnap, accSnap, retSnap] =
+  const [{ documents }, adminSettings, docsSnap, versionsSnap, reqSnap, incSnap, accSnap, retSnap, cookieSnap] =
     await Promise.all([
       loadPublishedLegalState(db),
       loadAdminLegalSettings(db),
@@ -45,6 +45,7 @@ export async function GET(req: NextRequest) {
       db.collection("security_incidents").get().catch(() => ({ docs: [] })),
       db.collection("legal_acceptances").get().catch(() => ({ docs: [] })),
       db.collection("retention_configs").doc("global").get().catch(() => null),
+      db.collection("cookie_consent_records").get().catch(() => ({ docs: [] })),
     ]);
   const settings = adminSettings;
 
@@ -111,6 +112,21 @@ export async function GET(req: NextRequest) {
     .sort((a: any, b: any) => String(b.accepted_at || "").localeCompare(String(a.accepted_at || "")))
     .slice(0, 50);
 
+  const cookieConsentRecords = (cookieSnap.docs || [])
+    .map((d: any) => ({ id: d.id, ...d.data() }))
+    .sort((a: any, b: any) => String(b.recorded_at || "").localeCompare(String(a.recorded_at || "")))
+    .slice(0, 100);
+
+  const cookieMetrics = {
+    total: (cookieSnap.docs || []).length,
+    acceptAll: (cookieSnap.docs || []).filter(
+      (d: any) => String(d.data()?.choice || "").toUpperCase() === "ACCEPT_ALL"
+    ).length,
+    rejectOptional: (cookieSnap.docs || []).filter(
+      (d: any) => String(d.data()?.choice || "").toUpperCase() === "REJECT_OPTIONAL"
+    ).length,
+  };
+
   const retentionConfig = retSnap?.exists
     ? retSnap.data()
     : {
@@ -131,6 +147,8 @@ export async function GET(req: NextRequest) {
     requestMetrics,
     incidents,
     acceptances,
+    cookieConsentRecords,
+    cookieMetrics,
     retentionConfig,
   });
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import { Building2, Search, ExternalLink, ShieldCheck, Power, RefreshCw, AlertCircle, Check, Loader2 } from "lucide-react";
 
@@ -128,7 +129,7 @@ export default function SuperAdminBusinessesPage() {
       <div className="p-6 rounded-3xl bg-white dark:bg-[#101A2B] border border-slate-200/80 dark:border-navy-800 shadow-xs">
         {loading ? (
           <div className="py-12 text-center text-xs text-slate-400">
-            <span>Loading registered businesses...</span>
+            <LoadingText label="Loading" />
           </div>
         ) : filtered.length === 0 ? (
           <div className="py-12 text-center text-xs text-slate-400">

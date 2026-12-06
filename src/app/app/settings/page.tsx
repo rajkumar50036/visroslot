@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -601,7 +602,7 @@ export default function SettingsPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[500px] text-slate-500 dark:text-navy-400">
-        <span className="font-mono text-xs">Loading business configuration...</span>
+        <LoadingText label="Loading" className="font-mono text-xs" />
       </div>
     );
   }

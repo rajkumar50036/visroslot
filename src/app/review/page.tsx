@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import ReviewPage from "./[token]/page";
@@ -31,7 +32,7 @@ export default function ReviewRootPage() {
       fallback={
         <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex items-center justify-center">
           <span className="font-mono text-xs text-[#404944] dark:text-[#D8DED8]">
-            Loading review...
+            <LoadingText label="Loading" />
           </span>
         </div>
       }

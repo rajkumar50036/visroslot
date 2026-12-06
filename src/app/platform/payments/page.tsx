@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import { Receipt, Search, Loader2 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
@@ -47,7 +48,7 @@ export default function PlatformPaymentsPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[500px] text-navy-400">
-        <span className="font-mono text-xs uppercase">Loading payment receipts from Firestore...</span>
+        <LoadingText label="Loading" className="font-mono text-xs uppercase" />
       </div>
     );
   }

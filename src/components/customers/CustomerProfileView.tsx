@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -316,7 +317,7 @@ export function CustomerProfileView({
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-slate-500 dark:text-slate-400">
-        <span className="font-mono text-xs">Loading customer profile &amp; history...</span>
+        <LoadingText label="Loading" className="font-mono text-xs" />
       </div>
     );
   }

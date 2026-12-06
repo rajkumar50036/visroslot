@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -74,7 +75,7 @@ export default function OnboardingPage() {
       fallback={
         <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex items-center justify-center">
           <span className="font-mono text-xs text-[#404944] dark:text-[#D8DED8]">
-            Loading onboarding...
+            <LoadingText label="Loading" />
           </span>
         </div>
       }

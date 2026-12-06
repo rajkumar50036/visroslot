@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -362,7 +363,7 @@ export default function OwnerReviewsPage() {
       <div className="space-y-4">
         {loading ? (
           <div className="py-16 text-center text-slate-400 dark:text-navy-500 space-y-2">
-            <span className="font-mono text-xs">Loading customer reviews from Firestore...</span>
+            <LoadingText label="Loading" className="font-mono text-xs" />
           </div>
         ) : reviews.length === 0 ? (
           <div className="p-12 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-sm text-center space-y-3">

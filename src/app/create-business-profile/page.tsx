@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -366,7 +367,7 @@ function CreateBusinessContent() {
     return (
       <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex flex-col items-center justify-center gap-3">
         <span className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
-          Loading workspace setup...
+          <LoadingText label="Loading" />
         </span>
       </div>
     );
@@ -721,7 +722,7 @@ export default function CreateBusinessProfilePage() {
       fallback={
         <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center">
           <span className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
-            Loading workspace setup...
+            <LoadingText label="Loading" />
           </span>
         </div>
       }

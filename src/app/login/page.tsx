@@ -7,6 +7,7 @@ import { getFirebaseClient } from "@/lib/firebase/client";
 import { syncServerSessionCookie } from "@/lib/auth/clientAuthFetch";
 import { resolveFlowDestination } from "@/lib/auth/resolveFlowDestination";
 import FlowEntryGate from "@/components/auth/FlowEntryGate";
+import { LoadingText } from "@/components/ui/LoadingText";
 
 function LoginGateWrapper() {
   const router = useRouter();
@@ -57,9 +58,7 @@ function LoginGateWrapper() {
   if (checking) {
     return (
       <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex flex-col items-center justify-center gap-3">
-        <span className="font-mono text-xs text-[#404944] dark:text-[#D8DED8]">
-          Signing you in...
-        </span>
+        <LoadingText label="Loading" className="text-[#404944] dark:text-[#D8DED8]" />
       </div>
     );
   }

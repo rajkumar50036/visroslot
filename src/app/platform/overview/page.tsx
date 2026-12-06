@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -70,7 +71,7 @@ export default function PlatformOverviewPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[500px] text-navy-400">
-        <span className="font-mono text-xs uppercase">Aggregating Global Firestore Collections...</span>
+        <LoadingText label="Loading" className="font-mono text-xs uppercase" />
       </div>
     );
   }

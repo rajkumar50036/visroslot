@@ -173,12 +173,58 @@ export async function POST(req: NextRequest) {
           const isValid = !exp || exp > new Date();
           const currentPlan = activeSubData.plan || activeSubData.plan_id;
           const isUpgrading = currentPlan === "professional" && targetPlan === "business";
+          const hasSubPaymentProof = Boolean(
+            activeSubData.payment_verification_status === "verified" ||
+              activeSubData.razorpay_payment_id ||
+              activeSubData.razorpay_subscription_id ||
+              Number(activeSubData.paid_amount || 0) >= 499
+          );
+          const isQuotaPausedOnStarter = Boolean(
+            currentPlan === "professional" &&
+              (existingBusData?.booking_quota_reached === true ||
+                String(existingBusData?.publicBookingPauseReason || "").toUpperCase() === "QUOTA_EXCEEDED")
+          );
 
-          if (isValid && !isUpgrading && !activeSubData.cancel_at_cycle_end && !allowPlanSwitch && !reauthorizeMandate) {
+          if (
+            isValid &&
+            hasSubPaymentProof &&
+            !isQuotaPausedOnStarter &&
+            !isUpgrading &&
+            !activeSubData.cancel_at_cycle_end &&
+            !allowPlanSwitch &&
+            !reauthorizeMandate
+          ) {
+            if (businessId && !businessId.startsWith("pending_")) {
+              const isBizTier = currentPlan === "business";
+              await db
+                .collection("businesses")
+                .doc(businessId)
+                .set(
+                  {
+                    plan: isBizTier ? "business" : "professional",
+                    is_unlimited: isBizTier,
+                    max_staff: isBizTier ? 10 : 3,
+                    booking_quota: isBizTier ? null : 300,
+                    advanced_analytics_unlocked: isBizTier,
+                    payment_verified: true,
+                    paymentVerified: true,
+                    sharing_link_unlocked: true,
+                    sharingLinkUnlocked: true,
+                    publicBookingStatus: "ACTIVE",
+                    publicBookingPauseReason: null,
+                    subscription_status: "active",
+                    subscriptionStatus: "ACTIVE",
+                    updated_at: new Date().toISOString(),
+                  },
+                  { merge: true }
+                )
+                .catch(() => {});
+            }
             return NextResponse.json({
               success: true,
               alreadySubscribed: true,
-              message: "Your subscription is already active.",
+              unlocked: true,
+              message: "Payment verified on backend! Your subscription and public booking link are active.",
               subscription: {
                 plan: currentPlan,
                 status: activeSubData.status,

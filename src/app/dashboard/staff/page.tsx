@@ -18,8 +18,10 @@ import {
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { collection, query, where, getDocs, doc, setDoc, deleteDoc } from "firebase/firestore";
 import { Staff } from "@/types/database";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 export default function StaffPage() {
+  const randomExample = useRandomExample();
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [businessId, setBusinessId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,30 +40,7 @@ export default function StaffPage() {
       setLoading(true);
       const { auth, db, isConfigured } = getFirebaseClient();
       if (!isConfigured || !db) {
-        setStaffList([
-          {
-            id: "st-1",
-            business_id: "demo-bus",
-            name: "Sarah Miller",
-            email: "sarah@aurastudio.com",
-            phone: "+91 98200 11223",
-            role_title: "Master Hair Stylist",
-            is_active: true,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-          {
-            id: "st-2",
-            business_id: "demo-bus",
-            name: "Dr. Arvind Patel",
-            email: "arvind@aurastudio.com",
-            phone: "+91 98200 44556",
-            role_title: "Therapeutic Specialist",
-            is_active: true,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-        ]);
+        setStaffList([]);
         setLoading(false);
         return;
       }
@@ -93,20 +72,7 @@ export default function StaffPage() {
     const { db, isConfigured } = getFirebaseClient();
 
     if (!isConfigured || !db || !businessId) {
-      const newStaff: Staff = {
-        id: `st-${Date.now()}`,
-        business_id: "demo-bus",
-        name: form.name.trim(),
-        email: form.email.trim() || null,
-        phone: form.phone.trim() || null,
-        role_title: form.role_title.trim(),
-        is_active: form.is_active,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      setStaffList((prev) => [...prev, newStaff]);
       setSaving(false);
-      setModalOpen(false);
       return;
     }
 
@@ -265,7 +231,7 @@ export default function StaffPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Dr. Arvind Patel"
+                  placeholder={`e.g. ${randomExample.staffName}`}
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   className="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 focus:bg-white"
@@ -292,7 +258,7 @@ export default function StaffPage() {
                 </label>
                 <input
                   type="email"
-                  placeholder="arvind@business.com"
+                  placeholder="staff@business.com"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   className="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 focus:bg-white"
@@ -305,7 +271,7 @@ export default function StaffPage() {
                 </label>
                 <input
                   type="tel"
-                  placeholder="+91 98765 43210"
+                  placeholder={`e.g. ${randomExample.phone}`}
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   className="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 focus:bg-white"

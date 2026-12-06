@@ -29,7 +29,7 @@ const CreateProfileSchema = z.object({
       return clean;
     })
     .refine((val) => val.length === 10, {
-      message: "Business phone number must be exactly 10 digits (e.g. 9876543210)",
+      message: "Business phone number must be 10 or 11 digits (e.g. 09876543210)",
     }),
   email: z.string().email().optional().or(z.literal("")),
   address: z.string().max(300).optional().default(""),

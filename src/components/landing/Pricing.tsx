@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { formatFailedTransactionMessage } from "@/lib/subscription/failureNotice";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 declare global {
   interface Window {
@@ -21,6 +22,7 @@ declare global {
 
 export default function Pricing() {
   const router = useRouter();
+  const randomExample = useRandomExample();
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">(
     "monthly"
   );
@@ -1210,7 +1212,7 @@ export default function Pricing() {
                         value={customerFullName}
                         onChange={(e) => setCustomerFullName(e.target.value)}
                         className="mt-1 w-full px-3 py-2 rounded-lg border border-[#E6EBE5] dark:border-[#243630] bg-white dark:bg-[#0D1412] text-sm"
-                        placeholder="Your full name"
+                        placeholder={`e.g. ${randomExample.name}`}
                       />
                     </label>
                     <label className="block text-xs font-medium text-[#202923] dark:text-[#F2F4F2]">
@@ -1220,7 +1222,7 @@ export default function Pricing() {
                         value={customerMobile}
                         onChange={(e) => setCustomerMobile(e.target.value)}
                         className="mt-1 w-full px-3 py-2 rounded-lg border border-[#E6EBE5] dark:border-[#243630] bg-white dark:bg-[#0D1412] text-sm"
-                        placeholder="+91 98XXXXXXXX"
+                        placeholder={`e.g. ${randomExample.phone}`}
                       />
                     </label>
                     <label className="block text-xs font-medium text-[#202923] dark:text-[#F2F4F2]">

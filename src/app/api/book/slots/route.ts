@@ -53,13 +53,13 @@ export async function GET(request: Request) {
 
   const { db, isConfigured } = getFirebaseAdmin();
   if (!db || !isConfigured) {
-    const res = generateLocalFallbackSlots(normalizedDate, 30);
-    res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
-    return res;
+    return NextResponse.json(
+      { error: "DB_UNAVAILABLE", message: "Real-time slot service is currently unavailable." },
+      { status: 503 }
+    );
   }
 
-  // If a demo ID is received, route to the real founder business
-  const targetBusinessId = businessId.startsWith("demo") ? "2715CnLUsE7SU6ylo9EU" : businessId;
+  const targetBusinessId = businessId;
 
   try {
     const dateMatches = Array.from(new Set([normalizedDate, dateStr]));
@@ -294,61 +294,4 @@ export async function GET(request: Request) {
       { status: 500 }
     );
   }
-}
-
-function generateLocalFallbackSlots(dateStr: string, durationMinutes: number) {
-  // Realistic fallback schedule generator for offline development
-  const standardTimes = [
-    { start: "09:00:00", formatted: "9:00 AM" },
-    { start: "09:30:00", formatted: "9:30 AM" },
-    { start: "10:15:00", formatted: "10:15 AM" },
-    { start: "11:00:00", formatted: "11:00 AM" },
-    { start: "11:45:00", formatted: "11:45 AM" },
-    { start: "14:00:00", formatted: "2:00 PM" },
-    { start: "14:45:00", formatted: "2:45 PM" },
-    { start: "15:30:00", formatted: "3:30 PM" },
-    { start: "16:15:00", formatted: "4:15 PM" },
-    { start: "17:00:00", formatted: "5:00 PM" },
-    { start: "17:45:00", formatted: "5:45 PM" },
-    { start: "18:30:00", formatted: "6:30 PM" },
-  ];
-
-  const expiryInfo = isSlotExpired({
-    appointmentDate: dateStr,
-    slotStartMin: 0,
-    timeZone: "Asia/Kolkata",
-    minAdvanceHours: 0,
-  });
-
-  const slots = standardTimes
-    .filter((st) => {
-      if (expiryInfo.isPastDate) return false;
-      if (!expiryInfo.isToday) return true;
-      return timeToMinutes(st.start) > expiryInfo.earliestAllowedMin;
-    })
-    .map((st) => {
-      const startMin = timeToMinutes(st.start);
-      const endMin = startMin + durationMinutes;
-      return {
-        startTime: st.start,
-        endTime: minutesToTime(endMin),
-        formattedTime: st.formatted,
-        available: true,
-        bookedCount: 0,
-        maxCapacity: DEFAULT_MAX_CUSTOMERS_PER_SLOT,
-        remainingSpots: DEFAULT_MAX_CUSTOMERS_PER_SLOT,
-        statusLabel: "Available",
-      };
-    });
-
-  return NextResponse.json(
-    {
-      available: true,
-      date: dateStr,
-      serviceDuration: durationMinutes,
-      maxCustomersPerSlot: DEFAULT_MAX_CUSTOMERS_PER_SLOT,
-      slots,
-    },
-    { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" } }
-  );
 }

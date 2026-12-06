@@ -26,6 +26,7 @@ import { getFirebaseClient } from "@/lib/firebase/client";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { doc, getDoc, updateDoc, collection, query, where, getDocs } from "firebase/firestore";
 import { uploadImageWithProgress } from "@/lib/storage/uploadHelper";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 interface AppointmentItem {
   id: string;
@@ -39,6 +40,7 @@ interface AppointmentItem {
 
 export default function CustomerProfilePage() {
   const router = useRouter();
+  const randomExample = useRandomExample();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [loading, setLoading] = useState(true);
@@ -181,9 +183,15 @@ export default function CustomerProfilePage() {
     e.preventDefault();
     if (!userId) return;
 
-    const cleanDigits = phone.replace(/\D/g, "");
+    let cleanDigits = phone.replace(/\D/g, "");
+    if (cleanDigits.length === 12 && cleanDigits.startsWith("91")) {
+      cleanDigits = cleanDigits.slice(2);
+    }
+    if (cleanDigits.length === 11 && cleanDigits.startsWith("0")) {
+      cleanDigits = cleanDigits.slice(1);
+    }
     if (cleanDigits && cleanDigits.length !== 10) {
-      setFeedback({ type: "error", message: "Mobile number must be exactly 10 digits." });
+      setFeedback({ type: "error", message: "Mobile number must be 10 or 11 digits (e.g. 09876543210)." });
       return;
     }
 
@@ -371,7 +379,7 @@ export default function CustomerProfilePage() {
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Rahul Sharma"
+                    placeholder={`e.g. ${randomExample.name}`}
                     className="w-full pl-10 pr-3.5 py-2.5 text-xs bg-[#FFFFFF] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/30 rounded-md text-[#10251D] dark:text-[#FFFFFF] focus:outline-none focus:border-[#046A38]"
                   />
                 </div>
@@ -400,10 +408,10 @@ export default function CustomerProfilePage() {
                   <Phone className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#707974]" />
                   <input
                     type="tel"
-                    maxLength={10}
+                    maxLength={11}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-                    placeholder="10-digit phone number"
+                    placeholder={`e.g. ${randomExample.phone}`}
                     className="w-full pl-10 pr-3.5 py-2.5 text-xs bg-[#FFFFFF] dark:bg-[#10251D] border border-[#D8DED8] dark:border-[#D8DED8]/30 rounded-md text-[#10251D] dark:text-[#FFFFFF] font-mono focus:outline-none focus:border-[#046A38]"
                   />
                 </div>

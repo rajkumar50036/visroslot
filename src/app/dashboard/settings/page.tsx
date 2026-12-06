@@ -20,8 +20,10 @@ import {
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { collection, query, where, getDocs, doc, updateDoc } from "firebase/firestore";
 import { Business } from "@/types/database";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 export default function SettingsPage() {
+  const randomExample = useRandomExample();
   const [business, setBusiness] = useState<Business | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -353,7 +355,7 @@ export default function SettingsPage() {
                 <input
                   type="tel"
                   required
-                  placeholder="e.g. +91 98765 43210"
+                  placeholder={`e.g. ${randomExample.phone}`}
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#DCD8CF] rounded-xl focus:outline-none focus:border-[#E75A32] text-[#171717] font-mono placeholder:text-[#A39E93] transition-colors"

@@ -36,6 +36,7 @@ import {
   normalizeGoogleMapsUrl,
   parseGoogleMapsCoords,
 } from "@/lib/location/googleMaps";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 const CATEGORIES = [
   "Salon",
@@ -53,6 +54,7 @@ const CATEGORIES = [
 function CreateBusinessContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const randomExample = useRandomExample();
   const isVerifiedRedirect = searchParams.get("verified") === "true";
 
   const [loading, setLoading] = useState(true);
@@ -556,8 +558,8 @@ function CreateBusinessContent() {
                   <input
                     type="tel"
                     required
-                    maxLength={10}
-                    placeholder="10-digit mobile"
+                    maxLength={11}
+                    placeholder={`e.g. ${randomExample.phone}`}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
                     className="w-full px-3.5 py-2.5 text-sm tabular-nums bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"

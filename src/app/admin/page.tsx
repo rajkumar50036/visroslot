@@ -14,13 +14,23 @@ import {
   ArrowLeft,
   DollarSign
 } from "lucide-react";
-import { initialSaaSPlans, initialSaaSSubscriptions } from "@/lib/store/mock-data";
 import { SaaSPlan, SaaSSubscription } from "@/types/database";
 import { formatCurrency } from "@/lib/utils";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 
 export default function SuperAdminPage() {
-  const [plans, setPlans] = useState<SaaSPlan[]>(initialSaaSPlans);
-  const [subscriptions, setSubscriptions] = useState<SaaSSubscription[]>(initialSaaSSubscriptions);
+  const [plans, setPlans] = useState<SaaSPlan[]>([]);
+  const [subscriptions, setSubscriptions] = useState<SaaSSubscription[]>([]);
+
+  React.useEffect(() => {
+    authFetch("/api/super-admin/dashboard", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.plans)) setPlans(data.plans);
+        if (Array.isArray(data?.subscriptions)) setSubscriptions(data.subscriptions);
+      })
+      .catch(() => {});
+  }, []);
 
   // Calculations
   const totalTenants = subscriptions.length;
@@ -52,27 +62,27 @@ export default function SuperAdminPage() {
       {/* Top Header */}
       <header className="h-16 px-8 border-b border-white/10 bg-[#0e223b] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#2563eb] flex items-center justify-center font-bold text-white shadow-md">
-            RF
+          <div className="w-10 h-10 rounded-xl bg-[#046A38] flex items-center justify-center font-bold text-white shadow-md">
+            VS
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-extrabold text-base text-white">RestoFlow Platform</span>
+              <span className="font-extrabold text-base text-white">VISROSLOT Platform</span>
               <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] font-bold">
-                SUPER ADMIN
+                ADMIN
               </span>
             </div>
-            <span className="text-xs text-[#cbdbf5]/60">SaaS Multi-Tenant Architecture Controller</span>
+            <span className="text-xs text-[#cbdbf5]/60">Live Platform Subscriptions &amp; Business Overview</span>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
           <Link
-            href="/dashboard"
+            href="/super-admin"
             className="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-colors flex items-center gap-1.5"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Switch to Bistro Grande Dashboard</span>
+            <span>Open Super Admin Console</span>
           </Link>
         </div>
       </header>
@@ -86,17 +96,16 @@ export default function SuperAdminPage() {
               SaaS Monthly Recurring Revenue (MRR)
             </span>
             <div className="text-3xl font-extrabold text-white mt-1">
-              {formatCurrency(totalSaaSMRR, "USD", "$")}
+              {formatCurrency(totalSaaSMRR, "INR", "₹")}
             </div>
-            <div className="text-xs text-emerald-400 font-semibold mt-2 flex items-center gap-1">
-              <TrendingUp className="w-3.5 h-3.5" />
-              <span>+18.4% ARR Growth vs last quarter</span>
+            <div className="text-xs text-[#cbdbf5]/70 mt-2">
+              Computed from active subscriptions
             </div>
           </div>
 
           <div className="p-5 rounded-2xl bg-[#14243b] border border-white/10 shadow-lg">
             <span className="text-xs font-bold text-[#cbdbf5]/70 uppercase tracking-wider block">
-              Active Registered Tenants
+              Registered Businesses
             </span>
             <div className="text-3xl font-extrabold text-white mt-1">{totalTenants}</div>
             <div className="text-xs text-[#cbdbf5]/70 mt-2">
@@ -106,40 +115,40 @@ export default function SuperAdminPage() {
 
           <div className="p-5 rounded-2xl bg-[#14243b] border border-white/10 shadow-lg">
             <span className="text-xs font-bold text-[#cbdbf5]/70 uppercase tracking-wider block">
-              Tenant Data Isolation (RLS)
+              Data Isolation
             </span>
-            <div className="text-2xl font-bold text-emerald-400 mt-1">100% Secure</div>
+            <div className="text-2xl font-bold text-emerald-400 mt-1">Enforced</div>
             <div className="text-xs text-[#cbdbf5]/70 mt-2">
-              PostgreSQL Row Level Security Active
+              Server-side tenant verification
             </div>
           </div>
 
           <div className="p-5 rounded-2xl bg-[#14243b] border border-white/10 shadow-lg">
             <span className="text-xs font-bold text-[#cbdbf5]/70 uppercase tracking-wider block">
-              Billing Model Segregation
+              Subscription Billing
             </span>
-            <div className="text-2xl font-bold text-purple-400 mt-1">Zero-Gateway</div>
+            <div className="text-2xl font-bold text-purple-400 mt-1">Razorpay Live</div>
             <div className="text-xs text-[#cbdbf5]/70 mt-2">
-              Food Paid at Counter • Subscriptions Separate
+              AutoPay &amp; Plan Entitlements Active
             </div>
           </div>
         </div>
 
-        {/* Restaurant Tenants Management */}
+        {/* Registered Businesses Management */}
         <div className="bg-[#14243b] rounded-2xl border border-white/10 shadow-lg p-5">
           <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
             <div className="flex items-center gap-2">
               <Building2 className="w-5 h-5 text-blue-400" />
-              <h3 className="font-bold text-base text-white">Registered Restaurant Tenants</h3>
+              <h3 className="font-bold text-base text-white">Registered Businesses</h3>
             </div>
-            <span className="text-xs text-[#cbdbf5]/60">Isolated multi-tenant database partitions</span>
+            <span className="text-xs text-[#cbdbf5]/60">Live Firestore tenant subscriptions</span>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-white/5 text-[#cbdbf5]/70 uppercase text-[10px] font-bold">
                 <tr>
-                  <th className="p-3">Restaurant Brand</th>
+                  <th className="p-3">Business Name</th>
                   <th className="p-3">Subscription Tier</th>
                   <th className="p-3">Monthly Billing</th>
                   <th className="p-3">Cycle End</th>

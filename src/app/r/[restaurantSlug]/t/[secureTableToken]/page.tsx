@@ -20,8 +20,8 @@ import { Order } from "@/types/database";
 
 export default function CustomerMenuPage() {
   const params = useParams();
-  const restaurantSlug = (params?.restaurantSlug as string) || "bistro-grande";
-  const secureTableToken = (params?.secureTableToken as string) || "tbl_tok_08_8f4c1e";
+  const restaurantSlug = (params?.restaurantSlug as string) || "";
+  const secureTableToken = (params?.secureTableToken as string) || "";
 
   const { state, placeOrder, callWaiter } = useAppStore();
 
@@ -29,19 +29,19 @@ export default function CustomerMenuPage() {
   const currentTable = useMemo(() => {
     return (
       state.tables.find((t) => t.secure_token === secureTableToken) ||
-      state.tables.find((t) => t.table_number === "08") ||
       state.tables[0]
     );
   }, [state.tables, secureTableToken]);
 
   // Find active order for this table
   const activeTableOrder = useMemo(() => {
+    if (!currentTable) return null;
     return (
       state.orders.find(
         (o) => o.table_id === currentTable.id && o.order_status !== "COMPLETED" && o.order_status !== "CANCELLED"
       ) || null
     );
-  }, [state.orders, currentTable.id]);
+  }, [state.orders, currentTable]);
 
   // UI state
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -177,8 +177,8 @@ export default function CustomerMenuPage() {
     const created = placeOrder({
       restaurantId: state.restaurant.id,
       branchId: state.activeBranchId,
-      tableId: currentTable.id,
-      tableNumber: currentTable.table_number,
+      tableId: currentTable?.id || "",
+      tableNumber: currentTable?.table_number || "",
       customerName: orderData.customerName,
       customerPhone: orderData.customerPhone,
       items: cartItems,
@@ -191,12 +191,12 @@ export default function CustomerMenuPage() {
   };
 
   const triggerCallWaiter = () => {
-    callWaiter(currentTable.table_number, "CALL_WAITER");
+    callWaiter(currentTable?.table_number || "", "CALL_WAITER");
     setServiceModalType("WAITER_CALLED");
   };
 
   const triggerRequestBill = () => {
-    callWaiter(currentTable.table_number, "REQUEST_BILL");
+    callWaiter(currentTable?.table_number || "", "REQUEST_BILL");
     setServiceModalType("BILL_REQUESTED");
   };
 
@@ -206,7 +206,7 @@ export default function CustomerMenuPage() {
       <div className="w-full max-w-lg mx-auto flex-1 flex flex-col bg-[#fff8f5] shadow-lg relative pb-24 border-x border-[#e2bfb2]/30">
         {/* Top App Bar */}
         <TopBar
-          tableNumber={currentTable.table_number}
+          tableNumber={currentTable?.table_number || "01"}
           onCallWaiter={triggerCallWaiter}
         />
 

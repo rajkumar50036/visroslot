@@ -7,9 +7,11 @@ import { Lock, Mail, Phone, Eye, EyeOff, ShieldCheck, ArrowRight, Loader2, Alert
 import { VisroSlotLogo } from "@/components/brand/VisroSlotLogo";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 export default function SuperAdminLoginPage() {
   const router = useRouter();
+  const randomExample = useRandomExample();
   const [authMode, setAuthMode] = useState<"mobile" | "email">("mobile");
   const [mobile, setMobile] = useState("");
   const [email, setEmail] = useState("");
@@ -206,7 +208,7 @@ export default function SuperAdminLoginPage() {
                     type="tel"
                     required
                     maxLength={13}
-                    placeholder="Enter 10-digit mobile number"
+                    placeholder={`e.g. ${randomExample.phone}`}
                     value={mobile}
                     onChange={(e) => setMobile(e.target.value)}
                     className="w-full pl-10 pr-3.5 py-3 text-xs bg-[#FAF9F6] border border-slate-200 rounded-2xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#123C30] transition-colors tabular-nums"

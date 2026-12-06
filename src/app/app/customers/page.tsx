@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { CustomerProfileView } from "@/components/customers/CustomerProfileView";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 interface CustomerListItem {
   id: string;
@@ -68,6 +69,7 @@ function getInitials(name?: string) {
 }
 
 export default function CustomersPage() {
+  const randomExample = useRandomExample();
   const [customers, setCustomers] = useState<CustomerListItem[]>([]);
   const [kpis, setKpis] = useState<KpiSummary>({
     totalCustomers: 0,
@@ -619,7 +621,7 @@ export default function CustomersPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Raj Sharma"
+                  placeholder={`e.g. ${randomExample.name}`}
                   value={createForm.full_name}
                   onChange={(e) => setCreateForm({ ...createForm, full_name: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
@@ -632,7 +634,7 @@ export default function CustomersPage() {
                 <input
                   type="tel"
                   required
-                  placeholder="+91 98765 43210"
+                  placeholder={`e.g. ${randomExample.phone}`}
                   value={createForm.phone}
                   onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"

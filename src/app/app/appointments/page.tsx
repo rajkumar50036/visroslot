@@ -35,9 +35,11 @@ import { collection, query, where, getDocs } from "firebase/firestore";
 import { Appointment, Business, Staff, Service } from "@/types/database";
 import { BookingAlarmManager } from "@/components/dashboard/BookingAlarmManager";
 import { AvailableSlotsPicker } from "@/components/booking/AvailableSlotsPicker";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 export default function AppointmentsPage() {
   const router = useRouter();
+  const randomExample = useRandomExample();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [business, setBusiness] = useState<Business | null>(null);
   const [staffList, setStaffList] = useState<Staff[]>([]);
@@ -1160,7 +1162,7 @@ export default function AppointmentsPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Priya Patel"
+                  placeholder={`e.g. ${randomExample.name}`}
                   value={manualForm.customerName}
                   onChange={(e) => setManualForm({ ...manualForm, customerName: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
@@ -1175,7 +1177,7 @@ export default function AppointmentsPage() {
                   <input
                     type="tel"
                     required
-                    placeholder="+91 98765 43210"
+                    placeholder={`e.g. ${randomExample.phone}`}
                     value={manualForm.customerPhone}
                     onChange={(e) => {
                       const val = e.target.value;

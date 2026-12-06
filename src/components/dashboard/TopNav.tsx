@@ -37,7 +37,7 @@ export const TopNav: React.FC<TopNavProps> = ({
       {/* Left: Title & Quick Search */}
       <div className="flex items-center gap-6">
         <div className="flex items-center gap-2">
-          <span className="font-bold text-sm text-[#0b1c30]">RestoFlow SaaS</span>
+          <span className="font-bold text-sm text-[#0b1c30]">VISROSLOT</span>
           <span className="text-[#c3c6d7]">/</span>
           <span className="text-xs font-bold text-[#004ac6] bg-[#eff4ff] px-2.5 py-0.5 rounded-full border border-[#004ac6]/20">
             Live Command Center

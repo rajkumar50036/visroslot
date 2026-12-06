@@ -30,6 +30,7 @@ import {
   Trash2,
   UserCheck,
 } from "lucide-react";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 type RequestType =
   | "ACCESS_DATA"
@@ -51,6 +52,7 @@ function formatRequestStatusLabel(raw?: string): string {
 }
 
 export function PrivacyRequestsCentre() {
+  const randomExample = useRandomExample();
   const [activeTab, setActiveTab] = useState<"submit" | "track">("submit");
   const [requestType, setRequestType] = useState<RequestType>("ACCESS_DATA");
   const [fullName, setFullName] = useState("");
@@ -532,7 +534,7 @@ export function PrivacyRequestsCentre() {
                           type="tel"
                           value={correctedPhone}
                           onChange={(e) => setCorrectedPhone(e.target.value)}
-                          placeholder="10-digit mobile number"
+                          placeholder={`e.g. ${randomExample.phone}`}
                           className="w-full px-3 py-2 text-xs rounded-lg border border-[#D8DED8] dark:border-[#D8DED8]/20 bg-white dark:bg-[#043D2E]"
                         />
                       </div>
@@ -563,7 +565,7 @@ export function PrivacyRequestsCentre() {
                         required
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder="Your registered name"
+                        placeholder={`e.g. ${randomExample.name}`}
                         className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-[#D8DED8] dark:border-[#D8DED8]/20 bg-[#FAF9F3] dark:bg-[#10251D]"
                       />
                     </div>
@@ -603,7 +605,7 @@ export function PrivacyRequestsCentre() {
                           required
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
-                          placeholder="+91 98765 43210"
+                          placeholder={`e.g. ${randomExample.phone}`}
                           className="flex-1 px-3.5 py-2.5 text-xs rounded-xl border border-[#D8DED8] dark:border-[#D8DED8]/20 bg-[#FAF9F3] dark:bg-[#10251D]"
                         />
                         {firebaseVerifiedPhone &&

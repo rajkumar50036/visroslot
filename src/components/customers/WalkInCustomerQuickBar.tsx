@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { CustomerProfileView } from "@/components/customers/CustomerProfileView";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 interface WalkInCustomerRecord {
   id: string;
@@ -53,6 +54,7 @@ export function WalkInCustomerQuickBar({
 }: {
   businessId?: string | null;
 }) {
+  const randomExample = useRandomExample();
   const [customers, setCustomers] = useState<WalkInCustomerRecord[]>([]);
   const [offlineQueue, setOfflineQueue] = useState<OfflineWalkInDraft[]>([]);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -422,7 +424,7 @@ export function WalkInCustomerQuickBar({
             <input
               type="text"
               required
-              placeholder="e.g. Priya Sharma"
+              placeholder={`e.g. ${randomExample.name}`}
               value={walkInName}
               onChange={(e) => setWalkInName(e.target.value)}
               className="w-full px-3.5 py-2 text-xs rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-700 text-[#202923] dark:text-white focus:outline-none focus:border-[#046A38]"
@@ -435,7 +437,7 @@ export function WalkInCustomerQuickBar({
             <input
               type="tel"
               required
-              placeholder="+91 98765 43210"
+              placeholder={`e.g. ${randomExample.phone}`}
               value={walkInPhone}
               onChange={(e) => setWalkInPhone(e.target.value)}
               className="w-full px-3.5 py-2 text-xs rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-700 text-[#202923] dark:text-white focus:outline-none focus:border-[#046A38]"

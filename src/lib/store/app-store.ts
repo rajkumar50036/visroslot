@@ -1,37 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { 
-  Restaurant, 
-  Branch, 
-  RestaurantTable, 
-  MenuCategory, 
-  MenuItem, 
-  Order, 
-  OrderStatus, 
+import {
+  Restaurant,
+  Branch,
+  RestaurantTable,
+  MenuCategory,
+  MenuItem,
+  Order,
+  OrderStatus,
   PaymentMethod,
   CashCollection,
   InventoryItem,
   Expense,
   CustomerServiceRequest,
-  StaffMember
+  StaffMember,
 } from "@/types/database";
-import { 
-  initialRestaurant, 
-  initialBranches, 
-  initialTables, 
-  initialCategories, 
-  initialMenuItems, 
-  initialOrders, 
-  initialCashCollections,
-  initialInventory,
-  initialExpenses,
-  initialStaffMembers
-} from "./mock-data";
 import { soundEngine } from "../audio";
 import { generateOrderNumber } from "../utils";
 
-const STORAGE_KEY_PREFIX = "restoflow_state_v1";
+const STORAGE_KEY_PREFIX = "visroslot_workspace_state_v2";
 
 interface StateData {
   restaurant: Restaurant;
@@ -51,18 +39,42 @@ interface StateData {
   unacknowledgedOrder: Order | null;
 }
 
+const DEFAULT_RESTAURANT: Restaurant = {
+  id: "",
+  name: "VISROSLOT Business",
+  slug: "",
+  logo_url: "/assets/visroslot-logo.png",
+  description: "",
+  cuisine_type: "",
+  phone: "",
+  address: "",
+  opening_hours: "",
+  rating: 0,
+  review_count: 0,
+  currency: "INR",
+  currency_symbol: "₹",
+  tax_rate: 0,
+  service_charge_rate: 0,
+  wifi_ssid: "",
+  wifi_password: "",
+  is_active: true,
+  is_suspended: false,
+  plan_id: "",
+  created_at: "",
+};
+
 const DEFAULT_STATE: StateData = {
-  restaurant: initialRestaurant,
-  branches: initialBranches,
-  activeBranchId: initialBranches[0].id,
-  tables: initialTables,
-  categories: initialCategories,
-  menuItems: initialMenuItems,
-  orders: initialOrders,
-  collections: initialCashCollections,
-  inventory: initialInventory,
-  expenses: initialExpenses,
-  staff: initialStaffMembers,
+  restaurant: DEFAULT_RESTAURANT,
+  branches: [],
+  activeBranchId: "",
+  tables: [],
+  categories: [],
+  menuItems: [],
+  orders: [],
+  collections: [],
+  inventory: [],
+  expenses: [],
+  staff: [],
   serviceRequests: [],
   audioEnabled: false,
   emergencyStop: false,

@@ -30,8 +30,10 @@ import {
 import { Staff, Business } from "@/types/database";
 import { getUserPersonalBusiness } from "@/lib/auth/userBusiness";
 import type { PlanEntitlements } from "@/lib/subscription/planEntitlements";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 export default function StaffManagementPage() {
+  const randomExample = useRandomExample();
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [staffPerfMap, setStaffPerfMap] = useState<
     Record<string, { totalAppointments: number; completed: number; revenue: number }>
@@ -417,7 +419,7 @@ export default function StaffManagementPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Sarah Jenkins or Dr. Arvind"
+                  placeholder={`e.g. ${randomExample.staffName}`}
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
                   className="w-full px-4 py-2.5 text-xs bg-navy-50/50 border border-navy-200 rounded-xl text-navy-950 focus:outline-none focus:border-gold-500"
@@ -443,7 +445,7 @@ export default function StaffManagementPage() {
                   </label>
                   <input
                     type="tel"
-                    placeholder="e.g. +91 98765 43210"
+                    placeholder={`e.g. ${randomExample.phone}`}
                     value={formPhone}
                     onChange={(e) => setFormPhone(e.target.value)}
                     className="w-full px-4 py-2.5 text-xs bg-navy-50/50 border border-navy-200 rounded-xl text-navy-950 focus:outline-none focus:border-gold-500"

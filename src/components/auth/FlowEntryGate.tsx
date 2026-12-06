@@ -37,6 +37,7 @@ import {
   VISRO_PHONE_TEL,
 } from "@/components/brand/VisroSlotLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 interface FlowEntryGateProps {
   initialMode?: "signin" | "signup";
@@ -48,6 +49,7 @@ export default function FlowEntryGate({
   onAuthenticatedUnpaid,
 }: FlowEntryGateProps) {
   const router = useRouter();
+  const randomExample = useRandomExample();
   const searchParams = useSearchParams();
   const rawNext = searchParams.get("next");
   const typeParam = searchParams.get("type");
@@ -576,7 +578,7 @@ export default function FlowEntryGate({
                         name="name"
                         autoComplete="name"
                         required
-                        placeholder="Full name"
+                        placeholder={`Full name (e.g. ${randomExample.name})`}
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg text-[#161B18] dark:text-[#F2F4F2] placeholder-[#4B5751]/70 focus:outline-none focus:border-[#123C30]"
@@ -589,8 +591,8 @@ export default function FlowEntryGate({
                         name="tel"
                         autoComplete="tel"
                         required
-                        maxLength={10}
-                        placeholder="10-digit mobile number"
+                        maxLength={11}
+                        placeholder={`e.g. ${randomExample.phone}`}
                         value={phone}
                         onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
                         className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg text-[#161B18] dark:text-[#F2F4F2] placeholder-[#4B5751]/70 tabular-nums focus:outline-none focus:border-[#123C30]"

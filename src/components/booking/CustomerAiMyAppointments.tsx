@@ -25,6 +25,7 @@ import {
   sendFirebasePhoneOtp,
 } from "@/lib/firebase/firebaseOtp";
 import type { ConfirmationResult } from "firebase/auth";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 interface CustomerAiMyAppointmentsProps {
   business: Business;
@@ -39,6 +40,7 @@ export function CustomerAiMyAppointments({
   onReschedule,
   onCancel,
 }: CustomerAiMyAppointmentsProps) {
+  const randomExample = useRandomExample();
   const [phone, setPhone] = useState("");
   const [bookingRef, setBookingRef] = useState("");
   const [otpCode, setOtpCode] = useState("");
@@ -225,7 +227,7 @@ export function CustomerAiMyAppointments({
                 <input
                   type="tel"
                   required
-                  placeholder="e.g. 9876543210"
+                  placeholder={`e.g. ${randomExample.phone}`}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-[#046A38]"

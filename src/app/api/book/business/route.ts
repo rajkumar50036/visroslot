@@ -6,47 +6,7 @@ import { findLatestVerifiedCommercialPayment } from "@/lib/subscription/planEnti
 import {
   findBusinessBySlugRest,
   fetchCollectionRest,
-  getStarterServicesForBusiness,
 } from "@/lib/firebase/firestoreRest";
-
-const DEFAULT_DEMO_SALON = {
-  id: "2715CnLUsE7SU6ylo9EU",
-  name: "VISROSLOT Demo Salon & Wellness",
-  slug: "demo-salon",
-  category: "Salon & Wellness",
-  description: "Premier styling salon offering precision haircuts, luxury beard grooming, therapeutic facials, and complete aesthetic care.",
-  phone: "+91 98765 43210",
-  email: "demo@visroslot.com",
-  address: "Suite 101, Luxury Boulevard, Bangalore",
-  location: {
-    address: "Suite 101, Luxury Boulevard, Bangalore",
-    city: "Bangalore",
-    state: "Karnataka",
-    postalCode: "560001",
-    latitude: 12.9716,
-    longitude: 77.5946,
-  },
-  is_active: true,
-  lifetime_free: true,
-  payment_verified: true,
-  is_paid: true,
-  subscription_status: "active",
-  owner_id: "system",
-  owner_email: "support@visroslot.com",
-  buffer_time_mins: 15,
-  advance_notice_hours: 1,
-  booking_window_days: 30,
-  cancellation_buffer_hours: 2,
-  working_hours: {
-    monday: { isOpen: true, open: "09:00", close: "20:00" },
-    tuesday: { isOpen: true, open: "09:00", close: "20:00" },
-    wednesday: { isOpen: true, open: "09:00", close: "20:00" },
-    thursday: { isOpen: true, open: "09:00", close: "20:00" },
-    friday: { isOpen: true, open: "09:00", close: "21:00" },
-    saturday: { isOpen: true, open: "09:00", close: "21:00" },
-    sunday: { isOpen: true, open: "10:00", close: "18:00" },
-  },
-};
 
 function sanitizePublicBusiness(raw: Record<string, any> | null | undefined) {
   if (!raw || typeof raw !== "object") return raw;
@@ -68,49 +28,6 @@ function sanitizePublicBusiness(raw: Record<string, any> | null | undefined) {
   return publicFields;
 }
 
-const DEFAULT_DEMO_SERVICES = [
-  {
-    id: "srv-demo-1",
-    name: "Precision Haircut & Styling",
-    duration: 35,
-    price: 500,
-    description: "Consultation, precision scissor & clipper cut, wash, and luxury finish styling.",
-    category: "Hair Care",
-    is_active: true,
-    business_id: "2715CnLUsE7SU6ylo9EU",
-  },
-  {
-    id: "srv-demo-2",
-    name: "Luxury Beard Grooming & Hot Towel",
-    duration: 30,
-    price: 350,
-    description: "Razor shaping, beard oil conditioning, and soothing hot towel relaxation.",
-    category: "Grooming",
-    is_active: true,
-    business_id: "2715CnLUsE7SU6ylo9EU",
-  },
-  {
-    id: "srv-demo-3",
-    name: "Deep Cleansing & Glowing Facial",
-    duration: 60,
-    price: 1200,
-    description: "Skin exfoliation, blackhead extraction, rejuvenating massage, and organic gold mask.",
-    category: "Facial & Skin",
-    is_active: true,
-    business_id: "2715CnLUsE7SU6ylo9EU",
-  },
-  {
-    id: "srv-demo-4",
-    name: "Complete Royal Spa & Grooming Package",
-    duration: 90,
-    price: 2499,
-    description: "Haircut, luxury facial, beard grooming, and head massage experience.",
-    category: "Package",
-    is_active: true,
-    business_id: "2715CnLUsE7SU6ylo9EU",
-  },
-];
-
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const slug = searchParams.get("slug");
@@ -120,36 +37,9 @@ export async function GET(request: Request) {
   }
 
   const cleanSlug = slug.toLowerCase().trim();
-  const isDemo = cleanSlug === "demo" || cleanSlug === "sample" || cleanSlug === "demo-salon";
 
   const { db, isConfigured } = getFirebaseAdmin();
   if (!db || !isConfigured) {
-    if (isDemo) {
-      return NextResponse.json(
-        {
-          business: sanitizePublicBusiness(DEFAULT_DEMO_SALON),
-          services: DEFAULT_DEMO_SERVICES,
-          quotaCheck: {
-            isQuotaReached: false,
-            quota: "UNLIMITED",
-            currentUsage: 0,
-            isUnlimited: true,
-            canAcceptBooking: true,
-            status: "ACTIVE",
-            businessId: "2715CnLUsE7SU6ylo9EU",
-            plan: "business",
-            isLifetimeFree: true,
-          },
-          isRedirect: cleanSlug !== "demo-salon",
-          canonicalSlug: "demo-salon",
-        },
-        {
-          headers: {
-            "Cache-Control": "public, max-age=10, s-maxage=60, stale-while-revalidate=120",
-          },
-        }
-      );
-    }
 
     // Attempt fast Firestore REST resolution (zero service-account required)
     const restBiz = await findBusinessBySlugRest(cleanSlug);
@@ -200,10 +90,6 @@ export async function GET(request: Request) {
         );
       } catch (e) {}
 
-      if (!services.length) {
-        services = getStarterServicesForBusiness(restBiz.id, restBiz.name || "VISROSLOT Partner");
-      }
-
       const isBusiness =
         restBiz.lifetime_free === true ||
         (restBiz.plan || "").toLowerCase().includes("business") ||
@@ -250,13 +136,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    // If user accesses /book/demo or /book/sample, route directly to real flagship portal: demo-salon
-    let searchSlug = cleanSlug;
+    const searchSlug = cleanSlug;
     let isRedirect = false;
-    if (searchSlug === "demo" || searchSlug === "sample") {
-      searchSlug = "demo-salon";
-      isRedirect = true;
-    }
 
     // 1. Fetch Business from Firestore by current canonical slug
     const busQuery = await db
@@ -314,10 +195,6 @@ export async function GET(request: Request) {
           );
         } catch (e) {}
 
-        if (!services.length) {
-          services = getStarterServicesForBusiness(restBiz.id, restBiz.name || "VISROSLOT Partner");
-        }
-
         const isBusiness =
           restBiz.lifetime_free === true ||
           (restBiz.plan || "").toLowerCase().includes("business") ||
@@ -345,33 +222,6 @@ export async function GET(request: Request) {
             },
             isRedirect: (restBiz.slug || "").toLowerCase() !== searchSlug,
             canonicalSlug: restBiz.slug || searchSlug,
-          },
-          {
-            headers: {
-              "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
-            },
-          }
-        );
-      }
-
-      if (searchSlug === "demo-salon") {
-        return NextResponse.json(
-          {
-            business: sanitizePublicBusiness(DEFAULT_DEMO_SALON),
-            services: DEFAULT_DEMO_SERVICES,
-            quotaCheck: {
-              isQuotaReached: false,
-              quota: "UNLIMITED",
-              currentUsage: 0,
-              isUnlimited: true,
-              canAcceptBooking: true,
-              status: "ACTIVE",
-              businessId: "2715CnLUsE7SU6ylo9EU",
-              plan: "business",
-              isLifetimeFree: true,
-            },
-            isRedirect,
-            canonicalSlug: "demo-salon",
           },
           {
             headers: {
@@ -719,32 +569,6 @@ export async function GET(request: Request) {
       }
     );
   } catch (err: any) {
-    if (isDemo) {
-      return NextResponse.json(
-        {
-          business: sanitizePublicBusiness(DEFAULT_DEMO_SALON),
-          services: DEFAULT_DEMO_SERVICES,
-          quotaCheck: {
-            isQuotaReached: false,
-            quota: "UNLIMITED",
-            currentUsage: 0,
-            isUnlimited: true,
-            canAcceptBooking: true,
-            status: "ACTIVE",
-            businessId: "2715CnLUsE7SU6ylo9EU",
-            plan: "business",
-            isLifetimeFree: true,
-          },
-          isRedirect: cleanSlug !== "demo-salon",
-          canonicalSlug: "demo-salon",
-        },
-        {
-          headers: {
-            "Cache-Control": "public, max-age=10, s-maxage=60, stale-while-revalidate=120",
-          },
-        }
-      );
-    }
     try {
       const restBiz = await findBusinessBySlugRest(cleanSlug);
       if (restBiz) {
@@ -773,10 +597,6 @@ export async function GET(request: Request) {
             (s: any) => s.business_id === restBiz.id && s.is_active !== false
           );
         } catch (e) {}
-
-        if (!services.length) {
-          services = getStarterServicesForBusiness(restBiz.id, restBiz.name || "VISROSLOT Partner");
-        }
 
         const isBusiness =
           restBiz.lifetime_free === true ||

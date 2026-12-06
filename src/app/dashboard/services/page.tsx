@@ -42,33 +42,7 @@ export default function ServicesPage() {
       setLoading(true);
       const { auth, db, isConfigured } = getFirebaseClient();
       if (!isConfigured || !db) {
-        // Sample local services for demonstration if credentials not configured
-        setServices([
-          {
-            id: "local-srv-1",
-            business_id: "demo-bus",
-            name: "Hair Styling & Spa",
-            description: "Deep conditioning steam treatment followed by bespoke haircut.",
-            duration_minutes: 45,
-            price: 1200,
-            currency: "INR",
-            is_active: true,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-          {
-            id: "local-srv-2",
-            business_id: "demo-bus",
-            name: "Aesthetic Skin Consultation",
-            description: "Complete facial analysis and specialized dermatological skincare advice.",
-            duration_minutes: 30,
-            price: 800,
-            currency: "INR",
-            is_active: true,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-        ]);
+        setServices([]);
         setLoading(false);
         return;
       }
@@ -126,25 +100,8 @@ export default function ServicesPage() {
 
     const { db, isConfigured } = getFirebaseClient();
     if (!isConfigured || !db || !businessId) {
-      // Local state update when offline
-      if (editingService) {
-        setServices((prev) =>
-          prev.map((s) => (s.id === editingService.id ? { ...s, ...form } : s))
-        );
-      } else {
-        const newLocal: Service = {
-          id: `srv-${Date.now()}`,
-          business_id: "demo-bus",
-          ...form,
-          currency: "INR",
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
-        setServices((prev) => [...prev, newLocal]);
-      }
       setSaving(false);
-      setModalOpen(false);
-      setFeedback({ type: "success", message: "Service updated in memory." });
+      setFeedback({ type: "error", message: "Please sign in with an active business profile to save services." });
       return;
     }
 

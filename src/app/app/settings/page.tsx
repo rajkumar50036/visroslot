@@ -51,9 +51,11 @@ import {
   normalizeGoogleMapsUrl,
   parseGoogleMapsCoords,
 } from "@/lib/location/googleMaps";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 export default function SettingsPage() {
   const router = useRouter();
+  const randomExample = useRandomExample();
   const logoInputRef = useRef<HTMLInputElement>(null);
   const ownerAvatarInputRef = useRef<HTMLInputElement>(null);
 
@@ -1277,7 +1279,7 @@ export default function SettingsPage() {
                   type="tel"
                   value={ownerForm.phone}
                   onChange={(e) => setOwnerForm({ ...ownerForm, phone: e.target.value })}
-                  placeholder="10-digit phone number"
+                  placeholder={`e.g. ${randomExample.phone}`}
                   className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl font-mono"
                 />
               </div>

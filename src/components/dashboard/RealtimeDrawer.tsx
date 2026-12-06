@@ -111,7 +111,7 @@ export const RealtimeDrawer: React.FC<RealtimeDrawerProps> = ({
             </pre>
           </div>
           <div className="text-[10px] text-white/40 pt-2 border-t border-white/10">
-            Tenant: Bistro Grande • Supabase Channel Dining
+            Live Workspace • Real-time Sync
           </div>
         </div>
 

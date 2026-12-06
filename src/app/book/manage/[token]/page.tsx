@@ -24,9 +24,11 @@ import {
   type OtpVerificationStatus,
 } from "@/components/ui/AnimatedOtpVerification";
 import { LoadingText } from "@/components/ui/LoadingText";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 export default function ManageAppointmentPage({ params }: { params: { token: string } }) {
   const { token } = params;
+  const randomExample = useRandomExample();
 
   const [appointment, setAppointment] = useState<any | null>(null);
   const [businessName, setBusinessName] = useState("");
@@ -371,7 +373,7 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="tel"
-                    placeholder="Mobile number (10 digits)"
+                    placeholder={`Mobile number (e.g. ${randomExample.phone})`}
                     value={verifyPhone}
                     onChange={(e) => setVerifyPhone(e.target.value)}
                     className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#D8DED8]/20 bg-slate-50 dark:bg-[#10251D]"

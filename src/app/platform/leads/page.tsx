@@ -29,6 +29,7 @@ import {
   updateDoc,
   deleteDoc,
 } from "firebase/firestore";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 interface LeadItem {
   id: string;
@@ -46,6 +47,7 @@ interface LeadItem {
 }
 
 export default function PlatformLeadsPage() {
+  const randomExample = useRandomExample();
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -410,7 +412,7 @@ export default function PlatformLeadsPage() {
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Dr. Verma"
+                    placeholder={`e.g. ${randomExample.name}`}
                     value={formContact}
                     onChange={(e) => setFormContact(e.target.value)}
                     className="w-full px-4 py-2.5 text-xs bg-navy-950 border border-navy-700 rounded-xl text-white focus:outline-none focus:border-gold-400"
@@ -426,7 +428,7 @@ export default function PlatformLeadsPage() {
                   <input
                     type="tel"
                     required
-                    placeholder="+91 98765 43210"
+                    placeholder={`e.g. ${randomExample.phone}`}
                     value={formPhone}
                     onChange={(e) => setFormPhone(e.target.value)}
                     className="w-full px-4 py-2.5 text-xs bg-navy-950 border border-navy-700 rounded-xl text-white focus:outline-none focus:border-gold-400 font-mono"

@@ -32,9 +32,11 @@ import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { Appointment, Business, Staff, Service } from "@/types/database";
 import { AvailableSlotsPicker } from "@/components/booking/AvailableSlotsPicker";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 export default function CalendarMatrixPage() {
   const router = useRouter();
+  const randomExample = useRandomExample();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [servicesList, setServicesList] = useState<Service[]>([]);
@@ -1116,7 +1118,7 @@ export default function CalendarMatrixPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Rahul Sharma"
+                  placeholder={`e.g. ${randomExample.name}`}
                   value={manualForm.customerName}
                   onChange={(e) => setManualForm({ ...manualForm, customerName: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
@@ -1131,7 +1133,7 @@ export default function CalendarMatrixPage() {
                   <input
                     type="tel"
                     required
-                    placeholder="+91 98765 43210"
+                    placeholder={`e.g. ${randomExample.phone}`}
                     value={manualForm.customerPhone}
                     onChange={(e) => {
                       const val = e.target.value;

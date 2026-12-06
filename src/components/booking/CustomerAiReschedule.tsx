@@ -14,6 +14,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { Business, CustomerAppointmentSummary } from "@/types/database";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 interface SlotItem {
   startTime: string;
@@ -37,6 +38,7 @@ export function CustomerAiReschedule({
   onBack,
   onSuccess,
 }: CustomerAiRescheduleProps) {
+  const randomExample = useRandomExample();
   const [selectedAppt, setSelectedAppt] = useState<CustomerAppointmentSummary | null>(
     initialAppointment || null
   );
@@ -221,7 +223,7 @@ export function CustomerAiReschedule({
               <input
                 type="tel"
                 required
-                placeholder="Mobile number (e.g. 9876543210)"
+                placeholder={`Mobile number (e.g. ${randomExample.phone})`}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#046A38]"

@@ -42,6 +42,7 @@ import { CustomerAiReschedule } from "@/components/booking/CustomerAiReschedule"
 import { CustomerAiCancel } from "@/components/booking/CustomerAiCancel";
 import { LoadingText } from "@/components/ui/LoadingText";
 import { getZonedNowParts, resolveBusinessTimezone } from "@/lib/booking/slotCapacity";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 interface SlotItem {
   startTime: string;
@@ -56,6 +57,7 @@ interface SlotItem {
 
 export default function PublicBookingPage({ params }: { params: { slug: string } }) {
   const { slug } = params;
+  const randomExample = useRandomExample();
 
   // Customer Booking Mode: default to direct step-by-step booking
   const [aiMode, setAiMode] = useState<"book" | "explore" | "my-appointments" | "reschedule" | "cancel">("book");
@@ -1350,7 +1352,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     <input
                       type="text"
                       required
-                      placeholder="e.g. Priya Sharma"
+                      placeholder={`e.g. ${randomExample.name}`}
                       value={customer.fullName}
                       onChange={(e) => setCustomer({ ...customer, fullName: e.target.value })}
                       className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#046A38]"
@@ -1364,7 +1366,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     <input
                       type="tel"
                       required
-                      placeholder="e.g. +91 98765 43210"
+                      placeholder={`e.g. ${randomExample.phone}`}
                       value={customer.phone}
                       onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
                       className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#046A38]"
@@ -1430,13 +1432,18 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     }
                     onClick={() => {
                       const digits = customer.phone.replace(/\D/g, "");
-                      const normalized10 = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+                      const normalized10 =
+                        digits.length === 12 && digits.startsWith("91")
+                          ? digits.slice(2)
+                          : digits.length === 11 && digits.startsWith("0")
+                          ? digits.slice(1)
+                          : digits;
                       const validPhone =
                         normalized10.length === 10
                           ? /^[6-9]\d{9}$/.test(normalized10)
                           : digits.length >= 10 && digits.length <= 15;
                       if (!validPhone) {
-                        setSubmitError("Please enter a valid 10-digit Indian mobile number (starting with 6-9).");
+                        setSubmitError("Please enter a valid 10 or 11-digit mobile number.");
                         return;
                       }
                       setSubmitError(null);

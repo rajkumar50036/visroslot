@@ -3,19 +3,21 @@
 import React, { useState, useRef } from "react";
 import { Phone, Mail, CheckCircle2, ArrowRight, Instagram, Loader2 } from "lucide-react";
 import { VISRO_PHONE, VISRO_PHONE_TEL, VISRO_INSTAGRAM_URL } from "@/components/brand/VisroSlotLogo";
+import { useRandomExample } from "@/lib/examplePlaceholders";
 
 function validatePhoneInput(raw: string): string | null {
   const digits = raw.replace(/\D/g, "");
   if (!digits) return "Please enter your phone number.";
-  if (digits.length === 10) {
-    return /^[6-9]\d{9}$/.test(digits)
+  const norm10 =
+    digits.length === 12 && digits.startsWith("91")
+      ? digits.slice(2)
+      : digits.length === 11 && digits.startsWith("0")
+      ? digits.slice(1)
+      : digits;
+  if (norm10.length === 10) {
+    return /^[6-9]\d{9}$/.test(norm10)
       ? null
-      : "Please enter a valid 10-digit Indian mobile number (starting with 6-9).";
-  }
-  if (digits.length === 12 && digits.startsWith("91")) {
-    return /^[6-9]\d{9}$/.test(digits.slice(2))
-      ? null
-      : "Please enter a valid 10-digit Indian mobile number after +91.";
+      : "Please enter a valid 10 or 11-digit mobile number (e.g. 09876543210).";
   }
   if (digits.length < 10 || digits.length > 15) {
     return "Please enter a valid 10 to 15 digit phone number.";
@@ -24,6 +26,7 @@ function validatePhoneInput(raw: string): string | null {
 }
 
 export default function ContactSection() {
+  const randomExample = useRandomExample();
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
@@ -237,7 +240,7 @@ export default function ContactSection() {
                     type="text"
                     required
                     disabled={loading}
-                    placeholder="e.g. Rahul Sharma"
+                    placeholder={`e.g. ${randomExample.name}`}
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     className="w-full px-3.5 py-2.5 text-sm bg-[#FFFFFF] dark:bg-[#10251D] border border-[#D5DDD7] dark:border-[#D8DED8]/30 rounded-lg text-[#202923] dark:text-[#FFFFFF] placeholder-[#9BA89E] focus:outline-none focus:border-[#046A38]"
@@ -252,7 +255,7 @@ export default function ContactSection() {
                     type="tel"
                     required
                     disabled={loading}
-                    placeholder="+91 98765 43210"
+                    placeholder={`e.g. ${randomExample.phone}`}
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                     className="w-full px-3.5 py-2.5 text-sm bg-[#FFFFFF] dark:bg-[#10251D] border border-[#D5DDD7] dark:border-[#D8DED8]/30 rounded-lg text-[#202923] dark:text-[#FFFFFF] placeholder-[#9BA89E] focus:outline-none focus:border-[#046A38]"

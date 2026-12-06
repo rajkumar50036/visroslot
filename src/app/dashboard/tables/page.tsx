@@ -61,7 +61,7 @@ export default function TablesManagementPage() {
     if (!dataUrl) return;
     const a = document.createElement("a");
     a.href = dataUrl;
-    a.download = `restoflow-table-${tbl.table_number}-qr.png`;
+    a.download = `visroslot-table-${tbl.table_number}-qr.png`;
     a.click();
   };
 

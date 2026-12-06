@@ -99,9 +99,6 @@ export default function FlowEntryGate({
         document.cookie =
           "slotora_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
       }
-      try {
-        window.localStorage.removeItem("visroslot_has_account");
-      } catch {}
       clearServerSessionCookie();
       try {
         const { auth } = getFirebaseClient();
@@ -140,9 +137,11 @@ export default function FlowEntryGate({
   const markPrivacyAcceptedOnce = () => {
     if (typeof document !== "undefined") {
       document.cookie = "visroslot_privacy_accepted=1; path=/; max-age=31536000; SameSite=Lax";
+      document.cookie = "visroslot_known_user=1; path=/; max-age=31536000; SameSite=Lax";
     }
     try {
       window.localStorage.setItem("visroslot_privacy_accepted_v1", "1");
+      window.localStorage.setItem("visroslot_known_user_v1", "1");
     } catch {}
     setPrivacyAlreadyAccepted(true);
     setDpdpConsent(true);
@@ -152,9 +151,11 @@ export default function FlowEntryGate({
     if (typeof document !== "undefined") {
       document.cookie = `visroslot_session=${uid}; path=/; max-age=604800; SameSite=Lax`;
       document.cookie = `slotora_session=${uid}; path=/; max-age=604800; SameSite=Lax`;
+      document.cookie = "visroslot_known_user=1; path=/; max-age=31536000; SameSite=Lax";
     }
     try {
       window.localStorage.setItem("visroslot_has_account", "1");
+      window.localStorage.setItem("visroslot_known_user_v1", "1");
       window.dispatchEvent(new Event("visroslot-auth-changed"));
     } catch {}
   };

@@ -9,7 +9,6 @@ type PopupMode = null | "TRIAL_RENEW" | "STARTER_300_UPGRADE";
 
 export function PlanRenewalAndUpgradePopup() {
   const [popupMode, setPopupMode] = useState<PopupMode>(null);
-  const [hoursLeft, setHoursLeft] = useState<number>(0);
   const [usageCount, setUsageCount] = useState<number>(300);
 
   useEffect(() => {
@@ -24,6 +23,7 @@ export function PlanRenewalAndUpgradePopup() {
 
         const ent = json.entitlements;
         const biz = json.business;
+        const sub = json.subscription;
         const quota = json.quotaSummary;
         if (!ent || ent.isFounder || ent.isLifetimeFree) return;
 
@@ -46,18 +46,49 @@ export function PlanRenewalAndUpgradePopup() {
           return;
         }
 
-        // 2. Trial plan in last 1 day (<= 24h left) or trial ended -> Premium Renew popup
-        if (ent.isTrial || (ent.isExpired && biz?.is_trial === true)) {
-          const expIso = ent.validThrough || biz?.trial_ends_at || biz?.subscription_expires_at;
+        // 2. Trial / Day 8 logic:
+        //    - If AutoPay is ON during trial: DO NOT show renew popup (bank debits automatically on Day 8; backend verifies payment & unlocks plan features).
+        //    - If Day 8 arrived (trial ended) and AutoPay is ON: sync-mandate verifies Razorpay deduction & unlocks plan features; only show renew popup if paused/unpaid.
+        //    - If AutoPay is OFF and Day 8 arrived (trial ended / paused): SHOW Day 8 renew popup to choose Starter (₹499) vs Premium (₹999) by features.
+        const isTrialContext = Boolean(ent.isTrial || biz?.is_trial === true || sub?.is_trial === true);
+        if (isTrialContext && !ent.isActive) {
+          const expIso = ent.validThrough || biz?.trial_ends_at || biz?.subscription_expires_at || sub?.trialEndAt;
           const expMs = expIso ? new Date(expIso).getTime() : NaN;
           const remainingMs = Number.isFinite(expMs) ? expMs - Date.now() : 0;
-          const oneDayMs = 24 * 60 * 60 * 1000;
+          const day8Arrived = remainingMs <= 0 || ent.isExpired || biz?.publicBookingStatus === "PAUSED";
 
-          if (remainingMs <= oneDayMs) {
-            if (dismissedTag === "TRIAL_RENEW") return;
-            setHoursLeft(Math.max(0, Math.ceil(remainingMs / 3600000)));
-            setPopupMode("TRIAL_RENEW");
+          const mandateSt = String(sub?.mandateStatus || biz?.mandateStatus || "").toUpperCase();
+          const cancelSt = String(sub?.cancellationStatus || sub?.cancellation_status || "").toUpperCase();
+          const hasRzpMandate = String(sub?.razorpay_subscription_id || sub?.razorpaySubscriptionId || "").startsWith("sub_");
+          const isAutoPayOn = Boolean(
+            hasRzpMandate &&
+              sub?.auto_debit_enabled !== false &&
+              biz?.auto_debit_enabled !== false &&
+              !["REVOKED_VIA_UPI_APP", "REVOKED_OR_UNPAID", "HALTED", "FAILED", "CANCELLED"].includes(mandateSt) &&
+              cancelSt !== "CANCELLED" &&
+              !sub?.cancel_at_cycle_end
+          );
+
+          // Trial still active (Days 1–7) OR AutoPay ON before Day 8 settlement -> no renew popup
+          if (!day8Arrived) {
+            return;
           }
+
+          if (isAutoPayOn && biz?.id) {
+            const syncRes = await authFetch("/api/subscription/sync-mandate", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ businessId: biz.id }),
+            }).catch(() => null);
+            const syncJson = syncRes?.ok ? await syncRes.json().catch(() => null) : null;
+            if (syncJson && !syncJson.paused && (syncJson.deducted || syncJson.status === "ACTIVE")) {
+              // Payment verified via automatic bank debit -> features unlocked on backend without showing renew popup
+              return;
+            }
+          }
+
+          if (dismissedTag === "TRIAL_RENEW") return;
+          setPopupMode("TRIAL_RENEW");
         }
       } catch {
         // Non-blocking popup check
@@ -152,17 +183,32 @@ export function PlanRenewalAndUpgradePopup() {
           <div>
             <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#046A38] dark:text-[#C6A15B]">
               <Sparkles className="w-3 h-3" />
-              {hoursLeft > 0 ? `Last ${hoursLeft}h of Trial` : "Trial Expiring / Ended"}
+              Day 8 · AutoPay Off · Renew Required
             </span>
             <h3 className="font-display text-xl font-bold text-[#161B18] dark:text-white">
-              Renew Your Plan to Stay Live
+              Choose Your Plan to Stay Live
             </h3>
           </div>
         </div>
 
         <p className="text-sm text-[#4B5751] dark:text-[#A6B5AD] leading-relaxed">
-          Your free trial is in its final day. Plan selection is now unlocked — choose <strong>Premium (₹999/mo)</strong> for unlimited bookings, CRM notes &amp; analytics, or renew <strong>Starter (₹499/mo)</strong> to keep your public booking link active without interruption.
+          Your 7-day free trial ended and AutoPay is off, so your public booking link is paused. Choose a plan based on your required features to verify payment and unlock immediately:
         </p>
+
+        <div className="space-y-2 text-xs">
+          <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
+            <div className="font-bold text-[#161B18] dark:text-white">Starter (₹499/mo)</div>
+            <div className="text-[#4B5751] dark:text-[#A6B5AD]">
+              Up to 3 staff · 300 bookings/mo · Public link, QR, calendar &amp; directory
+            </div>
+          </div>
+          <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#046A38]/40 dark:border-[#C6A15B]/50">
+            <div className="font-bold text-[#046A38] dark:text-[#C6A15B]">Premium Business Suite (₹999/mo)</div>
+            <div className="text-[#4B5751] dark:text-[#A6B5AD]">
+              Up to 10 staff · Unlimited bookings · CRM notes &amp; tags, revenue/staff analytics, exports &amp; reminders
+            </div>
+          </div>
+        </div>
 
         <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
           <Link

@@ -92,24 +92,39 @@ export function CookieConsentBanner() {
     let active = true;
 
     const checkConsentState = () => {
+      const isLoginPage =
+        pathname === "/login" || pathname === "/signup" || pathname === "/register";
+      if (!isLoginPage) {
+        setBannerOpen(false);
+        return;
+      }
+
       const existing = readStoredCookieConsent();
       if (existing) {
         setBannerOpen(false);
         return;
       }
 
-      const hasSessionOrVisitor =
+      const isKnownOldUser =
         typeof document !== "undefined" &&
-        (document.cookie.includes("visroslot_session=") ||
-          document.cookie.includes("slotora_session=") ||
-          Boolean(window.localStorage.getItem("visroslot_vid")));
+        (window.localStorage.getItem("visroslot_known_user_v1") === "1" ||
+          window.localStorage.getItem("visroslot_has_account") === "1" ||
+          window.localStorage.getItem("visroslot_privacy_accepted_v1") === "1" ||
+          document.cookie.includes("visroslot_known_user=1") ||
+          document.cookie.includes("visroslot_privacy_accepted=1") ||
+          document.cookie.includes("visroslot_session=") ||
+          document.cookie.includes("slotora_session="));
 
-      if (hasSessionOrVisitor) {
-        const visitorId = window.localStorage.getItem("visroslot_vid") || "";
-        fetch(
-          `/api/cookies/preferences${visitorId ? `?visitorId=${encodeURIComponent(visitorId)}` : ""}`,
-          { cache: "no-store" }
-        )
+      if (isKnownOldUser) {
+        setBannerOpen(false);
+        return;
+      }
+
+      const visitorId = window.localStorage.getItem("visroslot_vid") || "";
+      if (visitorId) {
+        fetch(`/api/cookies/preferences?visitorId=${encodeURIComponent(visitorId)}`, {
+          cache: "no-store",
+        })
           .then((r) => (r.ok ? r.json() : null))
           .then((data) => {
             if (!active) return;
@@ -180,6 +195,10 @@ export function CookieConsentBanner() {
 
     try {
       writeConsentBothLocal(state);
+      try {
+        window.localStorage.setItem("visroslot_known_user_v1", "1");
+        document.cookie = "visroslot_known_user=1; path=/; max-age=31536000; SameSite=Lax";
+      } catch {}
       if (!analytics) {
         window.localStorage.removeItem("visroslot_vid");
       }

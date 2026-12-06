@@ -1499,9 +1499,12 @@ export async function verifyPostTrialDeductionAndEnforcePause(params: {
 
     if (primarySubDoc?.ref) {
       await primarySubDoc.ref.update({
+        plan,
+        plan_id: plan,
         status: "active",
         subscriptionStatus: "ACTIVE",
         mandateStatus: "AUTHORIZED",
+        payment_verification_status: "verified",
         auto_debit_enabled: true,
         is_trial: false,
         is_unlimited: plan === "business",
@@ -1517,6 +1520,7 @@ export async function verifyPostTrialDeductionAndEnforcePause(params: {
     }
 
     await busRef.update({
+      plan,
       subscription_status: "active",
       subscriptionStatus: "ACTIVE",
       publicBookingStatus: "ACTIVE",
@@ -1525,6 +1529,13 @@ export async function verifyPostTrialDeductionAndEnforcePause(params: {
       auto_debit_enabled: true,
       is_trial: false,
       is_unlimited: plan === "business",
+      max_staff: plan === "business" ? 10 : 3,
+      booking_quota: plan === "business" ? null : 300,
+      advanced_analytics_unlocked: plan === "business",
+      payment_verified: true,
+      paymentVerified: true,
+      sharing_link_unlocked: true,
+      sharingLinkUnlocked: true,
       subscription_expires_at: nextEndIso,
       paid_through_date: nextEndIso,
       updated_at: nowIso,

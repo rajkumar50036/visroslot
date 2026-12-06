@@ -149,7 +149,12 @@ export async function GET(
       permissions: authCheck.permissions,
       customer: {
         id: custDoc.id,
-        customer_code: custData.customer_code || generateCustomerCode(custDoc.id),
+        customer_code:
+          custData.customer_code &&
+          custData.customer_code !== "CUST-EFINED" &&
+          custData.customer_code !== "CUST-UNDEFINED"
+            ? custData.customer_code
+            : generateCustomerCode(custDoc.id),
         business_id: custData.business_id,
         full_name: custData.full_name || "Guest Client",
         phone: custData.phone || "",

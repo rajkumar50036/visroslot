@@ -213,9 +213,16 @@ export async function GET(req: NextRequest) {
         );
       }
 
+      const validCustomerCode =
+        c.customer_code &&
+        c.customer_code !== "CUST-EFINED" &&
+        c.customer_code !== "CUST-UNDEFINED"
+          ? c.customer_code
+          : generateCustomerCode(c.id);
+
       return {
         id: c.id,
-        customer_code: c.customer_code || generateCustomerCode(c.id),
+        customer_code: validCustomerCode,
         business_id: businessId,
         full_name: c.full_name || "Guest Client",
         phone: resolvedPhone,

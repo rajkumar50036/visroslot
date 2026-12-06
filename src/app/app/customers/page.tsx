@@ -247,7 +247,7 @@ export default function CustomersPage() {
             Customers
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-navy-400 mt-1">
-            Customer profiles, verification status, visit history &amp; staff notes • {kpis.totalCustomers} profiles
+            Customer profiles, verification status, visit history &amp; staff notes
           </p>
         </div>
 

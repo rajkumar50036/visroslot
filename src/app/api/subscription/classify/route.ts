@@ -119,16 +119,32 @@ async function handleClassify(req: NextRequest, input: Record<string, any> = {})
         .slice(0, 50)
         .map((p: any) => ({
           id: p.id,
-          transactionId: p.razorpay_payment_id || p.id,
+          transactionId: p.razorpay_payment_id || p.payment_id || p.id,
+          orderId: p.razorpay_order_id || p.order_id || null,
+          subscriptionId: p.razorpay_subscription_id || p.subscription_id || null,
           date: p.paid_at || p.created_at || null,
           amount: Number(p.amount) || 0,
           currency: p.currency || "INR",
           status: p.status || "PAID",
           billingPeriod: p.billing_period || p.billing_cycle || "monthly",
+          paymentMethod:
+            p.payment_method ||
+            p.method ||
+            (p.verification_method === "SUPER_ADMIN_MANUAL" ? "admin_verified" : null) ||
+            classification.activeSubscription?.paymentMethod ||
+            null,
+          recordType: p.record_type || null,
+          isTrialAuthorization: Boolean(p.is_trial_authorization),
           type: p.type || "subscription_payment",
           plan: p.plan || null,
-          invoiceUrl: `/api/subscription/invoice?paymentId=${encodeURIComponent(p.razorpay_payment_id || p.id)}`,
+          invoiceUrl: `/api/subscription/invoice?paymentId=${encodeURIComponent(p.razorpay_payment_id || p.payment_id || p.id)}`,
         }));
+
+      lastSuccessfulPayment =
+        paymentHistory.find((p: any) => {
+          const st = String(p.status || "").toUpperCase();
+          return (st === "CAPTURED" || st === "PAID" || st === "SUCCESS") && Number(p.amount) > 2;
+        }) || null;
 
       if (bizDoc?.exists) {
         const b = bizDoc.data() || {};
@@ -136,8 +152,9 @@ async function handleClassify(req: NextRequest, input: Record<string, any> = {})
           classification.activeSubscription.trialStartDate = b.trial_start_at || b.trialStartAt || b.trial_started_at || null;
           classification.activeSubscription.trialExpiryDate = b.trial_end_at || b.trialEndAt || b.trial_ends_at || null;
           classification.activeSubscription.cancellationStatus = b.cancellationStatus || (b.cancel_at_cycle_end ? "CANCELLED" : "ACTIVE");
-          if (!classification.activeSubscription.paymentMethod && b.payment_method) {
-            classification.activeSubscription.paymentMethod = b.payment_method;
+          if (!classification.activeSubscription.paymentMethod) {
+            classification.activeSubscription.paymentMethod =
+              lastSuccessfulPayment?.paymentMethod || b.payment_method || null;
           }
           if (!classification.activeSubscription.tokenId && b.token_id) {
             classification.activeSubscription.tokenId = b.token_id;
@@ -149,12 +166,6 @@ async function handleClassify(req: NextRequest, input: Record<string, any> = {})
         .map((d: any) => ({ id: d.id, ...d.data() }))
         .sort((a: any, b: any) => String(b.created_at || "").localeCompare(String(a.created_at || "")))
         .slice(0, 20);
-
-      lastSuccessfulPayment =
-        paymentHistory.find((p: any) => {
-          const st = String(p.status || "").toUpperCase();
-          return (st === "CAPTURED" || st === "PAID" || st === "SUCCESS") && Number(p.amount) > 2;
-        }) || null;
     }
 
     return NextResponse.json({

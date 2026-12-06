@@ -62,7 +62,9 @@ function createMainWindow() {
   });
 
   const baseUa = mainWindow.webContents.getUserAgent();
-  mainWindow.webContents.setUserAgent(`${baseUa} VisroSlotDesktop/${app.getVersion()}`);
+  const customUa = `${baseUa} VisroSlotDesktop/${app.getVersion()}`;
+  app.userAgentFallback = customUa;
+  mainWindow.webContents.setUserAgent(customUa);
 
   // Restrict navigation strictly to trusted application origins
   mainWindow.webContents.on("will-navigate", (event, targetUrl) => {

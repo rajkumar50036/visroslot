@@ -5,9 +5,9 @@ import { Download, Monitor, X, Copy, Check, ExternalLink } from "lucide-react";
 import {
   detectInstalledAppContext,
   markPlatformDownloaded,
-  readDownloadedPlatforms,
   type BeforeInstallPromptEvent,
 } from "./PwaRegistrar";
+import { VISRO_APP_VERSION } from "@/lib/appVersion";
 
 type TargetPlatform = "pc" | "android";
 
@@ -32,12 +32,8 @@ export function AppDownloadButtons({
   listenForShortcutKey = false,
   className = "",
 }: AppDownloadButtonsProps) {
-  const [insideApp, setInsideApp] = useState(false);
-  const [downloaded, setDownloaded] = useState<{ pc: boolean; android: boolean }>({
-    pc: false,
-    android: false,
-  });
-  const [isAndroidBrowser, setIsAndroidBrowser] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [insideApp, setInsideApp] = useState(true);
   const [canPromptInstall, setCanPromptInstall] = useState(false);
   const [guidePlatform, setGuidePlatform] = useState<TargetPlatform | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -66,14 +62,10 @@ export function AppDownloadButtons({
 
   useEffect(() => {
     setInsideApp(detectInstalledAppContext());
-    setDownloaded(readDownloadedPlatforms());
-    setIsAndroidBrowser(
-      typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || "")
-    );
+    setReady(true);
     setCanPromptInstall(Boolean(window.__visroslotInstallPrompt));
 
     const syncShell = () => setInsideApp(detectInstalledAppContext());
-    const syncDownloaded = () => setDownloaded(readDownloadedPlatforms());
     const onReady = () => setCanPromptInstall(Boolean(window.__visroslotInstallPrompt));
     const onInstalled = () => {
       setInsideApp(true);
@@ -89,7 +81,6 @@ export function AppDownloadButtons({
     };
 
     window.addEventListener("visroslot-app-shell-detected", syncShell);
-    window.addEventListener("visroslot-app-downloaded", syncDownloaded);
     window.addEventListener("visroslot-install-ready", onReady);
     window.addEventListener("visroslot-app-installed", onInstalled);
     if (listenForShortcutKey) {
@@ -98,7 +89,6 @@ export function AppDownloadButtons({
 
     return () => {
       window.removeEventListener("visroslot-app-shell-detected", syncShell);
-      window.removeEventListener("visroslot-app-downloaded", syncDownloaded);
       window.removeEventListener("visroslot-install-ready", onReady);
       window.removeEventListener("visroslot-app-installed", onInstalled);
       if (listenForShortcutKey) {
@@ -107,12 +97,7 @@ export function AppDownloadButtons({
     };
   }, [listenForShortcutKey]);
 
-  const hideAfterDeviceDownload =
-    (isAndroidBrowser && downloaded.android) ||
-    (!isAndroidBrowser && downloaded.pc) ||
-    (downloaded.pc && downloaded.android);
-
-  if (insideApp || hideAfterDeviceDownload) {
+  if (!ready || insideApp) {
     return null;
   }
 
@@ -137,46 +122,36 @@ export function AppDownloadButtons({
   return (
     <div className={`space-y-2.5 ${className}`}>
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
-        {!downloaded.pc && (
-          <a
-            href="/api/download?platform=pc"
-            download="visroslot.exe"
-            onClick={() => {
-              markPlatformDownloaded("pc");
-              setDownloaded((prev) => ({ ...prev, pc: true }));
-            }}
-            className={buttonClass}
-            data-testid="download-pc-btn"
-            title="Download VISROSLOT for PC (.exe)"
-          >
-            <Monitor className={`w-4 h-4 shrink-0 ${iconAccent}`} />
-            <span>Download for PC</span>
-            <Download className="w-3.5 h-3.5 opacity-70" />
-          </a>
-        )}
+        <a
+          href="/api/download?platform=pc"
+          download="visroslot.exe"
+          onClick={() => markPlatformDownloaded("pc")}
+          className={buttonClass}
+          data-testid="download-pc-btn"
+          title="Download VISROSLOT for PC (.exe)"
+        >
+          <Monitor className={`w-4 h-4 shrink-0 ${iconAccent}`} />
+          <span>Download for PC</span>
+          <Download className="w-3.5 h-3.5 opacity-70" />
+        </a>
 
-        {!downloaded.android && (
-          <a
-            href="/api/download?platform=android"
-            download="visroslot.apk"
-            onClick={() => {
-              markPlatformDownloaded("android");
-              setDownloaded((prev) => ({ ...prev, android: true }));
-            }}
-            className={buttonClass}
-            data-testid="download-android-btn"
-            title="Download VISROSLOT for Android (.apk)"
-          >
-            <AndroidIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
-            <span>Download for Android</span>
-            <Download className="w-3.5 h-3.5 opacity-70" />
-          </a>
-        )}
+        <a
+          href="/api/download?platform=android"
+          download="visroslot.apk"
+          onClick={() => markPlatformDownloaded("android")}
+          className={buttonClass}
+          data-testid="download-android-btn"
+          title="Download VISROSLOT for Android (.apk)"
+        >
+          <AndroidIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
+          <span>Download for Android</span>
+          <Download className="w-3.5 h-3.5 opacity-70" />
+        </a>
       </div>
 
       <div className="flex items-center justify-center text-xs text-[#66736A] dark:text-[#A6B5AD]">
         <span className="opacity-85">
-          {subtitle ? `${subtitle} · ` : ""}v2.2.0 · Publisher: VISRO SLOT (PC 1.8 MB · Android APK 4.4 MB)
+          {subtitle ? `${subtitle} · ` : ""}v{VISRO_APP_VERSION.webVersion} · Publisher: VISRO SLOT
         </span>
       </div>
 

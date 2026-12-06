@@ -894,6 +894,7 @@ export async function POST(req: NextRequest) {
       }
     } else {
       // Genuine commercial subscription payment
+      const resolvedPaymentMethod = String(verifiedRzpPayment?.method || "").toLowerCase() || "razorpay";
       const paymentRecord = {
         user_id: userId,
         business_id: businessId,
@@ -905,6 +906,7 @@ export async function POST(req: NextRequest) {
         plan: targetPlan,
         billing_period: billingPeriod,
         billing_cycle: billingPeriod,
+        payment_method: resolvedPaymentMethod,
         record_type: "SUBSCRIPTION_PAYMENT",
         is_trial_authorization: false,
         status: "CAPTURED",
@@ -930,6 +932,7 @@ export async function POST(req: NextRequest) {
               business_id: businessId,
               plan: targetPlan,
               billing_period: billingPeriod,
+              payment_method: resolvedPaymentMethod,
               amount: amountInRupees,
               currency: "INR",
               status: "CAPTURED",
@@ -945,6 +948,10 @@ export async function POST(req: NextRequest) {
 
     // 11. Activate Business Workspace (never break existing paid status/expiry improperly)
     if (businessId && !businessId.startsWith("pending_")) {
+      const bizPaymentMethod =
+        String(verifiedRzpPayment?.method || "").toLowerCase() ||
+        busData?.payment_method ||
+        (subscriptionId ? "upi" : "razorpay");
       const bizUpdateData: any = {
         plan: targetPlan,
         subscription_status: effectiveTrial ? "TRIALING" : "active",
@@ -961,6 +968,7 @@ export async function POST(req: NextRequest) {
         booking_quota_reached: false,
         is_unlimited: effectiveTrial ? false : targetPlan === "business",
         payment_verified: true,
+        payment_method: bizPaymentMethod,
         sharing_link_unlocked: true,
         billing_flow_version: flowVersion,
         mandateStatus: subscriptionId ? "AUTHORIZED" : "DIRECT_PAYMENT",

@@ -722,7 +722,7 @@ function SubscriptionContent() {
             className="px-4 py-2 rounded-lg bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] text-sm font-medium hover:bg-[#FAF9F6] dark:hover:bg-[#192823] inline-flex items-center gap-2"
           >
             <Receipt className="w-4 h-4 text-[#C6A15B]" />
-            <span>Invoice Ledger</span>
+            <span>Plan Billing History</span>
           </Link>
         </div>
       </div>
@@ -911,27 +911,19 @@ function SubscriptionContent() {
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
-                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">AutoPay &amp; Mandate Status</div>
-                <div className="font-semibold mt-0.5">
-                  {mandateExplicitlyOff
-                    ? (String(subscription?.mandateStatus || (business as any)?.mandateStatus || "").toUpperCase() === "REVOKED_VIA_UPI_APP"
-                        ? "AutoPay Revoked (UPI App)"
-                        : "AutoPay Cancelled")
-                    : isAutoPayActive
-                    ? "AutoPay Active"
-                    : String(subscription?.status || "").toUpperCase() === "PENDING" ||
-                      String(subscription?.mandateStatus || "").toUpperCase() === "PENDING"
-                    ? "AutoPay Pending"
-                    : "AutoPay Inactive"}
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Payment Mode</div>
+                <div className="font-semibold uppercase mt-0.5">
+                  {classificationData?.activeSubscription?.paymentMethod ||
+                    subscription?.payment_method ||
+                    (business as any)?.payment_method ||
+                    classificationData?.lastSuccessfulPayment?.paymentMethod ||
+                    "Not Recorded"}
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
-                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Mandate ID &amp; Expiry Date</div>
+                <div className="text-[#161B18]/60 dark:text-[#FAF9F6]/60">Plan Expiry Date</div>
                 <div className="font-mono font-semibold mt-0.5 truncate">
-                  {classificationData?.activeSubscription?.tokenId ||
-                    subscription?.token_id ||
-                    subscription?.razorpay_subscription_id ||
-                    "—"} • Exp: {renewalFormatted}
+                  {renewalFormatted || "—"}
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630]">
@@ -955,15 +947,21 @@ function SubscriptionContent() {
                 classificationData?.activeSubscription?.paymentMethod ||
                   subscription?.payment_method ||
                   (business as any)?.payment_method ||
+                  classificationData?.lastSuccessfulPayment?.paymentMethod ||
                   ""
               ).toLowerCase();
-              const isNonUpi = Boolean(method && method !== "upi");
-              if (isNonUpi) {
+              if (!method) {
+                return null;
+              }
+              if (method !== "upi") {
                 return (
                   <div className="rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] p-3 text-[11px] text-[#161B18]/75 dark:text-[#FAF9F6]/75">
-                    <strong>Payment Mandate ({method.toUpperCase()}):</strong> Manage or update your recurring payment method via the Update Payment Details button or Razorpay subscription settings. Paid access continues until {renewalFormatted} if cancelled.
+                    <strong>Payment Mode ({method.toUpperCase()}):</strong> Paid plan access continues until {renewalFormatted}.
                   </div>
                 );
+              }
+              if (!isAutoPayActive) {
+                return null;
               }
               return (
                 <div className="rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] p-3 text-[11px] text-[#161B18]/75 dark:text-[#FAF9F6]/75 space-y-1">
@@ -1240,82 +1238,102 @@ function SubscriptionContent() {
         </div>
       </div>
 
-      {/* Payment History & Receipts */}
-      <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] shadow-xs space-y-4">
-        <div className="flex items-center justify-between pb-4 border-b border-[#E6EBE5] dark:border-[#243630]">
-          <div>
-            <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
-              Payment History &amp; Receipts
-            </h3>
-            <p className="text-sm text-[#161B18]/65 dark:text-[#FAF9F6]/65">
-              Download verified receipts for all subscription payments.
-            </p>
-          </div>
-          <span className="text-sm text-[#161B18]/65 dark:text-[#FAF9F6]/65">
-            {paymentHistory.length} Record{paymentHistory.length === 1 ? "" : "s"}
-          </span>
-        </div>
+      {/* Plan Billing History & Receipts */}
+      {(() => {
+        const serverRows: any[] = Array.isArray(classificationData?.paymentHistory)
+          ? classificationData.paymentHistory
+          : [];
+        const rows = (serverRows.length > 0 ? serverRows : paymentHistory).filter(
+          (p: any) => !p.isTrialAuthorization && !p.is_trial_authorization && (Number(p.amount) >= 499 || p.recordType === "SUBSCRIPTION_PAYMENT" || p.record_type === "SUBSCRIPTION_PAYMENT")
+        );
+        return (
+          <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] shadow-xs space-y-4">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E6EBE5] dark:border-[#243630]">
+              <div>
+                <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
+                  Plan Billing History &amp; Receipts
+                </h3>
+                <p className="text-sm text-[#161B18]/65 dark:text-[#FAF9F6]/65">
+                  Real payment mode and verified receipts for all plan charges.
+                </p>
+              </div>
+              <span className="text-sm text-[#161B18]/65 dark:text-[#FAF9F6]/65">
+                {rows.length} Record{rows.length === 1 ? "" : "s"}
+              </span>
+            </div>
 
-        {paymentHistory.length === 0 ? (
-          <div className="py-8 text-center text-sm text-[#161B18]/55 dark:text-[#FAF9F6]/55">
-            No commercial subscription payments recorded yet.
+            {rows.length === 0 ? (
+              <div className="py-8 text-center text-sm text-[#161B18]/55 dark:text-[#FAF9F6]/55">
+                No commercial subscription payments recorded yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-[#E6EBE5] dark:border-[#243630] text-xs uppercase tracking-wider text-[#161B18]/60 dark:text-[#FAF9F6]/60">
+                      <th className="py-3 px-3">Date</th>
+                      <th className="py-3 px-3">Plan &amp; Period</th>
+                      <th className="py-3 px-3">Payment Mode</th>
+                      <th className="py-3 px-3">Amount</th>
+                      <th className="py-3 px-3">Transaction ID</th>
+                      <th className="py-3 px-3">Status</th>
+                      <th className="py-3 px-3 text-right">Invoice / Receipt</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E6EBE5] dark:divide-[#243630]">
+                    {rows.map((p: any) => {
+                      const txDate = p.date || p.created_at;
+                      const txPeriod = p.billingPeriod || p.billing_period || p.billing_cycle || "monthly";
+                      const txId = p.transactionId || p.razorpay_payment_id || p.payment_id || p.subscription_id || p.id;
+                      const txMode = String(p.paymentMethod || p.payment_method || "").trim();
+                      return (
+                        <tr key={p.id}>
+                          <td className="py-3 px-3">
+                            {txDate ? new Date(txDate).toLocaleDateString("en-IN") : "—"}
+                          </td>
+                          <td className="py-3 px-3 font-medium capitalize">
+                            {p.plan || "Starter"} ({txPeriod})
+                          </td>
+                          <td className="py-3 px-3 font-mono text-xs uppercase font-semibold">
+                            {txMode || "Not Recorded"}
+                          </td>
+                          <td className="py-3 px-3 font-semibold">
+                            ₹{Number(p.amount || 0).toLocaleString("en-IN")}
+                          </td>
+                          <td className="py-3 px-3 text-xs font-mono text-[#161B18]/65 dark:text-[#FAF9F6]/65">
+                            {txId}
+                          </td>
+                          <td className="py-3 px-3">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                p.status === "CAPTURED" || p.status === "SUCCESS" || p.status === "PAID"
+                                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                  : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                              }`}
+                            >
+                              {p.status || "CAPTURED"}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadReceipt({ ...p, payment_id: txId, created_at: txDate, billing_period: txPeriod })}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-[#123C30] dark:text-[#C6A15B] hover:underline cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Download</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-[#E6EBE5] dark:border-[#243630] text-xs uppercase tracking-wider text-[#161B18]/60 dark:text-[#FAF9F6]/60">
-                  <th className="py-3 px-3">Date</th>
-                  <th className="py-3 px-3">Plan &amp; Period</th>
-                  <th className="py-3 px-3">Amount</th>
-                  <th className="py-3 px-3">Transaction ID</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-3 text-right">Invoice / Receipt</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E6EBE5] dark:divide-[#243630]">
-                {paymentHistory.map((p) => (
-                  <tr key={p.id}>
-                    <td className="py-3 px-3">
-                      {p.created_at ? new Date(p.created_at).toLocaleDateString("en-IN") : "—"}
-                    </td>
-                    <td className="py-3 px-3 font-medium capitalize">
-                      {p.plan || "Starter"} ({p.billing_period || "monthly"})
-                    </td>
-                    <td className="py-3 px-3 font-semibold">
-                      ₹{Number(p.amount || 0).toLocaleString("en-IN")}
-                    </td>
-                    <td className="py-3 px-3 text-xs font-mono text-[#161B18]/65 dark:text-[#FAF9F6]/65">
-                      {p.razorpay_payment_id || p.payment_id || p.subscription_id || p.id}
-                    </td>
-                    <td className="py-3 px-3">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          p.status === "CAPTURED" || p.status === "SUCCESS"
-                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                            : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
-                        }`}
-                      >
-                        {p.status || "CAPTURED"}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadReceipt(p)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#123C30] dark:text-[#C6A15B] hover:underline cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Download</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        );
+      })()}
 
       {/* Plan-Change Audit History */}
       {classificationData?.planChanges && classificationData.planChanges.length > 0 && (

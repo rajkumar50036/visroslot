@@ -25,6 +25,7 @@ declare global {
 }
 
 export const APP_SHELL_SESSION_KEY = "visroslot_installed_app";
+export const APP_SHELL_LOCAL_KEY = "visroslot_installed_shell";
 export const STORED_WEB_VERSION_KEY = "visroslot_web_version";
 export const STORED_RELEASE_ID_KEY = "visroslot_release_id";
 export const AUTO_NOTIFY_UPDATES_KEY = "visroslot_auto_notify_updates";
@@ -56,47 +57,65 @@ export function markPlatformDownloaded(platform: "pc" | "android") {
   }
 }
 
-export function detectInstalledAppContext(): boolean {
-  if (typeof window === "undefined") return false;
+export function detectInstalledShellType(): "web" | "pc" | "android" {
+  if (typeof window === "undefined") return "web";
 
   const params = new URLSearchParams(window.location.search);
   const appParam = (params.get("app") || "").toLowerCase();
   if (appParam === "pc" || appParam === "android") {
     try {
       window.sessionStorage.setItem(APP_SHELL_SESSION_KEY, appParam);
+      window.localStorage.setItem(APP_SHELL_LOCAL_KEY, appParam);
     } catch {
       // Ignore storage access restrictions cleanly
     }
-    return true;
-  }
-
-  try {
-    if (window.sessionStorage.getItem(APP_SHELL_SESSION_KEY)) {
-      return true;
-    }
-  } catch {
-    // Ignore storage access restrictions cleanly
+    return appParam;
   }
 
   const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
   if (window.visroDesktop || /VisroSlotDesktop/i.test(ua)) {
     try {
       window.sessionStorage.setItem(APP_SHELL_SESSION_KEY, "pc");
+      window.localStorage.setItem(APP_SHELL_LOCAL_KEY, "pc");
     } catch {}
-    return true;
+    return "pc";
   }
-  if (window.Capacitor?.isNativePlatform?.() || /VisroSlotAndroid/i.test(ua)) {
+
+  if (
+    window.Capacitor?.isNativePlatform?.() ||
+    /VisroSlotAndroid/i.test(ua) ||
+    (/Android/i.test(ua) && /;\s*wv\)/i.test(ua))
+  ) {
     try {
       window.sessionStorage.setItem(APP_SHELL_SESSION_KEY, "android");
+      window.localStorage.setItem(APP_SHELL_LOCAL_KEY, "android");
     } catch {}
-    return true;
+    return "android";
+  }
+
+  try {
+    const sess = window.sessionStorage.getItem(APP_SHELL_SESSION_KEY);
+    if (sess === "pc" || sess === "android") return sess;
+    const pers = window.localStorage.getItem(APP_SHELL_LOCAL_KEY);
+    if (pers === "pc" || pers === "android") return pers;
+  } catch {
+    // Ignore storage access restrictions cleanly
   }
 
   const standalone =
     window.matchMedia?.("(display-mode: standalone)")?.matches ||
+    window.matchMedia?.("(display-mode: window-controls-overlay)")?.matches ||
     (window.navigator as { standalone?: boolean }).standalone === true;
 
-  return Boolean(standalone);
+  if (standalone) {
+    return /Android/i.test(ua) ? "android" : "pc";
+  }
+
+  return "web";
+}
+
+export function detectInstalledAppContext(): boolean {
+  return detectInstalledShellType() !== "web";
 }
 
 export function PwaRegistrar() {

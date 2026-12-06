@@ -83,17 +83,16 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error("Could not reach update server.");
       const data = await res.json();
       setLiveVersionInfo(data);
-      const isMajor = Boolean(data?.isMajorUpdate);
       const currentShell = detectInstalledShellType();
       const nativeVer = detectNativeShellVersion();
       const nativeUpgrade = detectNeedsNativeShellUpgrade();
-      const nativeBehind = Boolean(nativeVer && data?.webVersion && compareSemver(nativeVer, String(data.webVersion)) < 0);
+      const requiresNativeBin = Boolean(data?.requiresNativeUpdate);
       const nativeCurrent = Boolean(nativeVer && data?.webVersion && compareSemver(nativeVer, String(data.webVersion)) >= 0);
       setNeedsNativeShellUpgrade(nativeUpgrade);
-      let localVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY) || String(data.webVersion || "2.3.10");
+      let localVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY) || String(data.webVersion || "2.3.11");
       let localRel = window.localStorage.getItem(STORED_RELEASE_ID_KEY) || String(data.releaseId || "");
 
-      if ((currentShell === "web" || nativeCurrent || (!isMajor && !nativeUpgrade && !nativeBehind)) && data.webVersion && data.releaseId) {
+      if ((currentShell === "web" || (nativeCurrent && !nativeUpgrade)) && data.webVersion && data.releaseId) {
         window.localStorage.setItem(STORED_WEB_VERSION_KEY, String(data.webVersion));
         window.localStorage.setItem(STORED_RELEASE_ID_KEY, String(data.releaseId));
         localVer = String(data.webVersion);
@@ -104,17 +103,17 @@ export default function SettingsPage() {
       setInstalledReleaseId(localRel);
       const hasNew = Boolean(
         nativeUpgrade ||
-          nativeBehind ||
           (currentShell !== "web" &&
-            isMajor &&
+            !nativeCurrent &&
             ((data.webVersion && localVer !== data.webVersion) ||
-              (data.releaseId && localRel && localRel !== data.releaseId)))
+              (data.releaseId && localRel && localRel !== data.releaseId) ||
+              requiresNativeBin))
       );
       if (manual) {
         setUpdateCheckMessage(
           hasNew
-            ? `Update available: ${data.releaseTitle || `v${data.webVersion}`} — tap Update App Now below to update in-place.`
-            : `Your VISROSLOT app is up to date (v${data.webVersion}). New features sync automatically.`
+            ? `💎 Update available: ${data.releaseTitle || `v${data.webVersion}`} — tap Update App Now below to apply without reinstalling.`
+            : `Your VISROSLOT app is up to date (v${data.webVersion}).`
         );
         if (hasNew) {
           window.dispatchEvent(new CustomEvent("visroslot-check-update-popup"));
@@ -829,9 +828,9 @@ export default function SettingsPage() {
           <RefreshCw className="w-3.5 h-3.5" />
           <span>App Updates</span>
           {(needsNativeShellUpgrade ||
-            (Boolean(liveVersionInfo?.isMajorUpdate) &&
-              ((liveVersionInfo.webVersion && installedWebVersion !== liveVersionInfo.webVersion) ||
-                (liveVersionInfo.releaseId && installedReleaseId && installedReleaseId !== liveVersionInfo.releaseId)))) && (
+            (clientShellType !== "web" &&
+              ((liveVersionInfo?.webVersion && installedWebVersion !== liveVersionInfo.webVersion) ||
+                (liveVersionInfo?.releaseId && installedReleaseId && installedReleaseId !== liveVersionInfo.releaseId)))) && (
               <span className="w-2 h-2 rounded-full bg-amber-400" title="Update available" />
             )}
         </button>
@@ -1675,16 +1674,18 @@ export default function SettingsPage() {
         const latestReleaseId = liveVersionInfo?.releaseId || installedReleaseId;
         const hasNewUpdate = Boolean(
           needsNativeShellUpgrade ||
-            (liveVersionInfo?.isMajorUpdate &&
+            (clientShellType !== "web" &&
               ((installedReleaseId && latestReleaseId && installedReleaseId !== latestReleaseId) ||
                 (installedWebVersion && latestWeb && installedWebVersion !== latestWeb)))
         );
 
         const applyClientUpdateNow = async () => {
           setApplyingUpdate(true);
+          // Only trigger native APK/EXE download if a native binary/bridge upgrade is actually needed;
+          // small updates apply directly in-app without reinstalling!
           const shouldDownloadNative = Boolean(
-            (clientShellType === "android" && (needsNativeShellUpgrade || hasNewUpdate)) ||
-              (clientShellType === "pc" && (needsNativeShellUpgrade || (hasNewUpdate && window.visroDesktop)))
+            (clientShellType === "android" || clientShellType === "pc") &&
+              (needsNativeShellUpgrade || Boolean(liveVersionInfo?.requiresNativeUpdate))
           );
 
           if (shouldDownloadNative) {
@@ -1701,7 +1702,7 @@ export default function SettingsPage() {
                 : `Downloading VISROSLOT v${latestWeb} PC update...`
             );
           } else {
-            setUpdateCheckMessage(`Refreshing cache to v${latestWeb}...`);
+            setUpdateCheckMessage(`🚀 Updating directly to v${latestWeb} (no reinstall required)...`);
           }
 
           try {
@@ -1741,7 +1742,7 @@ export default function SettingsPage() {
                     App Updates & Notifications
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Standard features install silently across Web, PC, and Android. Popups appear only for major releases.
+                    The website always uses the latest version automatically. In the PC &amp; Android apps, small updates install in-place without reinstalling.
                   </p>
                 </div>
 

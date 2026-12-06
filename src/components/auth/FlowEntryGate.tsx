@@ -14,8 +14,6 @@ import {
   User,
   Phone,
   Building2,
-  ChevronDown,
-  ChevronUp,
   Calendar,
 } from "lucide-react";
 import {
@@ -36,11 +34,7 @@ import { detectInstalledShellType } from "@/components/pwa/PwaRegistrar";
 import { syncServerSessionCookie, clearServerSessionCookie } from "@/lib/auth/clientAuthFetch";
 import { getUserPersonalBusiness, OWNER_EMAIL } from "@/lib/auth/userBusiness";
 import { resolveFlowDestination } from "@/lib/auth/resolveFlowDestination";
-import {
-  VisroSlotLogo,
-  VISRO_PHONE,
-  VISRO_PHONE_TEL,
-} from "@/components/brand/VisroSlotLogo";
+import { VisroSlotLogo } from "@/components/brand/VisroSlotLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useRandomExample } from "@/lib/examplePlaceholders";
 
@@ -74,9 +68,6 @@ export default function FlowEntryGate({
   const [showPassword, setShowPassword] = useState(false);
   const [dpdpConsent, setDpdpConsent] = useState(false);
   const [privacyAlreadyAccepted, setPrivacyAlreadyAccepted] = useState(false);
-
-  const [infoOpen, setInfoOpen] = useState(false);
-  const [policiesOpen, setPoliciesOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -1004,12 +995,8 @@ export default function FlowEntryGate({
             </label>
           )}
 
-          {/* Legal & DPDP Disclosures */}
-          <div className="pt-2 space-y-3 text-center">
-            <p className="text-xs text-[#4B5751] dark:text-[#A6B5AD] leading-relaxed">
-              For authorized business users aged 18+. New business owners accept applicable terms and policies during setup.
-            </p>
-
+          {/* Legal Footer Links */}
+          <div className="pt-2 text-center">
             <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#4B5751] dark:text-[#A6B5AD]">
               <Link href="/privacy-policy" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
                 Privacy Policy
@@ -1026,54 +1013,6 @@ export default function FlowEntryGate({
               <Link href="/grievance-redressal" className="hover:text-[#161B18] dark:hover:text-[#F2F4F2]">
                 Grievance
               </Link>
-            </div>
-
-            <div className="border-t border-[#E6EBE5] dark:border-[#22322D] pt-2 text-left text-xs">
-              <button
-                type="button"
-                onClick={() => setInfoOpen(!infoOpen)}
-                className="w-full py-2 flex items-center justify-between text-[#161B18] dark:text-[#F2F4F2] font-medium cursor-pointer"
-              >
-                <span>How we use your information</span>
-                {infoOpen ? (
-                  <ChevronUp className="w-4 h-4 text-[#4B5751]" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-[#4B5751]" />
-                )}
-              </button>
-              {infoOpen && (
-                <p className="pb-2 text-xs text-[#4B5751] dark:text-[#A6B5AD] leading-relaxed">
-                  Account details are used solely to authenticate your workspace, generate your booking link, and deliver appointment notifications. VISROSLOT never sells user or customer data.
-                </p>
-              )}
-
-              <div className="border-t border-[#E6EBE5] dark:border-[#22322D]">
-                <button
-                  type="button"
-                  onClick={() => setPoliciesOpen(!policiesOpen)}
-                  className="w-full py-2 flex items-center justify-between text-[#161B18] dark:text-[#F2F4F2] font-medium cursor-pointer"
-                >
-                  <span>More information &amp; policies</span>
-                  {policiesOpen ? (
-                    <ChevronUp className="w-4 h-4 text-[#4B5751]" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-[#4B5751]" />
-                  )}
-                </button>
-                {policiesOpen && (
-                  <div className="pb-2 flex flex-wrap gap-3 text-xs text-[#123C30] dark:text-[#C6A15B] font-medium">
-                    <Link href="/privacy/requests" className="hover:underline">
-                      DPDP Rights Portal
-                    </Link>
-                    <Link href="/cancellation-policy" className="hover:underline">
-                      Cancellation Policy
-                    </Link>
-                    <a href={VISRO_PHONE_TEL} className="hover:underline tabular-nums">
-                      Support: {VISRO_PHONE}
-                    </a>
-                  </div>
-                )}
-              </div>
             </div>
           </div>
         </div>

@@ -22,7 +22,7 @@
     "allowMixedContent": false,
     "captureInput": true,
     "webContentsDebuggingEnabled": false,
-    "appendUserAgent": "VisroSlotAndroid/2.3.10"
+    "appendUserAgent": "VisroSlotAndroid/2.3.11"
   },
   "plugins": {
     "SplashScreen": {

@@ -399,13 +399,14 @@ export function PwaRegistrar() {
         const shellType = detectInstalledShellType();
         const nativeBinVer = detectNativeShellVersion();
         const needsNativeUpgrade = detectNeedsNativeShellUpgrade();
-        const nativeBinaryBehind = Boolean(nativeBinVer && compareSemver(nativeBinVer, serverVer) < 0);
         const nativeBinaryCurrent = Boolean(nativeBinVer && compareSemver(nativeBinVer, serverVer) >= 0);
+        // Small updates apply directly in-app inside APK/EXE without reinstalling; only download binary when native bridge/binary upgrade is required
+        const requiresBinaryDownload = Boolean(needsNativeUpgrade || data?.requiresNativeUpdate);
 
         const nativeDownloadUrl =
-          shellType === "android" && (needsNativeUpgrade || nativeBinaryBehind || forcePopup)
+          requiresBinaryDownload && shellType === "android"
             ? String(data?.androidDownloadUrl || `${window.location.origin}/api/download?platform=android`)
-            : shellType === "pc" && (needsNativeUpgrade || (window.visroDesktop && (nativeBinaryBehind || forcePopup)))
+            : requiresBinaryDownload && shellType === "pc" && (needsNativeUpgrade || window.visroDesktop)
             ? String(data?.pcDownloadUrl || `${window.location.origin}/api/download?platform=pc`)
             : undefined;
         if (!serverVer || !serverReleaseId) return;
@@ -450,36 +451,12 @@ export function PwaRegistrar() {
         }
 
         const hasVersionDiff = Boolean(prevVer && prevRel && (prevVer !== serverVer || prevRel !== serverReleaseId));
-        const shouldPromptPopup = forcePopup || needsNativeUpgrade || (isBigUpdate && hasVersionDiff);
-
-        // Standard feature/bugfix updates insert silently across Web, APK, and EXE without any popup
-        if (hasVersionDiff && !isBigUpdate && !needsNativeUpgrade && !forcePopup) {
-          window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
-          window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
-          swReg?.update().catch(() => {});
-          if ("caches" in window) {
-            await window.caches
-              .keys()
-              .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {}))))
-              .catch(() => {});
-          }
-          setUpdateAvailable(null);
-          window.dispatchEvent(new CustomEvent("visroslot-update-synced", { detail: data }));
-
-          // Inside APK/EXE shells, silently refresh cached HTML/JS once per webVersion (no popup)
-          if (detectInstalledAppContext() && prevVer !== serverVer) {
-            const alreadyReloadedVer = window.sessionStorage.getItem(RELOADED_WEB_VERSION_KEY);
-            if (alreadyReloadedVer !== serverVer) {
-              window.sessionStorage.setItem(RELOADED_WEB_VERSION_KEY, serverVer);
-              window.location.reload();
-            }
-          }
-          return;
-        }
+        // Inside APK & EXE shells, show the premium Update Now popup whenever an update is available (updates in-place without reinstall for small updates)
+        const shouldPromptPopup = forcePopup || needsNativeUpgrade || hasVersionDiff;
 
         if (!shouldPromptPopup) return;
 
-        // Major Update or Native Upgrade or Manual Check: notify & display popup banner
+        // App Update or Manual Check: notify & display premium Update Now popup box
         swReg?.update().catch(() => {});
         window.dispatchEvent(new CustomEvent("visroslot-update-available", { detail: data }));
 
@@ -490,22 +467,19 @@ export function PwaRegistrar() {
 
         const notifyPref = window.localStorage.getItem(AUTO_NOTIFY_UPDATES_KEY) !== "false";
         if (forcePopup || notifyPref) {
-          const title = needsNativeUpgrade
-            ? `VISROSLOT App Update Available (v${serverVer})`
-            : String(data?.releaseTitle || `VISROSLOT Major Update v${serverVer}`);
-          const notes = needsNativeUpgrade
-            ? "Tap Update Now to upgrade your installed app in-place without uninstalling."
-            : String(
-                data?.releaseNotes ||
-                  "A major VISROSLOT update is available. Tap Update Now to apply."
-              );
+          const title = requiresBinaryDownload
+            ? `VISROSLOT App Update v${serverVer}`
+            : String(data?.releaseTitle || `VISROSLOT Update v${serverVer}`);
+          const notes = requiresBinaryDownload
+            ? "Tap 🚀 Update Now to upgrade your app cleanly without uninstalling."
+            : "Small in-app update ready — no reinstall required. Tap 🚀 Update Now!";
           setUpdateStatusNote(null);
           setUpdateAvailable({
             webVersion: serverVer,
             releaseId: serverReleaseId,
             title,
             notes,
-            needsNativeUpgrade,
+            needsNativeUpgrade: requiresBinaryDownload,
             nativeDownloadUrl,
             shellPlatform: shellType === "pc" ? "pc" : "android",
           });
@@ -583,50 +557,72 @@ export function PwaRegistrar() {
 
   return (
     <div
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[150] max-w-lg w-[94%] rounded-2xl bg-[#123C30] text-white border border-[#C6A15B]/60 shadow-2xl px-4 py-3 flex items-center justify-between gap-3"
+      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[150] max-w-lg w-[94%] rounded-2xl bg-gradient-to-br from-[#06261E] via-[#0B392C] to-[#123C30] text-white border border-[#C6A15B]/75 shadow-[0_20px_50px_rgba(4,61,46,0.48)] overflow-hidden"
       role="status"
       aria-live="polite"
     >
-      <div className="min-w-0">
-        <div className="text-xs font-bold text-[#C6A15B] truncate">
-          {updateAvailable.title}
+      <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#E6C782] to-transparent" />
+      <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#C6A15B]/15 border border-[#C6A15B]/45 flex items-center justify-center shrink-0 text-lg leading-none select-none shadow-inner">
+            <span aria-hidden="true">{updateAvailable.needsNativeUpgrade ? "💎" : "🚀"}</span>
+          </div>
+          <div className="min-w-0 space-y-0.5">
+            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#C6A15B]/20 border border-[#C6A15B]/40 text-[10px] font-bold tracking-wider uppercase text-[#E6C782]">
+              <span aria-hidden="true">💎</span>
+              <span>
+                {updateAvailable.needsNativeUpgrade
+                  ? "App Upgrade Ready"
+                  : "Instant Update · No Reinstall"}
+              </span>
+            </div>
+            <div className="text-xs sm:text-sm font-bold text-white truncate">
+              {updateAvailable.title}
+            </div>
+            <div className="text-[11px] text-[#D7E5DE] leading-snug line-clamp-2">
+              {updateStatusNote ||
+                updateAvailable.notes ||
+                "Small update ready — apply instantly without reinstalling."}
+            </div>
+          </div>
         </div>
-        <div className="text-[11px] text-white/85 truncate">
-          {updateStatusNote || updateAvailable.notes || "Tap Update Now to load the latest changes."}
-        </div>
-      </div>
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={() =>
-            applyLiveUpdate(
-              updateAvailable.webVersion,
-              updateAvailable.releaseId,
-              updateAvailable.nativeDownloadUrl,
-              updateAvailable.shellPlatform || "android"
-            )
-          }
-          disabled={updatingNow}
-          className="px-3 py-1.5 rounded-lg bg-[#C6A15B] text-[#123C30] font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${updatingNow ? "animate-spin" : ""}`} />
-          <span>{updatingNow ? "Updating..." : "Update Now"}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            try {
-              window.localStorage.setItem(DISMISSED_MAJOR_UPDATE_KEY, updateAvailable.releaseId);
-            } catch {
-              // Ignore storage restrictions
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() =>
+              applyLiveUpdate(
+                updateAvailable.webVersion,
+                updateAvailable.releaseId,
+                updateAvailable.nativeDownloadUrl,
+                updateAvailable.shellPlatform || "android"
+              )
             }
-            setUpdateAvailable(null);
-          }}
-          className="p-1.5 rounded-lg hover:bg-white/10 text-white/75 cursor-pointer"
-          aria-label="Dismiss update notification"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
+            disabled={updatingNow}
+            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#E6C782] via-[#C6A15B] to-[#B68F48] hover:brightness-105 active:scale-95 text-[#06261E] font-extrabold text-xs inline-flex items-center gap-1.5 shadow-md transition-all cursor-pointer disabled:opacity-60"
+          >
+            {updatingNow ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <span aria-hidden="true">🚀</span>
+            )}
+            <span>{updatingNow ? "Updating..." : "Update Now"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                window.localStorage.setItem(DISMISSED_MAJOR_UPDATE_KEY, updateAvailable.releaseId);
+              } catch {
+                // Ignore storage restrictions
+              }
+              setUpdateAvailable(null);
+            }}
+            className="p-1.5 rounded-xl hover:bg-white/10 text-white/75 transition-colors cursor-pointer"
+            aria-label="Dismiss update notification"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </div>
   );

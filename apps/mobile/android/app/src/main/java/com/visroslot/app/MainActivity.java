@@ -32,7 +32,7 @@ public class MainActivity extends BridgeActivity {
             WebSettings settings = webView.getSettings();
             String currentUa = settings.getUserAgentString();
             if (currentUa != null && !currentUa.contains("VisroSlotAndroid")) {
-                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.10");
+                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.11");
             }
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface

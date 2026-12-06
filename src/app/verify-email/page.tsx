@@ -6,7 +6,6 @@ import { useSearchParams } from "next/navigation";
 import { Mail, ArrowRight, ShieldCheck, ArrowLeft } from "lucide-react";
 import { VisroSlotLogo, VisroContactPhone } from "@/components/brand/VisroSlotLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { AnimatedOtpVerification } from "@/components/ui/AnimatedOtpVerification";
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
@@ -27,19 +26,6 @@ function VerifyEmailContent() {
           <span className="block mt-1 font-bold text-slate-900 dark:text-white break-all font-mono">{email}</span>
         </p>
       </div>
-
-      <AnimatedOtpVerification
-        length={4}
-        value=""
-        onChange={() => {}}
-        autoLoopDemo
-        title="Verifying your email"
-        subtitle="Confirm your inbox link to activate."
-        verifiedTitle="All set"
-        verifiedSubtitle="Your account email is verified."
-        verifiedBadgeText="Confirmed and locked"
-        compact
-      />
 
       <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950/80 border border-slate-200 dark:border-navy-800 text-xs text-slate-600 dark:text-slate-300 text-left space-y-2">
         <div className="font-bold text-slate-800 dark:text-white flex items-center gap-1.5 font-mono uppercase text-[11px]">

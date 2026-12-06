@@ -9,7 +9,6 @@ import {
   MessageSquare,
   CheckCircle2,
   Clock,
-  Sparkles,
   ArrowRight,
   ExternalLink,
   Loader2,
@@ -72,25 +71,25 @@ export default function SupportPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-navy-200">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black uppercase text-navy-950">
-            Dedicated Engineering & Onboarding Support
+            Help &amp; Support
           </h1>
           <p className="text-xs sm:text-sm text-navy-600 mt-1">
-            Direct access to VisroSlot technical architects and founding engineers
+            Get assistance with your workspace, bookings, billing, or account setup
           </p>
         </div>
 
         <VisroContactPhone variant="dark" />
       </div>
 
-      {/* Top 3 Direct Support Channels */}
+      {/* Top Support Channels */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="p-6 rounded-3xl bg-navy-950 text-white border border-gold-500/30 shadow-gold space-y-3">
           <span className="font-mono text-[10px] font-bold text-[#C49A46] uppercase tracking-wider flex items-center gap-1.5">
-            <Instagram className="w-3.5 h-3.5 text-[#C49A46]" /> INSTAGRAM HELP & SUPPORT
+            <Instagram className="w-3.5 h-3.5 text-[#C49A46]" /> INSTAGRAM HELP &amp; SUPPORT
           </span>
           <h3 className="font-display text-lg font-bold">Official Instagram DM</h3>
           <p className="text-xs text-navy-300">
-            Immediate assistance with booking conflicts, custom setup, or billing queries.
+            Quick assistance with booking conflicts, custom setup, or billing queries.
           </p>
           <div className="pt-2">
             <a
@@ -107,11 +106,11 @@ export default function SupportPage() {
 
         <div className="p-6 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-3">
           <span className="font-mono text-[10px] font-bold text-[#046A38] uppercase tracking-wider flex items-center gap-1.5">
-            <Mail className="w-3.5 h-3.5" /> DEDICATED INBOX
+            <Mail className="w-3.5 h-3.5" /> EMAIL SUPPORT
           </span>
-          <h3 className="font-display text-lg font-bold text-navy-950">Architecture & Data</h3>
+          <h3 className="font-display text-lg font-bold text-navy-950">Account &amp; Billing Help</h3>
           <p className="text-xs text-navy-500">
-            Submit custom CSV rosters or request enterprise multi-tenant configuration.
+            Reach out for workspace setup assistance, billing questions, or technical support.
           </p>
           <div className="pt-2">
             <a
@@ -125,11 +124,11 @@ export default function SupportPage() {
 
         <div className="p-6 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-3">
           <span className="font-mono text-[10px] font-bold text-emerald-600 uppercase tracking-wider flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5" /> WHITE-GLOVE SERVICE
+            <HelpCircle className="w-3.5 h-3.5" /> WORKSPACE SETUP
           </span>
-          <h3 className="font-display text-lg font-bold text-navy-950">Concierge Roster Setup</h3>
+          <h3 className="font-display text-lg font-bold text-navy-950">Assisted Onboarding</h3>
           <p className="text-xs text-navy-500">
-            We will input your full staff roster, service catalog, and timings at zero charge.
+            Get help configuring your staff roster, service catalog, and operating hours.
           </p>
           <div className="pt-2">
             <span className="text-xs font-mono font-bold text-emerald-700">Included in all plans</span>
@@ -152,7 +151,7 @@ export default function SupportPage() {
               Support Ticket Logged #{ticketId.slice(0, 8)}
             </h3>
             <p className="text-xs text-navy-500 max-w-sm mx-auto">
-              Our engineering team has received your inquiry. An engineer will follow up shortly or contact you via telephone.
+              Our support team has received your inquiry and will follow up shortly.
             </p>
             <button
               onClick={() => setTicketSent(false)}

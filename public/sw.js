@@ -3,7 +3,7 @@
  * Enables loud audio chime, vibration alerts, lock-screen notifications,
  * and automatic cache invalidation whenever a new VISROSLOT build is deployed.
  */
-const VISRO_SW_VERSION = "visro-2.3.11";
+const VISRO_SW_VERSION = "visro-2.3.12";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();

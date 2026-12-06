@@ -471,8 +471,8 @@ export function PwaRegistrar() {
             ? `VISROSLOT App Update v${serverVer}`
             : String(data?.releaseTitle || `VISROSLOT Update v${serverVer}`);
           const notes = requiresBinaryDownload
-            ? "Tap 🚀 Update Now to upgrade your app cleanly without uninstalling."
-            : "Small in-app update ready — no reinstall required. Tap 🚀 Update Now!";
+            ? "Tap Update Now to upgrade cleanly without uninstalling."
+            : "Update ready — applies in-app without reinstalling.";
           setUpdateStatusNote(null);
           setUpdateAvailable({
             webVersion: serverVer,
@@ -557,36 +557,30 @@ export function PwaRegistrar() {
 
   return (
     <div
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[150] max-w-lg w-[94%] rounded-2xl bg-gradient-to-br from-[#06261E] via-[#0B392C] to-[#123C30] text-white border border-[#C6A15B]/75 shadow-[0_20px_50px_rgba(4,61,46,0.48)] overflow-hidden"
+      className="fixed bottom-3.5 left-1/2 -translate-x-1/2 z-[150] max-w-sm w-[92%] rounded-xl bg-gradient-to-r from-[#06261E] via-[#0B392C] to-[#123C30] text-white border border-[#C6A15B]/70 shadow-[0_14px_36px_rgba(4,61,46,0.45)] overflow-hidden"
       role="status"
       aria-live="polite"
     >
-      <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#E6C782] to-transparent" />
-      <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[#C6A15B]/15 border border-[#C6A15B]/45 flex items-center justify-center shrink-0 text-lg leading-none select-none shadow-inner">
-            <span aria-hidden="true">{updateAvailable.needsNativeUpgrade ? "💎" : "🚀"}</span>
-          </div>
-          <div className="min-w-0 space-y-0.5">
-            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#C6A15B]/20 border border-[#C6A15B]/40 text-[10px] font-bold tracking-wider uppercase text-[#E6C782]">
-              <span aria-hidden="true">💎</span>
-              <span>
-                {updateAvailable.needsNativeUpgrade
-                  ? "App Upgrade Ready"
-                  : "Instant Update · No Reinstall"}
-              </span>
-            </div>
-            <div className="text-xs sm:text-sm font-bold text-white truncate">
+      <div className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#E6C782] to-transparent" />
+      <div className="px-3 py-2.5 flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="/assets/visroslot-circle-logo.png"
+            alt="VISROSLOT"
+            className="w-8 h-8 rounded-full object-cover border border-[#C6A15B]/60 shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-[#E6C782] truncate">
               {updateAvailable.title}
             </div>
-            <div className="text-[11px] text-[#D7E5DE] leading-snug line-clamp-2">
+            <div className="text-[11px] text-[#D7E5DE] truncate">
               {updateStatusNote ||
                 updateAvailable.notes ||
-                "Small update ready — apply instantly without reinstalling."}
+                "Tap Update Now to apply without reinstalling."}
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -598,13 +592,9 @@ export function PwaRegistrar() {
               )
             }
             disabled={updatingNow}
-            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#E6C782] via-[#C6A15B] to-[#B68F48] hover:brightness-105 active:scale-95 text-[#06261E] font-extrabold text-xs inline-flex items-center gap-1.5 shadow-md transition-all cursor-pointer disabled:opacity-60"
+            className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#E6C782] via-[#C6A15B] to-[#B68F48] hover:brightness-105 active:scale-95 text-[#06261E] font-bold text-[11px] inline-flex items-center gap-1 shadow-sm transition-all cursor-pointer disabled:opacity-60"
           >
-            {updatingNow ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <span aria-hidden="true">🚀</span>
-            )}
+            {updatingNow && <RefreshCw className="w-3 h-3 animate-spin" />}
             <span>{updatingNow ? "Updating..." : "Update Now"}</span>
           </button>
           <button
@@ -617,10 +607,10 @@ export function PwaRegistrar() {
               }
               setUpdateAvailable(null);
             }}
-            className="p-1.5 rounded-xl hover:bg-white/10 text-white/75 transition-colors cursor-pointer"
+            className="p-1 rounded-lg hover:bg-white/10 text-white/75 transition-colors cursor-pointer"
             aria-label="Dismiss update notification"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>

@@ -112,7 +112,7 @@ export default function SettingsPage() {
       if (manual) {
         setUpdateCheckMessage(
           hasNew
-            ? `💎 Update available: ${data.releaseTitle || `v${data.webVersion}`} — tap Update App Now below to apply without reinstalling.`
+            ? `Update available: ${data.releaseTitle || `v${data.webVersion}`} — tap Update App Now below to apply without reinstalling.`
             : `Your VISROSLOT app is up to date (v${data.webVersion}).`
         );
         if (hasNew) {
@@ -1702,7 +1702,7 @@ export default function SettingsPage() {
                 : `Downloading VISROSLOT v${latestWeb} PC update...`
             );
           } else {
-            setUpdateCheckMessage(`🚀 Updating directly to v${latestWeb} (no reinstall required)...`);
+            setUpdateCheckMessage(`Updating directly to v${latestWeb} (no reinstall required)...`);
           }
 
           try {

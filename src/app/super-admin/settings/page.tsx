@@ -7,11 +7,13 @@ export default function SuperAdminSettingsPage() {
   const [notificationEmail, setNotificationEmail] = useState("rajkumar50036@gmail.com");
   const [saved, setSaved] = useState(false);
   const [releaseForm, setReleaseForm] = useState({
-    webVersion: "2.1.0",
+    webVersion: "2.3.3",
     releaseTitle: "VISROSLOT Live Update",
     releaseNotes: "Latest features, billing updates, and booking improvements are live.",
-    exeVersionNum: 2100,
-    apkVersionCode: 2,
+    exeVersionNum: 2330,
+    apkVersionCode: 7,
+    isMajorUpdate: false,
+    requiresNativeUpdate: false,
   });
   const [publishingUpdate, setPublishingUpdate] = useState(false);
   const [publishStatus, setPublishStatus] = useState<string | null>(null);
@@ -22,11 +24,13 @@ export default function SuperAdminSettingsPage() {
       .then((d) => {
         if (d?.success) {
           setReleaseForm({
-            webVersion: String(d.webVersion || "2.1.0"),
-            releaseTitle: String(d.releaseTitle || `VISROSLOT v${d.webVersion || "2.1.0"}`),
+            webVersion: String(d.webVersion || "2.3.3"),
+            releaseTitle: String(d.releaseTitle || `VISROSLOT v${d.webVersion || "2.3.3"}`),
             releaseNotes: String(d.releaseNotes || ""),
-            exeVersionNum: Number(d.exeVersionNum) || 2100,
-            apkVersionCode: Number(d.apkVersionCode) || 2,
+            exeVersionNum: Number(d.exeVersionNum) || 2330,
+            apkVersionCode: Number(d.apkVersionCode) || 7,
+            isMajorUpdate: Boolean(d.isMajorUpdate),
+            requiresNativeUpdate: Boolean(d.requiresNativeUpdate),
           });
         }
       })
@@ -188,7 +192,7 @@ export default function SuperAdminSettingsPage() {
         </div>
 
         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-          What Changed (Shown to Clients)
+          What Changed (Shown to Clients on Major Updates)
           <textarea
             rows={2}
             value={releaseForm.releaseNotes}
@@ -197,6 +201,44 @@ export default function SuperAdminSettingsPage() {
             placeholder="Describe new features or fixes..."
           />
         </label>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-navy-700 bg-[#FAF9F6] dark:bg-navy-950 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={releaseForm.isMajorUpdate}
+              onChange={(e) => setReleaseForm({ ...releaseForm, isMajorUpdate: e.target.checked })}
+              className="mt-0.5 accent-[#046A38]"
+            />
+            <div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200">
+                Big / Major Update (Show Popup)
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                Leave unchecked to deliver features automatically without any update popup.
+              </div>
+            </div>
+          </label>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-navy-700 bg-[#FAF9F6] dark:bg-navy-950 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={releaseForm.requiresNativeUpdate}
+              onChange={(e) =>
+                setReleaseForm({ ...releaseForm, requiresNativeUpdate: e.target.checked })
+              }
+              className="mt-0.5 accent-[#046A38]"
+            />
+            <div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200">
+                Require Native APK/EXE Update
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                Only turn on when desktop EXE or Android APK wrapper binaries changed.
+              </div>
+            </div>
+          </label>
+        </div>
 
         <div className="flex justify-end">
           <button

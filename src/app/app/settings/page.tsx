@@ -78,19 +78,29 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error("Could not reach update server.");
       const data = await res.json();
       setLiveVersionInfo(data);
-      const localVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY) || String(data.webVersion || "2.1.0");
-      const localRel = window.localStorage.getItem(STORED_RELEASE_ID_KEY) || String(data.releaseId || "");
+      const isMajor = Boolean(data?.isMajorUpdate);
+      let localVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY) || String(data.webVersion || "2.3.3");
+      let localRel = window.localStorage.getItem(STORED_RELEASE_ID_KEY) || String(data.releaseId || "");
+
+      if (!isMajor && data.webVersion && data.releaseId) {
+        window.localStorage.setItem(STORED_WEB_VERSION_KEY, String(data.webVersion));
+        window.localStorage.setItem(STORED_RELEASE_ID_KEY, String(data.releaseId));
+        localVer = String(data.webVersion);
+        localRel = String(data.releaseId);
+      }
+
       setInstalledWebVersion(localVer);
       setInstalledReleaseId(localRel);
       const hasNew = Boolean(
-        (data.webVersion && localVer !== data.webVersion) ||
-          (data.releaseId && localRel && localRel !== data.releaseId)
+        isMajor &&
+          ((data.webVersion && localVer !== data.webVersion) ||
+            (data.releaseId && localRel && localRel !== data.releaseId))
       );
       if (manual) {
         setUpdateCheckMessage(
           hasNew
-            ? `Update available: ${data.releaseTitle || `v${data.webVersion}`} — tap Apply Update Now.`
-            : `Your VISROSLOT app is up to date (v${data.webVersion}).`
+            ? `Major update available: ${data.releaseTitle || `v${data.webVersion}`} — tap Apply Update Now.`
+            : `Your VISROSLOT app is up to date (v${data.webVersion}). New features update automatically.`
         );
       }
     } catch (err: any) {
@@ -792,10 +802,10 @@ export default function SettingsPage() {
         >
           <RefreshCw className="w-3.5 h-3.5" />
           <span>App Updates</span>
-          {liveVersionInfo &&
+          {Boolean(liveVersionInfo?.isMajorUpdate) &&
             ((liveVersionInfo.webVersion && installedWebVersion !== liveVersionInfo.webVersion) ||
               (liveVersionInfo.releaseId && installedReleaseId && installedReleaseId !== liveVersionInfo.releaseId)) && (
-              <span className="w-2 h-2 rounded-full bg-amber-400" title="New update available" />
+              <span className="w-2 h-2 rounded-full bg-amber-400" title="Major update available" />
             )}
         </button>
       </div>
@@ -1637,7 +1647,7 @@ export default function SettingsPage() {
         const latestWeb = liveVersionInfo?.webVersion || installedWebVersion;
         const latestReleaseId = liveVersionInfo?.releaseId || installedReleaseId;
         const hasNewUpdate = Boolean(
-          liveVersionInfo &&
+          liveVersionInfo?.isMajorUpdate &&
             ((installedReleaseId && latestReleaseId && installedReleaseId !== latestReleaseId) ||
               (installedWebVersion && latestWeb && installedWebVersion !== latestWeb))
         );
@@ -1674,7 +1684,7 @@ export default function SettingsPage() {
                     App Updates & Notifications
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Receive instant alerts when updates are published to VISROSLOT across Web, PC, and Android.
+                    Standard features install silently across Web, PC, and Android. Popups appear only for major releases.
                   </p>
                 </div>
 
@@ -1685,7 +1695,7 @@ export default function SettingsPage() {
                       : "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30"
                   }`}
                 >
-                  {hasNewUpdate ? "Update Available" : "Up to Date"}
+                  {hasNewUpdate ? "Major Update Available" : "Up to Date"}
                 </span>
               </div>
 
@@ -1772,10 +1782,10 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                      Automatic Update Notifications
+                      Major Update Alerts Only
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Show an instant banner & desktop alert whenever new updates are released from admin.
+                      New features sync silently without popups; enable alerts only when a major VISROSLOT release is published.
                     </p>
                   </div>
                 </div>

@@ -19,10 +19,22 @@ export async function GET() {
     // Non-blocking fallback to static VISRO_APP_VERSION
   }
 
-  const webVersion = String(override?.webVersion || VISRO_APP_VERSION.webVersion);
-  const exeVersionNum = Number(override?.exeVersionNum) || VISRO_APP_VERSION.exeVersionNum;
-  const apkVersionCode = Number(override?.apkVersionCode) || VISRO_APP_VERSION.apkVersionCode;
-  const releaseId = String(override?.releaseId || `${webVersion}_${exeVersionNum}_${apkVersionCode}`);
+  const overrideUpdatedMs = override?.updatedAt ? Date.parse(String(override.updatedAt)) : NaN;
+  const staticUpdatedMs = Date.parse(VISRO_APP_VERSION.updatedAt);
+  const useOverride = Boolean(
+    override &&
+      (!Number.isFinite(overrideUpdatedMs) || !Number.isFinite(staticUpdatedMs) || overrideUpdatedMs >= staticUpdatedMs)
+  );
+  const active = useOverride ? override : null;
+
+  const webVersion = String(active?.webVersion || VISRO_APP_VERSION.webVersion);
+  const exeVersionNum = Number(active?.exeVersionNum) || VISRO_APP_VERSION.exeVersionNum;
+  const apkVersionCode = Number(active?.apkVersionCode) || VISRO_APP_VERSION.apkVersionCode;
+  const minExeVersionNum = Number(active?.minExeVersionNum) || VISRO_APP_VERSION.minExeVersionNum;
+  const minApkVersionCode = Number(active?.minApkVersionCode) || VISRO_APP_VERSION.minApkVersionCode;
+  const isMajorUpdate = Boolean(active?.isMajorUpdate ?? VISRO_APP_VERSION.isMajorUpdate);
+  const requiresNativeUpdate = Boolean(active?.requiresNativeUpdate ?? VISRO_APP_VERSION.requiresNativeUpdate);
+  const releaseId = String(active?.releaseId || `${webVersion}_${exeVersionNum}_${apkVersionCode}`);
 
   return NextResponse.json(
     {
@@ -31,10 +43,14 @@ export async function GET() {
       webVersion,
       exeVersionNum: Math.max(exeVersionNum, VISRO_APP_VERSION.exeVersionNum),
       apkVersionCode: Math.max(apkVersionCode, VISRO_APP_VERSION.apkVersionCode),
+      minExeVersionNum,
+      minApkVersionCode,
+      isMajorUpdate,
+      requiresNativeUpdate,
       releaseId,
-      releaseTitle: String(override?.releaseTitle || `VISROSLOT v${webVersion}`),
-      releaseNotes: String(override?.releaseNotes || VISRO_APP_VERSION.notes),
-      updatedAt: String(override?.updatedAt || VISRO_APP_VERSION.updatedAt),
+      releaseTitle: String(active?.releaseTitle || `VISROSLOT v${webVersion}`),
+      releaseNotes: String(active?.releaseNotes || VISRO_APP_VERSION.notes),
+      updatedAt: String(active?.updatedAt || VISRO_APP_VERSION.updatedAt),
       pcDownloadUrl: `https://visroslot.pages.dev${VISRO_APP_VERSION.pcDownloadPath}`,
       androidDownloadUrl: `https://visroslot.pages.dev${VISRO_APP_VERSION.androidDownloadPath}`,
     },
@@ -70,6 +86,8 @@ export async function POST(req: NextRequest) {
     const releaseNotes = String(body.releaseNotes || VISRO_APP_VERSION.notes).trim().slice(0, 500);
     const exeVersionNum = Number(body.exeVersionNum) || VISRO_APP_VERSION.exeVersionNum;
     const apkVersionCode = Number(body.apkVersionCode) || VISRO_APP_VERSION.apkVersionCode;
+    const isMajorUpdate = Boolean(body.isMajorUpdate);
+    const requiresNativeUpdate = Boolean(body.requiresNativeUpdate);
     const releaseId = `${webVersion}_${Date.now()}`;
 
     const payload = {
@@ -78,6 +96,14 @@ export async function POST(req: NextRequest) {
       releaseNotes,
       exeVersionNum: Math.max(exeVersionNum, VISRO_APP_VERSION.exeVersionNum),
       apkVersionCode: Math.max(apkVersionCode, VISRO_APP_VERSION.apkVersionCode),
+      minExeVersionNum: requiresNativeUpdate
+        ? Math.max(exeVersionNum, VISRO_APP_VERSION.exeVersionNum)
+        : VISRO_APP_VERSION.minExeVersionNum,
+      minApkVersionCode: requiresNativeUpdate
+        ? Math.max(apkVersionCode, VISRO_APP_VERSION.apkVersionCode)
+        : VISRO_APP_VERSION.minApkVersionCode,
+      isMajorUpdate,
+      requiresNativeUpdate,
       releaseId,
       updatedAt: nowIso,
       publishedBy: auth.email || auth.uid || "super_admin",
@@ -99,7 +125,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       release: payload,
-      message: "Live update notification published to all active PC, Android, and Web clients.",
+      message: isMajorUpdate
+        ? "Major update popup notification published to all active PC, Android, and Web clients."
+        : "Automatic silent update published. Clients will receive new features without an update popup.",
     });
   } catch (err: any) {
     return NextResponse.json(

@@ -28,6 +28,7 @@ export const APP_SHELL_SESSION_KEY = "visroslot_installed_app";
 export const APP_SHELL_LOCAL_KEY = "visroslot_installed_shell";
 export const STORED_WEB_VERSION_KEY = "visroslot_web_version";
 export const STORED_RELEASE_ID_KEY = "visroslot_release_id";
+export const DISMISSED_MAJOR_UPDATE_KEY = "visroslot_dismissed_major_release";
 export const AUTO_NOTIFY_UPDATES_KEY = "visroslot_auto_notify_updates";
 export const DOWNLOADED_PC_KEY = "visroslot_downloaded_pc";
 export const DOWNLOADED_ANDROID_KEY = "visroslot_downloaded_android";
@@ -132,6 +133,7 @@ export function PwaRegistrar() {
     try {
       window.localStorage.setItem(STORED_WEB_VERSION_KEY, newVer);
       window.localStorage.setItem(STORED_RELEASE_ID_KEY, newReleaseId);
+      window.localStorage.removeItem(DISMISSED_MAJOR_UPDATE_KEY);
       if ("caches" in window) {
         const keys = await window.caches.keys().catch(() => []);
         await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {})));
@@ -167,13 +169,14 @@ export function PwaRegistrar() {
 
     let lastNotifiedReleaseId = "";
 
-    const checkAppVersion = async (isInitialMount: boolean) => {
+    const checkAppVersion = async () => {
       try {
         const res = await fetch(`/api/app-version?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
         const serverVer = String(data?.webVersion || "").trim();
         const serverReleaseId = String(data?.releaseId || serverVer).trim();
+        const isBigUpdate = Boolean(data?.isMajorUpdate);
         if (!serverVer || !serverReleaseId) return;
 
         const prevVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY);
@@ -185,40 +188,59 @@ export function PwaRegistrar() {
         }
 
         const hasUpdate = prevVer !== serverVer || prevRel !== serverReleaseId;
-        if (hasUpdate) {
+        if (!hasUpdate) return;
+
+        // Standard feature/bugfix updates insert silently across Web, APK, and EXE without any popup
+        if (!isBigUpdate) {
+          window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
+          window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
           swReg?.update().catch(() => {});
-          window.dispatchEvent(new CustomEvent("visroslot-update-available", { detail: data }));
-
-          const notifyPref = window.localStorage.getItem(AUTO_NOTIFY_UPDATES_KEY) !== "false";
-          if (isInitialMount && detectInstalledAppContext()) {
-            await applyLiveUpdate(serverVer, serverReleaseId);
-            return;
+          if ("caches" in window) {
+            window.caches
+              .keys()
+              .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {}))))
+              .catch(() => {});
           }
+          setUpdateAvailable(null);
+          window.dispatchEvent(new CustomEvent("visroslot-update-synced", { detail: data }));
+          return;
+        }
 
-          if (notifyPref) {
-            const title = String(data?.releaseTitle || `VISROSLOT Update v${serverVer}`);
-            const notes = String(data?.releaseNotes || "Tap Update Now to load the latest changes.");
-            setUpdateAvailable({
-              webVersion: serverVer,
-              releaseId: serverReleaseId,
-              title,
-              notes,
-            });
+        // Major Update: notify & display popup banner once unless dismissed for this release
+        swReg?.update().catch(() => {});
+        window.dispatchEvent(new CustomEvent("visroslot-update-available", { detail: data }));
 
-            if (lastNotifiedReleaseId !== serverReleaseId) {
-              lastNotifiedReleaseId = serverReleaseId;
-              if (window.visroDesktop?.notify) {
-                window.visroDesktop.notify({ title, body: notes }).catch(() => {});
-              } else if ("Notification" in window && Notification.permission === "granted") {
-                try {
-                  new Notification(title, {
-                    body: notes,
-                    icon: "/assets/visroslot-logo.png",
-                    tag: `visro-update-${serverReleaseId}`,
-                  });
-                } catch {
-                  // Ignore Notification errors on restricted WebViews
-                }
+        const dismissedRelease = window.localStorage.getItem(DISMISSED_MAJOR_UPDATE_KEY);
+        if (dismissedRelease === serverReleaseId) {
+          return;
+        }
+
+        const notifyPref = window.localStorage.getItem(AUTO_NOTIFY_UPDATES_KEY) !== "false";
+        if (notifyPref) {
+          const title = String(data?.releaseTitle || `VISROSLOT Major Update v${serverVer}`);
+          const notes = String(
+            data?.releaseNotes || "A major VISROSLOT update is available. Tap Update Now to apply."
+          );
+          setUpdateAvailable({
+            webVersion: serverVer,
+            releaseId: serverReleaseId,
+            title,
+            notes,
+          });
+
+          if (lastNotifiedReleaseId !== serverReleaseId) {
+            lastNotifiedReleaseId = serverReleaseId;
+            if (window.visroDesktop?.notify) {
+              window.visroDesktop.notify({ title, body: notes }).catch(() => {});
+            } else if ("Notification" in window && Notification.permission === "granted") {
+              try {
+                new Notification(title, {
+                  body: notes,
+                  icon: "/assets/visroslot-logo.png",
+                  tag: `visro-update-${serverReleaseId}`,
+                });
+              } catch {
+                // Ignore Notification errors on restricted WebViews
               }
             }
           }
@@ -228,11 +250,11 @@ export function PwaRegistrar() {
       }
     };
 
-    checkAppVersion(true);
-    const intervalId = window.setInterval(() => checkAppVersion(false), 30000);
+    checkAppVersion();
+    const intervalId = window.setInterval(() => checkAppVersion(), 30000);
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
-        checkAppVersion(false);
+        checkAppVersion();
       }
     };
 
@@ -298,7 +320,14 @@ export function PwaRegistrar() {
         </button>
         <button
           type="button"
-          onClick={() => setUpdateAvailable(null)}
+          onClick={() => {
+            try {
+              window.localStorage.setItem(DISMISSED_MAJOR_UPDATE_KEY, updateAvailable.releaseId);
+            } catch {
+              // Ignore storage restrictions
+            }
+            setUpdateAvailable(null);
+          }}
           className="p-1.5 rounded-lg hover:bg-white/10 text-white/75 cursor-pointer"
           aria-label="Dismiss update notification"
         >

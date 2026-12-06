@@ -2,7 +2,9 @@ const { app, BrowserWindow, ipcMain, Menu, net, Notification, session, shell } =
 const path = require("path");
 
 const PROD_ORIGIN = "https://visroslot.pages.dev";
+const FALLBACK_ORIGIN = "https://app.visroslot.workers.dev";
 const INITIAL_URL = `${PROD_ORIGIN}/?app=pc`;
+const FALLBACK_URL = `${FALLBACK_ORIGIN}/?app=pc`;
 
 const TRUSTED_HOST_PATTERNS = [
   "visroslot.pages.dev",
@@ -129,9 +131,23 @@ function createMainWindow() {
     return { action: "deny" };
   });
 
-  // Display clean offline / network error screen instead of Chromium error page
-  mainWindow.webContents.on("did-fail-load", (_event, errorCode, _desc, _validatedUrl, isMainFrame) => {
+  // Display clean offline / network error screen instead of Chromium error page (auto-fallback to workers.dev if pages.dev fails)
+  let triedWorkersFallback = false;
+  mainWindow.webContents.on("did-finish-load", () => {
+    const loadedUrl = mainWindow.webContents.getURL() || "";
+    if (loadedUrl.includes("visroslot.pages.dev") || loadedUrl.includes("app.visroslot.workers.dev")) {
+      triedWorkersFallback = false;
+    }
+  });
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, _desc, validatedUrl, isMainFrame) => {
     if (isMainFrame && errorCode !== -3) {
+      if (!triedWorkersFallback && String(validatedUrl || "").includes("visroslot.pages.dev") && net.isOnline()) {
+        triedWorkersFallback = true;
+        mainWindow.loadURL(FALLBACK_URL).catch(() => {
+          mainWindow.loadFile(path.join(__dirname, "offline.html")).catch(() => {});
+        });
+        return;
+      }
       mainWindow.loadFile(path.join(__dirname, "offline.html")).catch(() => {});
     }
   });

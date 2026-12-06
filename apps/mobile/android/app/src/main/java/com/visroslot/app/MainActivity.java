@@ -1,21 +1,34 @@
 package com.visroslot.app;
 
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
+    private static final String PRIMARY_APP_URL = "https://visroslot.pages.dev/?app=android";
+    private static final String FALLBACK_APP_URL = "https://app.visroslot.workers.dev/?app=android";
+    private boolean triedWorkersFallback = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -30,9 +43,11 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             WebSettings settings = webView.getSettings();
+            settings.setJavaScriptEnabled(true);
+            settings.setDomStorageEnabled(true);
             String currentUa = settings.getUserAgentString();
             if (currentUa != null && !currentUa.contains("VisroSlotAndroid")) {
-                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.12");
+                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.13");
             }
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface
@@ -44,13 +59,24 @@ public class MainActivity extends BridgeActivity {
                 public boolean openExternalUrl(String rawUrl) {
                     return launchSystemAuthBrowser(rawUrl);
                 }
+
+                @JavascriptInterface
+                public void retryConnection() {
+                    runOnUiThread(() -> {
+                        triedWorkersFallback = false;
+                        WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                        if (wv != null) {
+                            wv.loadUrl(PRIMARY_APP_URL);
+                        }
+                    });
+                }
             }, "VisroAndroidNative");
 
             CookieManager.getInstance().setAcceptCookie(true);
             CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
 
-            // Preserve Capacitor bridge & file upload WebChromeClient while handling UPI/tel/mailto & Google OAuth safely
-            webView.setWebViewClient(new BridgeWebViewClient(getBridge()) {
+            // Preserve Capacitor bridge while preventing false "No Internet Connection" triggers on aborted/4xx loads and falling back to workers.dev if pages.dev is blocked
+            BridgeWebViewClient customClient = new BridgeWebViewClient(getBridge()) {
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                     Uri uri = request.getUrl();
@@ -81,7 +107,70 @@ public class MainActivity extends BridgeActivity {
                     }
                     return super.shouldOverrideUrlLoading(view, request);
                 }
-            });
+
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    super.onPageFinished(view, url);
+                    if (url != null && (url.contains("visroslot.pages.dev") || url.contains("app.visroslot.workers.dev"))) {
+                        triedWorkersFallback = false;
+                    }
+                }
+
+                @Override
+                public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    if (request == null || !request.isForMainFrame()) {
+                        return;
+                    }
+                    int errorCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && error != null
+                            ? error.getErrorCode()
+                            : WebViewClient.ERROR_UNKNOWN;
+                    String desc = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && error != null && error.getDescription() != null
+                            ? error.getDescription().toString()
+                            : "";
+
+                    // Never replace the app with offline.html for cancelled navigations/redirects/reloads (ERR_ABORTED / ERROR_UNKNOWN)
+                    if (errorCode == WebViewClient.ERROR_UNKNOWN || desc.contains("ERR_ABORTED")) {
+                        return;
+                    }
+
+                    Uri failedUri = request.getUrl();
+                    String failedHost = failedUri != null && failedUri.getHost() != null
+                            ? failedUri.getHost().toLowerCase()
+                            : "";
+                    if (!triedWorkersFallback && "visroslot.pages.dev".equals(failedHost) && isDeviceOnline()) {
+                        triedWorkersFallback = true;
+                        view.loadUrl(FALLBACK_APP_URL);
+                        return;
+                    }
+
+                    super.onReceivedError(view, request, error);
+                }
+
+                @Override
+                public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+                    if (request == null || !request.isForMainFrame()) {
+                        return;
+                    }
+                    int status = errorResponse != null ? errorResponse.getStatusCode() : 0;
+                    // Do not show "No Internet Connection" for 4xx responses (e.g. 401/403/404)
+                    if (status < 500) {
+                        return;
+                    }
+
+                    Uri failedUri = request.getUrl();
+                    String failedHost = failedUri != null && failedUri.getHost() != null
+                            ? failedUri.getHost().toLowerCase()
+                            : "";
+                    if (!triedWorkersFallback && "visroslot.pages.dev".equals(failedHost) && isDeviceOnline()) {
+                        triedWorkersFallback = true;
+                        view.loadUrl(FALLBACK_APP_URL);
+                        return;
+                    }
+
+                    super.onReceivedHttpError(view, request, errorResponse);
+                }
+            };
+            getBridge().setWebViewClient(customClient);
 
             // Hand off APK / binary downloads safely to system browser/DownloadManager for in-place updates
             webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
@@ -104,6 +193,38 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            WebView webView = getBridge().getWebView();
+            String currentUrl = webView.getUrl();
+            String errorUrl = getBridge().getErrorUrl();
+            if (currentUrl != null && errorUrl != null && currentUrl.startsWith(errorUrl) && isDeviceOnline()) {
+                triedWorkersFallback = false;
+                webView.loadUrl(PRIMARY_APP_URL);
+            }
+        }
+    }
+
+    private boolean isDeviceOnline() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Network network = cm.getActiveNetwork();
+                if (network == null) return false;
+                NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+                return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            } else {
+                NetworkInfo info = cm.getActiveNetworkInfo();
+                return info != null && info.isConnected();
+            }
+        } catch (Exception ignored) {
+            return true;
+        }
     }
 
     @Override

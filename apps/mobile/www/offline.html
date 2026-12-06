@@ -63,10 +63,31 @@
     <button onclick="retryLoad()">Retry Connection</button>
   </div>
   <script>
-    function retryLoad() {
-      window.location.replace("https://visroslot.pages.dev?app=android");
+    async function retryLoad() {
+      if (window.VisroAndroidNative && typeof window.VisroAndroidNative.retryConnection === "function") {
+        window.VisroAndroidNative.retryConnection();
+        return;
+      }
+      var endpoints = [
+        "https://visroslot.pages.dev/?app=android",
+        "https://app.visroslot.workers.dev/?app=android"
+      ];
+      for (var i = 0; i < endpoints.length; i++) {
+        try {
+          var checkUrl = endpoints[i].split("?")[0] + "/api/app-version?t=" + Date.now();
+          var res = await fetch(checkUrl, { cache: "no-store" });
+          if (res.ok) {
+            window.location.replace(endpoints[i]);
+            return;
+          }
+        } catch (e) {}
+      }
+      window.location.replace(endpoints[0]);
     }
     window.addEventListener("online", retryLoad);
+    setInterval(function () {
+      if (navigator.onLine) retryLoad();
+    }, 5000);
   </script>
 </body>
 </html>

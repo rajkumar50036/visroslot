@@ -72,9 +72,23 @@
     async function retry() {
       if (window.visroDesktop && window.visroDesktop.retryConnection) {
         await window.visroDesktop.retryConnection();
-      } else {
-        window.location.replace("https://visroslot.pages.dev?app=pc");
+        return;
       }
+      var endpoints = [
+        "https://visroslot.pages.dev/?app=pc",
+        "https://app.visroslot.workers.dev/?app=pc"
+      ];
+      for (var i = 0; i < endpoints.length; i++) {
+        try {
+          var checkUrl = endpoints[i].split("?")[0] + "/api/app-version?t=" + Date.now();
+          var res = await fetch(checkUrl, { cache: "no-store" });
+          if (res.ok) {
+            window.location.replace(endpoints[i]);
+            return;
+          }
+        } catch (e) {}
+      }
+      window.location.replace(endpoints[0]);
     }
     window.addEventListener("online", retry);
   </script>

@@ -3,14 +3,12 @@
 import React, { useEffect, useState } from "react";
 import { PLATFORM_LOGO_ASSETS } from "./PlatformLogo";
 
-const INTRO_SESSION_KEY = "visroslot_circle_intro_shown_v1";
-const INTRO_LOCAL_KEY = "visroslot_circle_intro_ts_v2";
-const INTRO_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+const INTRO_SESSION_KEY = "visroslot_circle_intro_shown_v2";
 let introHandledInRuntime = false;
 
 /**
- * Displays a smooth circular brand emblem entrance animation once when entering
- * the website, without replaying across internal navigation or subpages.
+ * Displays a smooth circular brand emblem entrance animation once per app/browser open
+ * across Web, Windows PC (.exe), and Android (.apk), without replaying on internal page navigation.
  */
 export function BrandLaunchSplash() {
   const [phase, setPhase] = useState<"idle" | "showing" | "fading" | "done">("idle");
@@ -23,18 +21,14 @@ export function BrandLaunchSplash() {
     }
 
     const pathname = window.location?.pathname || "/";
-    const isAdminRoute = pathname.startsWith("/super-admin");
+    const skipRoute =
+      pathname.startsWith("/super-admin") || pathname.startsWith("/auth/app-google");
 
     try {
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
       const shownInSession = window.sessionStorage.getItem(INTRO_SESSION_KEY) === "1";
-      const lastPlayedTs = Number(window.localStorage.getItem(INTRO_LOCAL_KEY) || "0");
-      const recentlyPlayed =
-        Number.isFinite(lastPlayedTs) &&
-        lastPlayedTs > 0 &&
-        Date.now() - lastPlayedTs < INTRO_COOLDOWN_MS;
 
-      if (reduced || isAdminRoute || shownInSession || recentlyPlayed) {
+      if (reduced || skipRoute || shownInSession) {
         introHandledInRuntime = true;
         setPhase("done");
         return;
@@ -42,14 +36,13 @@ export function BrandLaunchSplash() {
 
       introHandledInRuntime = true;
       window.sessionStorage.setItem(INTRO_SESSION_KEY, "1");
-      window.localStorage.setItem(INTRO_LOCAL_KEY, String(Date.now()));
     } catch {
       introHandledInRuntime = true;
     }
 
     setPhase("showing");
-    const fadeTimer = window.setTimeout(() => setPhase("fading"), 1250);
-    const doneTimer = window.setTimeout(() => setPhase("done"), 1680);
+    const fadeTimer = window.setTimeout(() => setPhase("fading"), 1150);
+    const doneTimer = window.setTimeout(() => setPhase("done"), 1550);
 
     return () => {
       window.clearTimeout(fadeTimer);

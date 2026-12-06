@@ -448,10 +448,13 @@ export default function FlowEntryGate({
           return;
         }
 
-        // Fallback for older APK builds without openExternalUrl bridge
-        const provider = new GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: "select_account" });
-        await signInWithRedirect(auth, provider);
+        // Older APK (< v2.3.7) without native Custom Tab bridge: guide user cleanly instead of triggering Google 403 WebView error
+        manualAuthInFlightRef.current = false;
+        setGoogleLoading(false);
+        setErrorMessage(
+          "Your installed Android APK needs a quick one-time update for Google Sign-In, or you can sign in with Email below right away."
+        );
+        setExternalGoogleUrl(`${window.location.origin}/api/download?platform=android`);
         return;
       }
 
@@ -746,7 +749,9 @@ export default function FlowEntryGate({
             {externalGoogleUrl && (
               <div className="p-3 rounded-[10px] bg-emerald-50/70 dark:bg-emerald-950/30 border border-[#046A38]/25 text-xs space-y-2 text-center">
                 <p className="text-[#161B18]/80 dark:text-[#FAF9F6]/80">
-                  Complete Google Sign-In in your browser window, then return here automatically.
+                  {externalGoogleUrl.includes("/api/download")
+                    ? "Install the updated Android app once to enable 1-tap Chrome Google Sign-In."
+                    : "Complete Google Sign-In in your browser window, then return here automatically."}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <a
@@ -754,6 +759,7 @@ export default function FlowEntryGate({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => {
+                      if (externalGoogleUrl.includes("/api/download")) return;
                       if (window.VisroAndroidNative?.openExternalUrl) {
                         e.preventDefault();
                         window.VisroAndroidNative.openExternalUrl(externalGoogleUrl);
@@ -764,7 +770,11 @@ export default function FlowEntryGate({
                     }}
                     className="px-3 py-1.5 rounded-lg bg-[#046A38] hover:bg-[#03542C] text-white font-semibold inline-flex items-center gap-1.5"
                   >
-                    <span>Open Google Sign-In in Browser</span>
+                    <span>
+                      {externalGoogleUrl.includes("/api/download")
+                        ? "Update Android App (.apk)"
+                        : "Open Google Sign-In in Browser"}
+                    </span>
                   </a>
                   {googleLoading && (
                     <button

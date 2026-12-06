@@ -22,11 +22,11 @@
     "allowMixedContent": false,
     "captureInput": true,
     "webContentsDebuggingEnabled": false,
-    "appendUserAgent": "VisroSlotAndroid/2.3.7"
+    "appendUserAgent": "VisroSlotAndroid/2.3.8"
   },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 1600,
+      "launchShowDuration": 700,
       "launchAutoHide": true,
       "backgroundColor": "#043D2E",
       "androidScaleType": "CENTER_INSIDE",

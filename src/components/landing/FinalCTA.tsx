@@ -4,7 +4,6 @@ import React from "react";
 import Link from "next/link";
 import { ArrowRight, Phone } from "lucide-react";
 import { VISRO_PHONE, VISRO_PHONE_TEL } from "@/components/brand/VisroSlotLogo";
-import { AppDownloadButtons } from "@/components/pwa/AppDownloadButtons";
 
 interface FinalCTAProps {
   isSignedIn?: boolean;
@@ -33,7 +32,7 @@ export default function FinalCTA({ isSignedIn = false }: FinalCTAProps) {
             </a>
           ) : (
             <Link
-              href="/login"
+              href="/register"
               className="w-full sm:w-auto px-6 py-3 rounded-[10px] text-sm font-medium text-[#202923] bg-[#FFFFFF] hover:bg-[#F8FAF8] transition-colors duration-150 inline-flex items-center justify-center gap-2"
             >
               <span>Get Started</span>
@@ -49,8 +48,6 @@ export default function FinalCTA({ isSignedIn = false }: FinalCTAProps) {
             <span>Call {VISRO_PHONE}</span>
           </a>
         </div>
-
-        <AppDownloadButtons tone="emerald" className="pt-1" />
       </div>
     </section>
   );

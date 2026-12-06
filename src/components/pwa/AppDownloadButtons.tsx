@@ -174,11 +174,11 @@ export function AppDownloadButtons({
         )}
       </div>
 
-      {subtitle && (
-        <div className="flex items-center justify-center text-xs text-[#66736A] dark:text-[#A6B5AD]">
-          <span className="opacity-80">{subtitle}</span>
-        </div>
-      )}
+      <div className="flex items-center justify-center text-xs text-[#66736A] dark:text-[#A6B5AD]">
+        <span className="opacity-85">
+          {subtitle ? `${subtitle} · ` : ""}v2.2.0 · Publisher: VISRO SLOT (PC 1.8 MB · Android APK 4.4 MB)
+        </span>
+      </div>
 
       {guidePlatform && (
         <div

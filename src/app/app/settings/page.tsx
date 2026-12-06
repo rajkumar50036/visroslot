@@ -1504,7 +1504,7 @@ export default function SettingsPage() {
                 Business Owner Privacy &amp; Access Control Responsibilities
               </h3>
               <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                As a business owner collecting client information via your booking link and CRM, you determine why customer appointment records and staff notes are used for your business, while VISRO SLOT processes this data on your behalf to provide scheduling, notifications, and storage infrastructure (actual Data Fiduciary/Processor classifications depend on your specific activity and legal counsel advice).
+                As a business owner collecting client information via your booking link and CRM, you act as the Data Fiduciary determining why customer appointment records and staff notes are collected for your business, while VISRO SLOT acts as a Data Processor on your behalf to provide scheduling, notifications, and storage infrastructure.
               </p>
               <ul className="list-disc pl-5 space-y-1 text-slate-600 dark:text-slate-300">
                 <li>Use role-based permissions in <Link href="/app/staff" className="text-[#046A38] dark:text-[#9EF6B6] underline font-semibold">Staff Roster</Link> to restrict private customer notes and exports.</li>

@@ -10,12 +10,12 @@ export default function FAQ() {
     {
       question: "What is VISROSLOT?",
       answer:
-        "VISROSLOT (Visro Slot) is an online appointment scheduling platform founded by Naitik Sharma for service businesses such as salons, clinics, spas, fitness studios, and consultants. It combines a public booking link, staff calendar synchronization, and customer history in one workspace.",
+        "VISROSLOT is an online appointment scheduling platform founded by Naitik Sharma for service businesses such as salons, clinics, spas, fitness studios, and consultants. It combines a public booking link, staff calendar synchronization, and customer history in one workspace.",
     },
     {
       question: "Who is the founder of VISROSLOT?",
       answer:
-        "VISROSLOT (Visro Slot) was founded by Naitik Sharma to help Indian salons, clinics, spas, fitness centres, and independent professionals accept online bookings without technical complexity.",
+        "VISROSLOT was founded by Naitik Sharma to help Indian salons, clinics, spas, fitness centres, and independent professionals accept online bookings without technical complexity.",
     },
     {
       question: "How quickly does my booking link go live?",
@@ -25,17 +25,17 @@ export default function FAQ() {
     {
       question: "How does staff scheduling avoid double-bookings?",
       answer:
-        "VISROSLOT checks each specialist's working hours, break windows, and existing appointments using atomic slot locking before confirming a booking.",
+        "VISROSLOT checks each specialist's working hours, break windows, and existing appointments before confirming a booking inside a serialized server transaction.",
     },
     {
-      question: "Are customer records private and DPDP compliant?",
+      question: "How are customer records kept private under India's DPDP framework?",
       answer:
-        "Yes. Your customer directory belongs strictly to your business account, with transparent privacy notices, affirmative consent logging, and a dedicated Data Principal Rights portal.",
+        "Your customer directory belongs strictly to your business account with tenant isolation, published privacy notices, affirmative consent logging, and a dedicated Privacy Rights Portal (/privacy-requests).",
     },
     {
       question: "How do I reach support?",
       answer:
-        "Our team is available by phone at +91 93913 54003 and via the support contact page for onboarding and account assistance.",
+        "Our team is available by phone at +91 93913 54003, by email at privacy@visroslot.com, and via the support contact page (/contact) for onboarding and account assistance.",
     },
   ];
 
@@ -61,6 +61,7 @@ export default function FAQ() {
               <div key={faq.question}>
                 <button
                   type="button"
+                  aria-expanded={isOpen}
                   onClick={() => setOpenIndex(isOpen ? null : index)}
                   className="w-full py-5 text-left flex items-center justify-between gap-4 focus:outline-none cursor-pointer"
                 >
@@ -73,11 +74,15 @@ export default function FAQ() {
                     }`}
                   />
                 </button>
-                {isOpen && (
-                  <div className="pb-5 text-[15px] text-[#66736A] dark:text-[#A6B5AD] leading-[1.6]">
-                    {faq.answer}
-                  </div>
-                )}
+                <div
+                  className={
+                    isOpen
+                      ? "pb-5 text-[15px] text-[#66736A] dark:text-[#A6B5AD] leading-[1.6]"
+                      : "hidden"
+                  }
+                >
+                  {faq.answer}
+                </div>
               </div>
             );
           })}

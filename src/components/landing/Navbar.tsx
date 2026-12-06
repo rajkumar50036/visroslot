@@ -326,7 +326,7 @@ export default function Navbar() {
                   Sign in
                 </Link>
                 <Link
-                  href="/login"
+                  href="/register"
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#046A38] hover:bg-[#034D2B] dark:bg-[#FFFFFF] dark:hover:bg-[#F8FAF8] text-[#FFFFFF] dark:text-[#202923] text-sm font-medium transition-colors duration-150"
                 >
                   <span>Get Started</span>
@@ -444,7 +444,7 @@ export default function Navbar() {
                   Sign in
                 </Link>
                 <Link
-                  href="/login"
+                  href="/register"
                   onClick={() => setMobileMenuOpen(false)}
                   className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#046A38] text-[#FFFFFF] text-sm font-medium"
                 >

@@ -201,7 +201,7 @@ export function getDefaultLegalDocuments(
         heading: "1. Introduction and Service Operator Identification",
         body: [
           `These Terms & Conditions govern access to and use of ${s.brandName} (${s.websiteUrl}), operated by ${s.displayEntity}. ${s.operatorStatusNote}`,
-          "By creating an account, booking an appointment, or activating a business workspace, you agree to these Terms under applicable Indian law (including the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023). Note: Legal documents should undergo periodic review with qualified Indian legal counsel.",
+          "By creating an account, booking an appointment, or activating a business workspace, you agree to these Terms under applicable Indian law (including the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023).",
         ],
       },
       {
@@ -231,7 +231,7 @@ export function getDefaultLegalDocuments(
       {
         heading: "6. Appointment Booking & Cancellation Rules",
         body: [
-          "Confirmed bookings generate a booking reference and private management link. Customers may cancel or reschedule within the advance notice window configured by the business (typically 2 hours unless specified otherwise by the business).",
+          "Confirmed bookings generate a booking reference and private management link. Customers may cancel or reschedule according to the notice window configured by the business (default: 2 hours before appointment start time; customizable per business in Settings).",
         ],
       },
       {
@@ -249,19 +249,23 @@ export function getDefaultLegalDocuments(
       {
         heading: "9. Subscription Plans & Features",
         body: [
-          "VISRO SLOT offers Professional (Rs. 499/month or Rs. 4,990/year) and Business (Rs. 999/month or Rs. 9,990/year) plans with clear staff, slot, and booking limits displayed prior to checkout.",
+          "VISRO SLOT offers two plans with all limits displayed prior to checkout:",
+        ],
+        bullets: [
+          "Starter (Professional) — Rs. 499/month or Rs. 4,990/year: up to 3 staff members, 300 successful bookings per billing month, dedicated booking link & QR code, calendar conflict protection, and customer CRM.",
+          "Premium (Business Suite) — Rs. 999/month or Rs. 9,990/year: up to 10 staff members with independent schedules, unlimited monthly bookings, all Starter features, revenue & service analytics, and priority support.",
         ],
       },
       {
-        heading: "10. Seven-Day Free Trial Eligibility & Conditions",
+        heading: "10. Seven-Day Trial Eligibility & Day-8 Billing Schedule",
         body: [
-          "Eligible new business customers receive a 7-day free trial (with up to 10 trial appointments). Existing or prior-trial customers are detected server-side and proceed directly to regular paid billing without duplicate trial periods.",
+          "Eligible new business customers receive a 7-day trial (up to 10 real trial appointments) starting upon AutoPay mandate authorization. You may cancel anytime before Day 8 to prevent the first recurring debit. Existing or prior-trial customers are detected server-side and proceed directly to paid billing without duplicate trial periods.",
         ],
       },
       {
-        heading: "11. One-Time Verification Payment (Rs. 2 Verification & Refund)",
+        heading: "11. One-Time Rs. 2 Verification Charge & Automatic Refund Timeline",
         body: [
-          "Where configured for new-customer eligibility verification, a one-time Rs. 2 verification charge is collected via Razorpay and automatically refunded in full. The Rs. 2 verification transaction is NOT subscription revenue and does NOT authorize recurring payments.",
+          "Prior to authorizing a 7-day trial AutoPay mandate for eligible new accounts, Razorpay processes a one-time Rs. 2 token charge to verify your UPI/payment instrument and initiates a full automatic Rs. 2 refund immediately. Depending on your bank and UPI app, credit settlement typically completes within 5–7 business days. The Rs. 2 verification transaction is NOT subscription revenue; once a paid billing cycle begins on Day 8 (or direct checkout), subscription charges are non-refundable except for verified duplicate payments or gateway errors refunded within 5–7 business days (see /cancellation-policy).",
         ],
       },
       {
@@ -334,7 +338,7 @@ export function getDefaultLegalDocuments(
       {
         heading: "22. Liability Limitations",
         body: [
-          "To the extent permitted by applicable Indian law, VISRO SLOT is not liable for service quality disputes between customers and independent businesses or for indirect/consequential damages.",
+          "To the maximum extent permitted under applicable Indian law, VISRO SLOT is not liable for offline service quality disputes between customers and independent businesses or for indirect or consequential losses. VISRO SLOT's aggregate direct contractual liability for platform service claims is capped at the total subscription fees actually paid by you during the 3 months preceding the claim, except for liabilities that cannot lawfully be excluded or limited under applicable Indian statutes (including statutory DPDP data protection duties).",
         ],
       },
       {
@@ -346,7 +350,7 @@ export function getDefaultLegalDocuments(
       {
         heading: "24. Dispute Resolution & Governing Law",
         body: [
-          "These Terms are governed by the laws of India, with courts of competent jurisdiction in India presiding over formal disputes.",
+          "These Terms are governed by the laws of India. Before formal proceedings, parties agree to seek good-faith resolution via our Official Support & Grievance Channel (privacy@visroslot.com), after which courts of competent jurisdiction in India have jurisdiction over formal disputes.",
         ],
       },
       {
@@ -409,17 +413,43 @@ export function getDefaultLegalDocuments(
         ],
       },
       {
-        heading: "D. Data Retention & Non-Deletion on Subscription Expiry",
+        heading: "D. Data Retention Schedule & Non-Deletion on Subscription Expiry",
         body: [
           "Business profiles, customer CRM profiles, internal notes, and appointment histories remain preserved when a subscription expires, AutoPay is revoked, or a booking link is paused.",
-          "Upon verified Data Erasure request via /privacy-requests, personal identifiers are deleted or irreversibly anonymized while statutory financial/payment/tax records and security audit logs are retained solely as required under Indian tax, CERT-In, and DPDP rules.",
+          "Upon verified Data Erasure request via /privacy-requests, personal identifiers are deleted or irreversibly anonymized within the review window, subject to strict statutory retention:",
+        ],
+        bullets: [
+          "Active Owner, Staff & Customer Account Data: Retained while your workspace or customer record remains active; erased or anonymized upon verified deletion request.",
+          "Payment Invoices, GST/Tax Ledgers & Razorpay References: Retained for up to 8 years in restricted archival records under Indian Income Tax and GST statutory mandates (DPDP Act Section 8(7)).",
+          "Security, Rate-Limit, Breach & Consent Audit Logs: Retained for at least 1 year (or longer where required under CERT-In directions and DPDP Rules).",
+          "Optional First-Party Analytics Identifiers (visroslot_vid): Cleared immediately when optional analytics is rejected or turned off in Cookie Settings.",
         ],
       },
       {
-        heading: "E. Your DPDP Data Protection Rights",
+        heading: "E. Role Split (Data Fiduciary vs. Data Processor) & DPDP Rights",
         body: [
-          "Data Principals can submit verified requests at /privacy-requests for: Access to personal data, Correction/Completion/Updating, Erasure (where eligible), Withdrawal of optional consent, and Grievance Redressal.",
+          "Role Classification under the DPDP Act, 2023: For account registration, platform authentication, subscription billing, and support records of business owners and direct users, VISRO SLOT acts as the Data Fiduciary. When a customer books with an independent salon, clinic, or studio via its booking page, that independent Business acts as the Data Fiduciary for client appointment/CRM records and VISRO SLOT processes such data strictly as a Data Processor on the business's behalf.",
+          "Data Location & Infrastructure Transfers: Data is hosted on managed cloud infrastructure (Google Cloud / Firebase and Cloudflare global edge workers/KV) under encrypted transport and access controls.",
+          "Data Principals may exercise rights via /privacy-requests: (1) Right to Access personal data summaries, (2) Right to Correction, Completion & Updating, (3) Right to Erasure (where eligible), (4) Right of Nomination (to nominate another individual to exercise DPDP rights in the event of death or incapacity), and (5) Grievance Redressal.",
           `Official Privacy & Grievance Channel: ${s.displayGrievanceOfficer} (${s.grievanceOfficerEmail}) | Online Portal: /privacy-requests.`,
+        ],
+      },
+      {
+        heading: "F. Technical & Organizational Security Safeguards",
+        body: [
+          "In alignment with DPDP Section 8(5), VISRO SLOT implements reasonable security safeguards including TLS/HTTPS encryption in transit, cloud-managed storage encryption at rest, Firebase Authentication with HttpOnly HMAC-SHA256 signed session cookies, strict per-business tenant query isolation, server-side cryptographic payment/webhook signature verification, distributed rate limiting with salted IP hashing, and zero storage of raw debit/credit card numbers or UPI PINs.",
+        ],
+      },
+      {
+        heading: "G. Personal Data Breach Notification",
+        body: [
+          "In the event of a confirmed personal data breach affecting account or customer data, VISRO SLOT investigates immediately, takes containment actions, and notifies affected Data Principals and the Data Protection Board of India in accordance with Section 8(6) of the DPDP Act, 2023 and applicable DPDP Rules (including preliminary notice and detailed reporting within 72 hours where required).",
+        ],
+      },
+      {
+        heading: "H. Children's Personal Data",
+        body: [
+          "VISRO SLOT accounts and business workspaces are intended strictly for individuals aged 18 years and older. VISRO SLOT does not knowingly permit independent account registration by children under 18 without verifiable parent or lawful guardian consent, and prohibits behavioral tracking or targeted advertising for all users.",
         ],
       },
     ],
@@ -428,7 +458,7 @@ export function getDefaultLegalDocuments(
   const cookiePolicy: LegalDocumentData = {
     key: "cookie-policy",
     title: "Cookie & Local Storage Policy",
-    subtitle: "Clear explanation of strictly essential session cookies and optional first-party analytics",
+    subtitle: "Clear explanation of strictly essential session cookies, local storage, retention, and optional first-party analytics",
     version: ver,
     effectiveDate: eff,
     lastUpdatedDate: upd,
@@ -438,31 +468,31 @@ export function getDefaultLegalDocuments(
       {
         heading: "1. What Technologies VISRO SLOT Uses",
         body: [
-          "VISRO SLOT does NOT load third-party ad networks, social tracking pixels, or marketing retargeting cookies. Only two categories actually exist on the platform:",
+          "VISRO SLOT does NOT load third-party ad networks, social tracking pixels, or marketing retargeting cookies. Only strictly essential session/storage items and optional first-party telemetry exist on the platform:",
         ],
       },
       {
         heading: "2. Category A — Essential Cookies & Local Storage (Always Active)",
         body: [
-          "Strictly required for login sessions, cryptographic CSRF/session verification, theme choice, and saving your cookie consent decision:",
+          "Required for secure authentication sessions, CSRF/replay protection, UI preferences, and storing your consent selection:",
         ],
         bullets: [
-          "visroslot_user_sig & visroslot_admin_sig (HttpOnly HMAC-signed session cookies)",
-          "visroslot_session (session navigation presence)",
-          "visroslot_theme (light/dark UI preference)",
-          "visroslot_cookie_consent_v1 (stores your Accept / Reject / Customize choice)",
+          "HttpOnly Security Cookies (visroslot_user_sig, visroslot_admin_sig, slotora_user_sig) — Signed HMAC-SHA256 server session authentication. Retention: up to 7 days (or cleared immediately on Sign Out / Revoke All Devices).",
+          "Essential Client Cookies (visroslot_session, slotora_session) — Lightweight navigation indicator for logged-in routing. Retention: up to 7 days / cleared on Sign Out.",
+          "Consent Cookie & Local Storage (visroslot_cookie_consent cookie & visroslot_cookie_consent_v1 in browser localStorage) — Remembers your Accept All / Reject / Customize preference so the prompt does not reappear repeatedly. Retention: 365 days.",
+          "UI Theme Local Storage (visroslot_theme) — Remembers Light or Dark theme preference locally in your browser. Retention: persistent until cleared.",
         ],
       },
       {
         heading: "3. Category B — First-Party Analytics (Optional — Disabled Until Consented)",
         body: [
-          "Used solely for anonymous first-party page counts and feature usage insights on public marketing and booking pages (visroslot_vid sent to /api/analytics/collect). Optional analytics remains completely disabled until you explicitly choose Accept All or enable First-Party Analytics in Customize Preferences.",
+          "Used solely for anonymous first-party page counts and feature health on public pages (visroslot_vid stored in browser localStorage and sent to /api/analytics/collect). Remains disabled until you click Accept All or enable First-Party Analytics in Customize Preferences. Retention: 30 days sliding window / deleted immediately when disabled.",
         ],
       },
       {
-        heading: "4. Changing Your Preferences Anytime",
+        heading: "4. Managing Your Preferences Anytime",
         body: [
-          "You can withdraw or update your analytics preference at any time by clicking 'Cookie Settings' in the footer or on this page.",
+          "You can update your analytics preference at any time by clicking 'Cookie Settings' in the site footer.",
         ],
       },
     ],
@@ -532,9 +562,10 @@ export function getDefaultLegalDocuments(
         ],
       },
       {
-        heading: "3. Review & Resolution Process",
+        heading: "3. Acknowledgment Timeline, Resolution & Data Protection Board Escalation",
         body: [
-          "Each grievance goes through identity verification, administrative/owner review, documented response history, and formal closure notes. Applicable statutory timelines and escalation channels are governed by the DPDP Act, 2023 and Rules in force.",
+          "Official Privacy & Grievance queries submitted via /privacy-requests or privacy@visroslot.com are acknowledged with a unique tracking ID within 24 hours and resolved within 15 days (or earlier where mandated by DPDP Rules in force).",
+          "Each grievance undergoes identity verification, operator review, documented response history, and closure notes. If a grievance remains unresolved after exhausting VISRO SLOT's official redressal channel, a Data Principal may escalate the complaint to the Data Protection Board of India in accordance with the Digital Personal Data Protection Act, 2023.",
         ],
       },
     ],

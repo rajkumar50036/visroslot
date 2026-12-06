@@ -901,7 +901,7 @@ export default function Pricing() {
                 <p className="text-sm text-[#66736A] dark:text-[#A6B5AD]">
                   {billingCycle === "yearly"
                     ? "₹415/mo equivalent · Save ₹1,000 annually"
-                    : "For solo operators and small teams"}
+                    : "For solo operators & small teams (or ₹4,990/yr billed annually)"}
                 </p>
               </div>
 
@@ -949,8 +949,8 @@ export default function Pricing() {
               </button>
               <p className="text-xs text-center text-[#66736A] dark:text-[#A6B5AD] tabular-nums">
                 {isOldUser || !(subSettings?.trialEnabled ?? true)
-                  ? `Monthly recurring subscription · Cancel anytime`
-                  : `₹2 refunded verification + ₹${billingCycle === "monthly" ? `${Number(subSettings?.starterMonthlyRupees) || 499}/mo` : `${Number(subSettings?.starterYearlyRupees) || 4990}/yr`} on Day ${(subSettings?.trialDurationDays || 7) + 1}`}
+                  ? `Recurring subscription · Cancel anytime`
+                  : `AutoPay mandate + ₹2 auto-refunded token (5–7 business days) · Up to 10 trial bookings · ₹${billingCycle === "monthly" ? `${Number(subSettings?.starterMonthlyRupees) || 499}/mo` : `${Number(subSettings?.starterYearlyRupees) || 4990}/yr`} starts Day ${(subSettings?.trialDurationDays || 7) + 1}`}
               </p>
             </div>
           </div>
@@ -979,7 +979,7 @@ export default function Pricing() {
                 <p className="text-sm text-[#66736A] dark:text-[#A6B5AD]">
                   {billingCycle === "yearly"
                     ? "₹832/mo equivalent · Save ₹2,000 annually"
-                    : "For established salons, clinics, and multi-staff studios"}
+                    : "For growing salons & clinics (or ₹9,990/yr billed annually)"}
                 </p>
               </div>
 
@@ -1000,11 +1000,11 @@ export default function Pricing() {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
-                  <span>Advanced customer directory with private staff notes</span>
+                  <span>Revenue, completion &amp; service analytics dashboard</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] shrink-0" />
-                  <span>Priority phone and email support</span>
+                  <span>Priority support</span>
                 </li>
               </ul>
             </div>
@@ -1029,8 +1029,8 @@ export default function Pricing() {
               </button>
               <p className="text-xs text-center text-[#66736A] dark:text-[#A6B5AD] tabular-nums">
                 {isOldUser || !(subSettings?.trialEnabled ?? true)
-                  ? `Monthly recurring subscription · Cancel anytime`
-                  : `₹2 refunded verification + ₹${billingCycle === "monthly" ? `${Number(subSettings?.premiumMonthlyRupees) || 999}/mo` : `${Number(subSettings?.premiumYearlyRupees) || 9990}/yr`} on Day ${(subSettings?.trialDurationDays || 7) + 1}`}
+                  ? `Recurring subscription · Cancel anytime`
+                  : `AutoPay mandate + ₹2 auto-refunded token (5–7 business days) · Up to 10 trial bookings · ₹${billingCycle === "monthly" ? `${Number(subSettings?.premiumMonthlyRupees) || 999}/mo` : `${Number(subSettings?.premiumYearlyRupees) || 9990}/yr`} starts Day ${(subSettings?.trialDurationDays || 7) + 1}`}
               </p>
             </div>
           </div>
@@ -1085,6 +1085,7 @@ export default function Pricing() {
             >
               <button
                 type="button"
+                aria-expanded={openFaq === idx}
                 onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
                 className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 text-sm font-semibold text-[#202923] dark:text-[#F2F4F2] cursor-pointer"
               >
@@ -1095,11 +1096,15 @@ export default function Pricing() {
                   }`}
                 />
               </button>
-              {openFaq === idx && (
-                <div className="px-5 pb-4 text-sm text-[#66736A] dark:text-[#A6B5AD] leading-relaxed border-t border-[#E8EDE9] dark:border-[#22322D] pt-3">
-                  {item.a}
-                </div>
-              )}
+              <div
+                className={
+                  openFaq === idx
+                    ? "px-5 pb-4 text-sm text-[#66736A] dark:text-[#A6B5AD] leading-relaxed border-t border-[#E8EDE9] dark:border-[#22322D] pt-3"
+                    : "hidden"
+                }
+              >
+                {item.a}
+              </div>
             </div>
           ))}
         </div>

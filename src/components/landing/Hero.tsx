@@ -80,7 +80,7 @@ export default function Hero({ isSignedIn: isSignedInProp }: HeroProps) {
             </button>
           ) : (
             <Link
-              href="/login"
+              href="/register"
               className="px-7 py-3.5 rounded-[10px] bg-[#046A38] hover:bg-[#034D2B] dark:bg-[#FFFFFF] dark:hover:bg-[#F8FAF8] text-[#FFFFFF] dark:text-[#202923] text-[15px] font-medium transition-colors duration-150 inline-flex items-center justify-center gap-2"
             >
               <span>Get Started</span>
@@ -88,13 +88,18 @@ export default function Hero({ isSignedIn: isSignedInProp }: HeroProps) {
             </Link>
           )}
 
-          <button
-            type="button"
-            onClick={() => scrollToSection("features")}
+          <Link
+            href="/#features"
+            onClick={(e) => {
+              if (document.getElementById("features")) {
+                e.preventDefault();
+                scrollToSection("features");
+              }
+            }}
             className="px-7 py-3.5 rounded-[10px] bg-[#FFFFFF] dark:bg-[#141F1C] hover:bg-[#F8FAF8] dark:hover:bg-[#1B2A26] border border-[#E8EDE9] dark:border-[#22322D] text-[#202923] dark:text-[#F2F4F2] text-[15px] font-medium transition-colors duration-150 inline-flex items-center justify-center cursor-pointer"
           >
             Explore Features
-          </button>
+          </Link>
         </div>
 
         <AppDownloadButtons

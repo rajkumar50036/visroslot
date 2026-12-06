@@ -28,7 +28,7 @@ export default function CancellationPolicyPage() {
             Cancellation &amp; Refund Policy
           </h1>
           <p className="text-xs font-mono text-[#707974] dark:text-[#A7B9AA]">
-            Last Updated: November 2026 • Brand: VISROSLOT
+            Last Updated: December 2026 • Brand: VISROSLOT
           </p>
         </div>
 
@@ -36,13 +36,13 @@ export default function CancellationPolicyPage() {
           <section className="space-y-3">
             <h2 className="text-xl font-bold text-[#10251D] dark:text-[#FFFFFF] font-display flex items-center gap-2">
               <Clock className="w-5 h-5 text-[#046A38] dark:text-[#9EF6B6]" />
-              <span>1. 7-Day Free Trial Cancellation</span>
+              <span>1. 7-Day Trial Window, AutoPay Mandate &amp; Rs. 2 Verification Refund</span>
             </h2>
             <p>
-              New eligible business accounts receive a 7-day free trial upon authorizing a recurring payment mandate. No subscription fee is charged during this 7-day trial period.
+              Eligible new business accounts receive a 7-day trial (up to 10 real trial appointments) starting on the date a Razorpay AutoPay mandate is authorized. Where a Rs. 2 payment verification token is collected to validate your UPI/payment method, VISROSLOT initiates an automatic 100% refund immediately; bank settlement typically completes within 5–7 business days.
             </p>
             <p>
-              You can cancel your trial at any time within the 7-day trial window directly from your business dashboard under <strong>Subscription & Billing</strong>. If you cancel prior to the conclusion of the 7-day trial, your recurring payment mandate is halted immediately and no subscription amount will ever be charged.
+              Your first recurring plan charge (Starter Rs. 499/month or Rs. 4,990/year; Premium Rs. 999/month or Rs. 9,990/year) is scheduled for <strong>Day 8</strong>. You can cancel anytime during Days 1–7 from <strong>Subscription &amp; Billing</strong> or inside your UPI app before Day 8 so no recurring subscription fee is charged.
             </p>
           </section>
 
@@ -95,10 +95,10 @@ export default function CancellationPolicyPage() {
               <span>4. Refund Policy</span>
             </h2>
             <p>
-              Because VISROSLOT offers a full 7-day free trial with operational appointment booking prior to the first automatic collection, subscription payments already processed for an active billing cycle are generally non-refundable once the cycle has begun.
+              Subscription payments debited for an active monthly or annual billing cycle are non-refundable once the cycle begins, because eligible new businesses receive a 7-day trial prior to the Day 8 billing date.
             </p>
             <p>
-              If you experience an unauthorized transaction, duplicate charge, or technical discrepancy, please contact our support team immediately. Verified billing errors will be promptly refunded via the original payment channel.
+              <strong>Exceptions &amp; Refund Timeline:</strong> Verified duplicate payments, unauthorized transactions, or confirmed gateway billing errors are refunded in full via Razorpay to your original payment method within <strong>5–7 business days</strong> of verification. Automatic refunds for the Rs. 2 verification token also settle within <strong>5–7 business days</strong>. See <Link href="/terms" className="underline text-[#046A38] dark:text-[#9EF6B6]">Terms &amp; Conditions</Link> for full billing details.
             </p>
           </section>
 

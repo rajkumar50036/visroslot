@@ -797,7 +797,12 @@ export default function OverviewPage() {
             </span>
           ) : (
             <span className="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-[#E8EDE9] text-[#202923] dark:bg-navy-900 dark:text-slate-200">
-              PRO • 300 CAP
+              STARTER • 300 CAP • 3 STAFF
+            </span>
+          )}
+          {!isFounder && !isPlanExpired && formattedExpiryDate && (
+            <span className="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-medium bg-[#FAF9F3] dark:bg-navy-900 border border-[#D5DDD7] dark:border-navy-700 text-[#404944] dark:text-slate-300">
+              {isAutoPayActive ? `Renews ${formattedExpiryDate}` : `Due ${formattedExpiryDate}`}
             </span>
           )}
         </div>

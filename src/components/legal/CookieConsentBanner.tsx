@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Cookie, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 
 export const COOKIE_CONSENT_STORAGE_KEY = "visroslot_cookie_consent_v1";
+export const COOKIE_CONSENT_COOKIE_NAME = "visroslot_cookie_consent";
 
 export interface CookieConsentState {
   essential: true;
@@ -15,20 +16,68 @@ export interface CookieConsentState {
   choice: "ACCEPT_ALL" | "REJECT_OPTIONAL" | "CUSTOM";
 }
 
+function parseConsentPayload(raw: string | null | undefined): CookieConsentState | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.analytics !== "boolean" && !parsed?.choice) return null;
+    const analytics = parsed.analytics === true;
+    return {
+      essential: true,
+      analytics,
+      version: String(parsed.version || "v2.0"),
+      updatedAt: String(parsed.updatedAt || parsed.updated_at || ""),
+      choice: parsed.choice || (analytics ? "ACCEPT_ALL" : "REJECT_OPTIONAL"),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readConsentFromDocumentCookie(): CookieConsentState | null {
+  if (typeof document === "undefined") return null;
+  try {
+    const escaped = COOKIE_CONSENT_COOKIE_NAME.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${escaped}=([^;]+)`));
+    if (!match) return null;
+    return parseConsentPayload(decodeURIComponent(match[1]));
+  } catch {
+    return null;
+  }
+}
+
+function writeConsentBothLocal(state: CookieConsentState) {
+  if (typeof window === "undefined") return;
+  const serialized = JSON.stringify(state);
+  try {
+    window.localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, serialized);
+  } catch {}
+  try {
+    const secureAttr = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${COOKIE_CONSENT_COOKIE_NAME}=${encodeURIComponent(serialized)}; path=/; max-age=31536000; SameSite=Lax${secureAttr}`;
+  } catch {}
+}
+
 export function readStoredCookieConsent(): CookieConsentState | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (typeof parsed?.analytics !== "boolean") return null;
-    return {
-      essential: true,
-      analytics: parsed.analytics,
-      version: String(parsed.version || "v2.0"),
-      updatedAt: String(parsed.updatedAt || ""),
-      choice: parsed.choice || (parsed.analytics ? "ACCEPT_ALL" : "REJECT_OPTIONAL"),
-    };
+    const fromStorage = parseConsentPayload(
+      window.localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY)
+    );
+    if (fromStorage) {
+      if (!readConsentFromDocumentCookie()) {
+        writeConsentBothLocal(fromStorage);
+      }
+      return fromStorage;
+    }
+    const fromCookie = readConsentFromDocumentCookie();
+    if (fromCookie) {
+      try {
+        window.localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, JSON.stringify(fromCookie));
+      } catch {}
+      return fromCookie;
+    }
+    return null;
   } catch {
     return null;
   }
@@ -42,11 +91,52 @@ export function CookieConsentBanner() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    let active = true;
     const existing = readStoredCookieConsent();
-    if (!existing) {
-      setBannerOpen(true);
-    } else {
+    if (existing) {
       setAnalyticsEnabled(existing.analytics);
+      setBannerOpen(false);
+    } else {
+      const hasSessionOrVisitor =
+        typeof document !== "undefined" &&
+        (document.cookie.includes("visroslot_session=") ||
+          document.cookie.includes("slotora_session=") ||
+          Boolean(window.localStorage.getItem("visroslot_vid")));
+
+      if (hasSessionOrVisitor) {
+        const visitorId = window.localStorage.getItem("visroslot_vid") || "";
+        fetch(
+          `/api/cookies/preferences${visitorId ? `?visitorId=${encodeURIComponent(visitorId)}` : ""}`,
+          { cache: "no-store" }
+        )
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (!active) return;
+            const pref = data?.preference;
+            if (pref && (typeof pref.analytics === "boolean" || pref.choice)) {
+              const hydrated: CookieConsentState = {
+                essential: true,
+                analytics: pref.analytics === true,
+                version: String(pref.version || "v2.0"),
+                updatedAt: String(pref.updated_at || new Date().toISOString()),
+                choice:
+                  pref.choice || (pref.analytics ? "ACCEPT_ALL" : "REJECT_OPTIONAL"),
+              };
+              writeConsentBothLocal(hydrated);
+              setAnalyticsEnabled(hydrated.analytics);
+              setBannerOpen(false);
+            } else {
+              setBannerOpen(true);
+            }
+          })
+          .catch(() => {
+            if (active && !readStoredCookieConsent()) {
+              setBannerOpen(true);
+            }
+          });
+      } else {
+        setBannerOpen(true);
+      }
     }
 
     const onOpenSettings = () => {
@@ -57,6 +147,7 @@ export function CookieConsentBanner() {
 
     window.addEventListener("visroslot-open-cookie-settings", onOpenSettings);
     return () => {
+      active = false;
       window.removeEventListener("visroslot-open-cookie-settings", onOpenSettings);
     };
   }, []);
@@ -81,10 +172,13 @@ export function CookieConsentBanner() {
     };
 
     try {
-      window.localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, JSON.stringify(state));
+      writeConsentBothLocal(state);
       if (!analytics) {
         window.localStorage.removeItem("visroslot_vid");
       }
+      setAnalyticsEnabled(analytics);
+      setBannerOpen(false);
+      setCustomizeOpen(false);
       window.dispatchEvent(
         new CustomEvent("visroslot-cookie-consent-updated", { detail: state })
       );

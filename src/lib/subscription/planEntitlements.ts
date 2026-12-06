@@ -19,6 +19,9 @@ export interface PlanEntitlements {
   hasPaymentVerified: boolean;
   publicBookingUnlocked: boolean;
   validThrough: string | null;
+  billingCycle: "monthly" | "yearly";
+  recurringAmountRupees: number;
+  daysRemaining: number | null;
   features: {
     onlineBookingLink: boolean;
     qrCode: boolean;
@@ -69,6 +72,7 @@ export function resolvePlanEntitlements(params: {
   isManuallyPaused?: boolean;
   hasPaymentVerified?: boolean;
   validThrough?: string | null;
+  billingCycle?: unknown;
 }): PlanEntitlements {
   const isFounder = Boolean(params.isFounder);
   const isLifetimeFree = Boolean(params.isLifetimeFree || isFounder);
@@ -76,6 +80,20 @@ export function resolvePlanEntitlements(params: {
     ? "business"
     : normalizePlanId(params.plan, params.amount, params.isUnlimited);
   const isBusiness = plan === "business";
+  const billingCycle: "monthly" | "yearly" =
+    String(params.billingCycle || "").toLowerCase() === "yearly" ? "yearly" : "monthly";
+  const recurringAmountRupees = isLifetimeFree
+    ? 0
+    : isBusiness
+    ? billingCycle === "yearly"
+      ? 9990
+      : 999
+    : billingCycle === "yearly"
+    ? 4990
+    : 499;
+  const daysRemaining = params.validThrough
+    ? Math.max(0, Math.ceil((new Date(params.validThrough).getTime() - Date.now()) / 86400000))
+    : null;
   const isTrial = Boolean(!isLifetimeFree && params.isTrial);
   const isManuallyPaused = Boolean(!isLifetimeFree && params.isManuallyPaused);
   const isExpired = Boolean(!isLifetimeFree && params.isExpired);
@@ -109,6 +127,9 @@ export function resolvePlanEntitlements(params: {
     hasPaymentVerified,
     publicBookingUnlocked,
     validThrough: params.validThrough || null,
+    billingCycle,
+    recurringAmountRupees,
+    daysRemaining,
     features: {
       onlineBookingLink: publicBookingUnlocked,
       qrCode: publicBookingUnlocked,
@@ -147,6 +168,10 @@ export function pickHighestPrioritySub(docs: any[]): any | null {
     const dbData = typeof b.data === "function" ? b.data() : b;
     const diff = scoreSubscriptionDoc(dbData) - scoreSubscriptionDoc(da);
     if (diff !== 0) return diff;
+    const planDiff =
+      (normalizePlanId(dbData?.plan || dbData?.plan_id, dbData?.amount, dbData?.is_unlimited) === "business" ? 1 : 0) -
+      (normalizePlanId(da?.plan || da?.plan_id, da?.amount, da?.is_unlimited) === "business" ? 1 : 0);
+    if (planDiff !== 0) return planDiff;
     return String(dbData?.updated_at || dbData?.created_at || "").localeCompare(
       String(da?.updated_at || da?.created_at || "")
     );
@@ -563,6 +588,7 @@ export async function verifyAndSyncBusinessPaymentState(params: {
     isManuallyPaused,
     hasPaymentVerified: hasVerifiedActiveAccess || Boolean(syncedBusiness?.payment_verified || syncedUser?.payment_verified),
     validThrough,
+    billingCycle: sub?.billing_cycle || sub?.billingFrequency || latestPay?.billing_period || syncedBusiness?.billing_cycle,
   });
 
   return {

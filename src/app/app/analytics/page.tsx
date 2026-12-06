@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import {
   BarChart3,
   TrendingUp,
@@ -14,6 +15,9 @@ import {
   Percent,
   Loader2,
   Sparkles,
+  Crown,
+  Lock,
+  ArrowRight,
 } from "lucide-react";
 import {
   BarChart,
@@ -28,14 +32,19 @@ import {
   Cell,
 } from "recharts";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { Appointment, Business } from "@/types/database";
+import { getUserPersonalBusiness, OWNER_EMAIL } from "@/lib/auth/userBusiness";
+import type { PlanEntitlements } from "@/lib/subscription/planEntitlements";
 
 export default function AnalyticsPage() {
   const [dateRange, setDateRange] = useState<"THIS_WEEK" | "THIS_MONTH" | "ALL_TIME">("THIS_MONTH");
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [business, setBusiness] = useState<Business | null>(null);
+  const [entitlements, setEntitlements] = useState<PlanEntitlements | null>(null);
+  const [isBusinessPlan, setIsBusinessPlan] = useState(false);
 
   useEffect(() => {
     async function loadAnalyticsData() {
@@ -56,20 +65,23 @@ export default function AnalyticsPage() {
               document.cookie.match(/slotora_session=([^;]+)/)?.[1]));
 
         if (uid) {
-          let bId = "";
-          let busSnap = await getDocs(
-            query(collection(db, "businesses"), where("owner_id", "==", uid))
-          );
-          if (busSnap.empty && auth?.currentUser?.email) {
-            busSnap = await getDocs(
-              query(collection(db, "businesses"), where("owner_email", "==", auth.currentUser.email.toLowerCase()))
-            );
+          const userCtx = await getUserPersonalBusiness(db, uid, auth?.currentUser?.email);
+          if (userCtx.entitlements) {
+            setEntitlements(userCtx.entitlements);
           }
 
-          if (!busSnap.empty) {
-            bId = busSnap.docs[0].id;
-            setBusiness({ id: busSnap.docs[0].id, ...busSnap.docs[0].data() } as Business);
-          } else {
+          const hasBusSuite = Boolean(
+            userCtx.isOwner ||
+              userCtx.isFounder ||
+              userCtx.lifetimeFree ||
+              userCtx.userEmail === OWNER_EMAIL ||
+              userCtx.plan === "business" ||
+              userCtx.entitlements?.plan === "business" ||
+              userCtx.entitlements?.features?.advancedAnalytics
+          );
+          setIsBusinessPlan(hasBusSuite);
+
+          if (!userCtx.business?.id) {
             // Strict Privacy: Do not leak another user's revenue analytics
             setBusiness(null);
             setAppointments([]);
@@ -77,12 +89,25 @@ export default function AnalyticsPage() {
             return;
           }
 
-          if (bId) {
+          const bId = userCtx.business.id;
+          setBusiness(userCtx.business);
+
+          try {
             const apptsSnap = await getDocs(
               query(collection(db, "appointments"), where("business_id", "==", bId))
             );
             const list = apptsSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as Appointment[];
             setAppointments(list);
+          } catch {
+            const ctxRes = await authFetch("/api/business/context?includeOverview=1", {
+              cache: "no-store",
+            }).catch(() => null);
+            if (ctxRes?.ok) {
+              const ctxJson = await ctxRes.json().catch(() => null);
+              if (Array.isArray(ctxJson?.appointments)) {
+                setAppointments(ctxJson.appointments as Appointment[]);
+              }
+            }
           }
         }
       } catch (err) {
@@ -243,11 +268,31 @@ export default function AnalyticsPage() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-navy-200">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-black uppercase text-navy-950">
-            Performance & Analytics
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-2xl sm:text-3xl font-black uppercase text-navy-950">
+              Performance & Analytics
+            </h1>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold inline-flex items-center gap-1 ${
+                isBusinessPlan
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-amber-100 text-amber-800"
+              }`}
+            >
+              {isBusinessPlan ? (
+                <>
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Business Suite Analytics Unlocked</span>
+                </>
+              ) : (
+                <span>Starter Plan Summary</span>
+              )}
+            </span>
+          </div>
           <p className="text-xs sm:text-sm text-navy-600 mt-1">
-            100% Firestore verified metrics • Zero mock or simulated numbers
+            {isBusinessPlan
+              ? `100% Firestore verified revenue & service insights • ${entitlements?.bookingQuota || "UNLIMITED"} bookings`
+              : "100% Firestore verified core booking metrics • Upgrade to Business Suite (₹999) for revenue & service distribution charts"}
           </p>
         </div>
 
@@ -350,7 +395,31 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      {/* Visual Analytics Grid */}
+      {/* Visual Analytics Grid (Business Suite ₹999+ Unlocked Feature) */}
+      {!isBusinessPlan ? (
+        <div className="p-8 rounded-3xl bg-white border-2 border-[#C49A46]/40 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-mono font-bold">
+              <Lock className="w-3.5 h-3.5" />
+              <span>Business Suite Feature • Currently on Starter (₹499)</span>
+            </div>
+            <h3 className="font-display text-xl font-black text-navy-950">
+              Unlock Weekly Volume Charts &amp; Service Revenue Distribution
+            </h3>
+            <p className="text-xs sm:text-sm text-navy-600 leading-relaxed">
+              Upgrading to the <strong>Business Suite (₹999/mo — only ₹500 difference)</strong> unlocks full weekly booking distribution charts, service-wise revenue breakdowns, unlimited monthly appointments, and up to 10 staff members across your dashboard immediately.
+            </p>
+          </div>
+          <Link
+            href="/app/subscription#plans"
+            className="px-5 py-3 rounded-xl bg-[#046A38] hover:bg-[#03522b] text-white font-mono text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 shrink-0"
+          >
+            <Crown className="w-4 h-4 text-[#C49A46]" />
+            <span>Upgrade to ₹999 Plan</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Weekly Trend Bar Chart (8 cols) */}
         <div className="lg:col-span-8 p-6 sm:p-8 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-4">
@@ -449,6 +518,7 @@ export default function AnalyticsPage() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

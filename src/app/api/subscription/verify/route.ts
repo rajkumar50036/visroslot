@@ -605,17 +605,24 @@ export async function POST(req: NextRequest) {
     let creditApplied = 0;
     let amountInRupees = effectiveTrial ? 0 : planRecurringPrice;
 
-    if (!effectiveTrial && targetPlan === "business" && db && isConfigured && businessId) {
+    if (!effectiveTrial && targetPlan === "business" && db && isConfigured) {
       try {
-        const currentSubSnap = await db
-          .collection("subscriptions")
-          .where("business_id", "==", businessId)
-          .where("status", "in", ["active", "ACTIVE"])
-          .limit(1)
-          .get();
+        const subQueries: Promise<any>[] = [];
+        if (businessId && !businessId.startsWith("pending_")) {
+          subQueries.push(
+            db.collection("subscriptions").where("business_id", "==", businessId).where("status", "in", ["active", "ACTIVE"]).get().catch(() => ({ docs: [] }))
+          );
+        }
+        if (userId) {
+          subQueries.push(
+            db.collection("subscriptions").where("user_id", "==", userId).where("status", "in", ["active", "ACTIVE"]).get().catch(() => ({ docs: [] }))
+          );
+        }
+        const snaps = await Promise.all(subQueries);
+        const docs = snaps.flatMap((s) => s?.docs || []);
 
-        if (!currentSubSnap.empty) {
-          const curData = currentSubSnap.docs[0].data();
+        if (docs.length > 0) {
+          const curData = docs[0].data();
           const prevPlan = curData.plan || curData.plan_id || "professional";
           const curCycle = curData.billing_period || curData.billing_cycle || "monthly";
           const upgradeCalc = calculateUpgradePrice(prevPlan, "business", billingPeriod, curCycle);
@@ -691,7 +698,9 @@ export async function POST(req: NextRequest) {
       business_id: businessId,
       billing_period: billingPeriod,
       billing_cycle: billingPeriod,
-      amount: effectiveTrial ? planRecurringPrice : amountInRupees,
+      amount: planRecurringPrice,
+      recurring_amount_rupees: planRecurringPrice,
+      paid_amount: effectiveTrial ? VERIFICATION_TOKEN_PAISE / 100 : amountInRupees,
       currency: "INR",
       razorpay_subscription_id: subscriptionId || activeSubOrOrderId,
       razorpay_customer_id: customerId || null,
@@ -753,26 +762,32 @@ export async function POST(req: NextRequest) {
       ]).catch((e) => console.warn("Trial claim / consent log notice:", e.message));
     }
 
-    // 9. Upsert Subscription Record
+    // 9. Upsert Subscription Record (supersede any previous lower-tier/expired docs for this business or user)
     let subDocId = subscriptionId || orderId || `sub_${businessId || userId || Date.now()}`;
     if (db && isConfigured) {
+      const supersedeQueries: Promise<any>[] = [];
       if (businessId && !businessId.startsWith("pending_")) {
-        const subQuery = await db
-          .collection("subscriptions")
-          .where("business_id", "==", businessId)
-          .get();
-        if (!subQuery.empty) {
-          subDocId = subQuery.docs[0].id;
-          // Mark any duplicate prior cancelled/expired/pending docs superseded so active plan wins
-          for (const extraDoc of subQuery.docs.slice(1)) {
-            if (extraDoc.id !== subDocId) {
-              await extraDoc.ref.update({
-                status: "superseded",
-                subscriptionStatus: "SUPERSEDED",
-                updated_at: nowIso,
-              }).catch(() => {});
-            }
-          }
+        supersedeQueries.push(
+          db.collection("subscriptions").where("business_id", "==", businessId).get().catch(() => ({ docs: [] }))
+        );
+      }
+      if (userId) {
+        supersedeQueries.push(
+          db.collection("subscriptions").where("user_id", "==", userId).get().catch(() => ({ docs: [] }))
+        );
+      }
+      const supSnaps = await Promise.all(supersedeQueries);
+      const allOldDocs = supSnaps.flatMap((s) => s?.docs || []);
+      const seenDocIds = new Set<string>();
+      for (const oldDoc of allOldDocs) {
+        if (seenDocIds.has(oldDoc.id)) continue;
+        seenDocIds.add(oldDoc.id);
+        if (oldDoc.id !== subDocId) {
+          await oldDoc.ref.update({
+            status: "superseded",
+            subscriptionStatus: "SUPERSEDED",
+            updated_at: nowIso,
+          }).catch(() => {});
         }
       }
       await db.collection("subscriptions").doc(subDocId).set({
@@ -968,6 +983,9 @@ export async function POST(req: NextRequest) {
         subscription_status: effectiveTrial ? "TRIALING" : "ACTIVE",
         subscriptionStatus: effectiveTrial ? "TRIALING" : "ACTIVE",
         plan: targetPlan,
+        is_unlimited: effectiveTrial ? false : targetPlan === "business",
+        paid_through_date: paidThroughIso,
+        expires_at: paidThroughIso,
         billing_flow_version: flowVersion,
         payment_verified: true,
         paymentVerified: true,

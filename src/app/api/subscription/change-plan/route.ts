@@ -162,10 +162,16 @@ export async function POST(req: NextRequest) {
               updated_at: nowIso,
             }
           : {
+              plan: nextPricing.planId,
               plan_id: nextPricing.planId,
               plan_name: nextPricing.displayName,
+              amount: nextPricing.amountInRupees,
+              billing_period: nextPricing.cycle,
               billing_cycle: nextPricing.cycle,
               recurring_amount_rupees: nextPricing.amountInRupees,
+              is_unlimited: nextPricing.planId === "business",
+              status: "active",
+              subscriptionStatus: "ACTIVE",
               plan_change_type: "UPGRADE_APPLIED",
               updated_at: nowIso,
             },
@@ -183,6 +189,14 @@ export async function POST(req: NextRequest) {
           }
         : {
             plan: nextPricing.planId,
+            subscription_status: "active",
+            subscriptionStatus: "ACTIVE",
+            publicBookingStatus: "ACTIVE",
+            publicBookingPauseReason: null,
+            payment_verified: true,
+            paymentVerified: true,
+            sharing_link_unlocked: true,
+            sharingLinkUnlocked: true,
             auto_debit_amount: nextPricing.amountInRupees,
             is_unlimited: nextPricing.planId === "business",
             booking_quota_reached: false,
@@ -191,6 +205,21 @@ export async function POST(req: NextRequest) {
           },
       { merge: true }
     );
+
+    if (!pendingDowngradeOnly) {
+      await db.collection("users").doc(auth.user.uid).set(
+        {
+          plan: nextPricing.planId,
+          is_unlimited: nextPricing.planId === "business",
+          subscription_status: "ACTIVE",
+          subscriptionStatus: "ACTIVE",
+          payment_verified: true,
+          paymentVerified: true,
+          updatedAt: nowIso,
+        },
+        { merge: true }
+      ).catch(() => {});
+    }
 
     // Record plan change audit log cleanly
     const effectiveDateIso = pendingDowngradeOnly

@@ -237,15 +237,22 @@ export async function POST(req: NextRequest) {
 
     if (!effectiveTrial && db && isConfigured && targetPlan === "business") {
       try {
-        const subSnap = await db
-          .collection("subscriptions")
-          .where("business_id", "==", businessId)
-          .where("status", "in", ["active", "ACTIVE"])
-          .limit(1)
-          .get();
+        const subQueries: Promise<any>[] = [];
+        if (businessId && !businessId.startsWith("pending_")) {
+          subQueries.push(
+            db.collection("subscriptions").where("business_id", "==", businessId).where("status", "in", ["active", "ACTIVE"]).get().catch(() => ({ docs: [] }))
+          );
+        }
+        if (authenticatedUserId) {
+          subQueries.push(
+            db.collection("subscriptions").where("user_id", "==", authenticatedUserId).where("status", "in", ["active", "ACTIVE"]).get().catch(() => ({ docs: [] }))
+          );
+        }
+        const snaps = await Promise.all(subQueries);
+        const docs = snaps.flatMap((s) => s?.docs || []);
 
-        if (!subSnap.empty) {
-          const curData = subSnap.docs[0].data();
+        if (docs.length > 0) {
+          const curData = docs[0].data();
           const curExp = curData.expires_at ? new Date(curData.expires_at) : null;
           const isUnexpiredActive =
             (!curExp || curExp > new Date()) &&

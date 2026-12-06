@@ -730,7 +730,7 @@ export default function OverviewPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[500px] text-slate-500 dark:text-navy-400">
-        <Loader2 className="w-8 h-8 animate-spin text-gold-500" aria-label="Loading" />
+        <span className="font-mono text-xs">Loading dashboard...</span>
       </div>
     );
   }
@@ -880,7 +880,7 @@ export default function OverviewPage() {
                 <div className="flex flex-wrap items-center gap-2 mb-2">
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-mono text-xs font-bold">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Your VISROSLOT Booking Page Is Active &amp; Verified</span>
+                    <span>Your VISROSLOT Booking Page Is Active</span>
                   </div>
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F8FAF8] dark:bg-navy-950 border border-[#D5DDD7] dark:border-navy-700 text-[11px] font-mono font-semibold text-[#046A38] dark:text-[#C49A46]">
                     {isFounder

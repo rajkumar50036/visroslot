@@ -412,49 +412,13 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
     handleShareWhatsApp();
   };
 
-  // State 1: Fast Shimmer Skeleton Loading State (Instant Perceived Load)
+  // State 1: Text-Only Page Loading State
   if (loadingBusiness) {
     return (
-      <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] text-slate-900 dark:text-white font-sans py-8 px-4 sm:px-6 lg:px-8 transition-colors">
-        <div className="max-w-2xl mx-auto space-y-6">
-          {/* Header Skeleton */}
-          <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
-            <VisroSlotLogo size="sm" href="/" />
-            <div className="h-8 w-28 bg-slate-200 dark:bg-slate-800 rounded-xl animate-pulse" />
-          </div>
-
-          {/* Business Card Skeleton */}
-          <div className="p-6 sm:p-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-            <div className="h-3 w-24 bg-amber-200/50 dark:bg-amber-900/30 rounded animate-pulse" />
-            <div className="h-7 w-48 bg-slate-200 dark:bg-slate-800 rounded-lg animate-pulse" />
-            <div className="h-4 w-full bg-slate-100 dark:bg-slate-800/60 rounded animate-pulse" />
-            <div className="flex gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <div className="h-4 w-32 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
-              <div className="h-4 w-24 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
-            </div>
-          </div>
-
-          {/* Steps Skeleton */}
-          <div className="grid grid-cols-4 gap-2">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 animate-pulse" />
-            ))}
-          </div>
-
-          {/* Service Cards Skeleton */}
-          <div className="space-y-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
-                <div className="space-y-2">
-                  <div className="h-5 w-40 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
-                  <div className="h-3 w-60 bg-slate-100 dark:bg-slate-800/60 rounded animate-pulse" />
-                  <div className="h-3 w-20 bg-slate-100 dark:bg-slate-800/60 rounded animate-pulse" />
-                </div>
-                <div className="h-6 w-16 bg-slate-200 dark:bg-slate-800 rounded-lg animate-pulse" />
-              </div>
-            ))}
-          </div>
-        </div>
+      <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] text-slate-900 dark:text-white font-sans flex items-center justify-center p-6 transition-colors">
+        <p className="text-sm font-medium text-[#404944] dark:text-[#D8DED8]">
+          Loading booking page...
+        </p>
       </div>
     );
   }
@@ -690,7 +654,6 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
         <div id="booking-wizard-section" className="bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 rounded-xl p-4 sm:p-5 shadow-xs space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1 text-xs font-mono">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#046A38] dark:bg-[#9EF6B6]" />
               <h2 className="font-bold text-[#10251D] dark:text-white uppercase tracking-wider">
                 7-Step Customer Booking Experience
               </h2>

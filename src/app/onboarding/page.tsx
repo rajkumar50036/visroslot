@@ -61,7 +61,6 @@ function OnboardingRedirectContent() {
   return (
     <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex flex-col items-center justify-center gap-4">
       <VisroSlotLogo variant="full" size="xs" href={null} priority />
-      <Loader2 className="w-7 h-7 animate-spin text-[#046A38]" />
       <span className="font-mono text-xs text-[#404944] dark:text-[#D8DED8]">
         Opening your next step...
       </span>
@@ -74,7 +73,9 @@ export default function OnboardingPage() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-[#046A38]" />
+          <span className="font-mono text-xs text-[#404944] dark:text-[#D8DED8]">
+            Loading onboarding...
+          </span>
         </div>
       }
     >

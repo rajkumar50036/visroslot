@@ -327,7 +327,6 @@ export default function DashboardPage() {
             {/* Table Body */}
             {loading ? (
               <div className="py-20 text-center space-y-3">
-                <Loader2 className="w-7 h-7 animate-spin text-[#E75A32] mx-auto" />
                 <p className="text-xs font-mono text-[#77736D]">Fetching live appointment bookings from database...</p>
               </div>
             ) : filteredAppointments.length === 0 ? (

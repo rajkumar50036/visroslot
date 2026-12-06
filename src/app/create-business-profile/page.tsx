@@ -365,7 +365,6 @@ function CreateBusinessContent() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex flex-col items-center justify-center gap-3">
-        <Loader2 className="w-7 h-7 animate-spin text-[#123C30]" />
         <span className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
           Loading workspace setup...
         </span>
@@ -721,7 +720,9 @@ export default function CreateBusinessProfilePage() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center">
-          <Loader2 className="w-7 h-7 animate-spin text-[#123C30]" />
+          <span className="text-sm text-[#4B5751] dark:text-[#A6B5AD]">
+            Loading workspace setup...
+          </span>
         </div>
       }
     >

@@ -180,7 +180,6 @@ export default function StaffPage() {
         <div className="flex-1 overflow-y-auto p-8 space-y-6">
           {loading ? (
             <div className="py-20 text-center space-y-3">
-              <Loader2 className="w-7 h-7 animate-spin text-[#E75A32] mx-auto" />
               <p className="text-xs font-mono text-[#77736D]">Loading practitioners...</p>
             </div>
           ) : staffList.length === 0 ? (

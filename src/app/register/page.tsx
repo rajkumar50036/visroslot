@@ -53,7 +53,9 @@ export default function RegisterPage() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-[#046A38]" />
+          <span className="font-mono text-xs text-[#404944] dark:text-[#D8DED8]">
+            Loading account setup...
+          </span>
         </div>
       }
     >

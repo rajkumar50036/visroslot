@@ -32,9 +32,6 @@ export const BottomBar: React.FC<BottomBarProps> = ({
           onClick={onOpenTracking}
           className="pointer-events-auto bg-[#1e1b19] text-white px-4 py-2 rounded-full shadow-lg border border-[#e2bfb2]/30 flex items-center gap-2.5 text-xs font-semibold hover:bg-black transition-all active:scale-95 animate-in slide-in-from-bottom duration-200"
         >
-          <span className="w-2 h-2 rounded-full bg-emerald-400 relative">
-            <span className="animate-ping absolute inset-0 rounded-full bg-emerald-400 opacity-75"></span>
-          </span>
           <span>Order #{activeOrder.order_number}: <strong>{activeOrder.order_status}</strong></span>
           <Activity className="w-3.5 h-3.5 text-emerald-400" />
         </button>

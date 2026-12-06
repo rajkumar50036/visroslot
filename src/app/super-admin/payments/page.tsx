@@ -69,7 +69,9 @@ export default function SuperAdminPaymentsPage() {
   if (loading && !data) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
-        <Loader2 className="w-8 h-8 animate-spin text-[#123C30] dark:text-[#C6A15B]" />
+        <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+          Loading payment records...
+        </span>
       </div>
     );
   }

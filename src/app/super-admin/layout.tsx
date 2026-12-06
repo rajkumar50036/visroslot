@@ -29,6 +29,7 @@ import {
   Mail,
   Volume2,
   VolumeX,
+  MessageSquareQuote,
 } from "lucide-react";
 import { VisroSlotLogo } from "@/components/brand/VisroSlotLogo";
 import {
@@ -45,6 +46,7 @@ const navItems = [
   { name: "Subscriptions", href: "/super-admin/subscriptions", icon: Repeat },
   { name: "Payments", href: "/super-admin/payments", icon: CreditCard },
   { name: "Messages", href: "/super-admin/messages", icon: Mail },
+  { name: "Feedback Reports", href: "/super-admin/feedback", icon: MessageSquareQuote },
   { name: "Review Moderation", href: "/super-admin/reviews", icon: Star },
   { name: "Marketing Sources", href: "/super-admin/marketing", icon: Share2 },
   { name: "System Health", href: "/super-admin/health", icon: Activity },
@@ -58,7 +60,9 @@ function AdminMessagesNavBadge({ collapsed }: { collapsed: boolean }) {
   if (counts.unreadCount <= 0) return null;
   if (collapsed) {
     return (
-      <span className="ml-auto w-2 h-2 rounded-full bg-[#046A38]" aria-label={`${counts.unreadCount} unread messages`} />
+      <span className="ml-auto text-[10px] font-bold text-[#046A38]" aria-label={`${counts.unreadCount} unread messages`}>
+        {counts.unreadCount > 9 ? "9+" : counts.unreadCount}
+      </span>
     );
   }
   return (

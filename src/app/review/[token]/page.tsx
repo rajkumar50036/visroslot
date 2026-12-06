@@ -103,7 +103,6 @@ export default function ReviewPage({ params }: { params: { token: string } }) {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] text-slate-900 dark:text-white flex flex-col items-center justify-center p-6">
-        <Loader2 className="w-8 h-8 animate-spin text-[#046A38] mb-3" />
         <span className="font-mono text-xs text-slate-500 dark:text-navy-400 uppercase tracking-wider">
           Verifying Appointment Completion...
         </span>

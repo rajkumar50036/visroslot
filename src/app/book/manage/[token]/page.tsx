@@ -224,7 +224,6 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
   if (loading) {
     return (
       <div className="min-h-screen bg-[#043D2E] text-white flex flex-col items-center justify-center p-6">
-        <Loader2 className="w-8 h-8 animate-spin text-[#046A38] mb-3" />
         <span className="font-mono text-xs uppercase text-slate-300">
           Validating Security Token...
         </span>

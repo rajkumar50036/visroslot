@@ -245,7 +245,6 @@ export default function AdminLegalManagementPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAF9F6] flex flex-col items-center justify-center gap-3 text-slate-600">
-        <Loader2 className="w-8 h-8 animate-spin text-[#046A38]" />
         <span className="font-mono text-xs">Loading Admin Legal &amp; DPDP Management Centre...</span>
       </div>
     );

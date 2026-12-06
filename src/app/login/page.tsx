@@ -57,7 +57,6 @@ function LoginGateWrapper() {
   if (checking) {
     return (
       <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex flex-col items-center justify-center gap-3">
-        <Loader2 className="w-8 h-8 animate-spin text-[#046A38]" />
         <span className="font-mono text-xs text-[#404944] dark:text-[#D8DED8]">
           Signing you in...
         </span>
@@ -73,7 +72,6 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex flex-col items-center justify-center p-6 text-center space-y-4">
-          <Loader2 className="w-8 h-8 animate-spin text-[#046A38]" />
           <div className="space-y-1">
             <h1 className="font-display text-xl font-bold text-[#10251D] dark:text-white">
               Sign in to VISROSLOT

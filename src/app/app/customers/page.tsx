@@ -190,7 +190,6 @@ export default function CustomersPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[480px] text-slate-500 dark:text-navy-400">
-        <Loader2 className="w-8 h-8 animate-spin text-[#046A38] mb-3" />
         <span className="font-mono text-xs">Loading customer directory...</span>
       </div>
     );

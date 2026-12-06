@@ -342,7 +342,6 @@ export default function AppointmentsPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[500px] text-slate-500">
-        <Loader2 className="w-8 h-8 animate-spin text-[#C49A46] mb-3" />
         <span className="font-mono text-xs">Loading live appointment records from Firestore...</span>
       </div>
     );

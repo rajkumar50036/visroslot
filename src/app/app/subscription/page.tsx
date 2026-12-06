@@ -51,8 +51,6 @@ function SubscriptionContent() {
   const [paymentErrorMessage, setPaymentErrorMessage] = useState<string | null>(null);
 
   const [syncingMandate, setSyncingMandate] = useState(false);
-  const [verifyingPayment, setVerifyingPayment] = useState(false);
-  const [bookingLinkCopied, setBookingLinkCopied] = useState(false);
   const [entitlements, setEntitlements] = useState<PlanEntitlements | null>(null);
   const [mandateSyncMsg, setMandateSyncMsg] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -521,35 +519,6 @@ function SubscriptionContent() {
     }
   }, [autoPlan, loading, isPaymentVerifiedActive, currentPlan]);
 
-  const handleVerifyPaymentAndSync = async () => {
-    setVerifyingPayment(true);
-    setMandateSyncMsg(null);
-    try {
-      const ctxRes = await authFetch("/api/business/context?verify=1", { cache: "no-store" });
-      if (ctxRes.ok) {
-        const ctxJson = await ctxRes.json().catch(() => null);
-        if (ctxJson?.business) setBusiness(ctxJson.business);
-        if (ctxJson?.subscription) setSubscription(ctxJson.subscription);
-        if (ctxJson?.entitlements) setEntitlements(ctxJson.entitlements);
-      }
-      if (business?.id) {
-        await authFetch("/api/subscription/sync-mandate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ businessId: business.id }),
-        }).catch(() => null);
-      }
-      await loadBillingWorkspace();
-      setPaymentSuccessMessage(
-        "Payment verified. Plan features and your public booking link status are up to date."
-      );
-    } catch {
-      setPaymentErrorMessage("Could not verify payment status right now. Please try again.");
-    } finally {
-      setVerifyingPayment(false);
-    }
-  };
-
   const handleSyncMandate = async () => {
     if (!business?.id) return;
     setSyncingMandate(true);
@@ -655,7 +624,6 @@ function SubscriptionContent() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[450px] text-[#161B18]/60 dark:text-[#FAF9F6]/60">
-        <Loader2 className="w-8 h-8 animate-spin text-[#123C30] dark:text-[#C6A15B] mb-3" />
         <span className="text-sm font-medium">Loading billing &amp; AutoPay settings...</span>
       </div>
     );
@@ -1065,116 +1033,6 @@ function SubscriptionContent() {
         </div>
       )}
 
-      {/* Payment & Plan Verification + Feature & Public Link Unlock Card */}
-      <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] shadow-xs space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-[#046A38] dark:text-[#9EF6B6]" />
-              <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
-                Payment Verification &amp; Unlocked Plan Features
-              </h3>
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                  isPublicLinkUnlocked
-                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                    : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-                }`}
-              >
-                {isPublicLinkUnlocked ? "Verified & Unlocked" : "Verification Needed"}
-              </span>
-            </div>
-            <p className="text-sm text-[#161B18]/70 dark:text-[#FAF9F6]/70">
-              {isPaymentVerifiedActive
-                ? `Your ${planName} payment is verified until ${renewalFormatted}. All plan features and your public booking page are unlocked — no repeat payment is needed.`
-                : isWithinActiveTrial
-                ? "Your 7-day trial is active and your public booking link is unlocked."
-                : "Verify your payment or activate a plan to unlock your booking workspace and public booking link."}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleVerifyPaymentAndSync}
-            disabled={verifyingPayment}
-            className="px-4 py-2 rounded-lg bg-[#046A38] hover:bg-[#03542C] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${verifyingPayment ? "animate-spin" : ""}`} />
-            <span>{verifyingPayment ? "Verifying..." : "Verify Payment"}</span>
-          </button>
-        </div>
-
-        {/* Unlocked Features Checklist */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] flex items-center gap-2">
-            <CheckCircle2 className={`w-4 h-4 shrink-0 ${isPublicLinkUnlocked ? "text-emerald-600" : "text-slate-400"}`} />
-            <span>{isBusinessPlan ? "Unlimited Monthly Bookings" : "300 Bookings / Month"}</span>
-          </div>
-          <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] flex items-center gap-2">
-            <CheckCircle2 className={`w-4 h-4 shrink-0 ${isPublicLinkUnlocked ? "text-emerald-600" : "text-slate-400"}`} />
-            <span>{isFounder ? "Unlimited Staff" : isBusinessPlan ? "Up to 10 Staff Members" : "Up to 3 Staff Members"}</span>
-          </div>
-          <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] flex items-center gap-2">
-            <CheckCircle2 className={`w-4 h-4 shrink-0 ${isPublicLinkUnlocked ? "text-emerald-600" : "text-slate-400"}`} />
-            <span>Public Booking Link &amp; QR</span>
-          </div>
-          <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] flex items-center gap-2">
-            <CheckCircle2
-              className={`w-4 h-4 shrink-0 ${
-                isPublicLinkUnlocked && (isBusinessPlan || isFounder) ? "text-emerald-600" : isPublicLinkUnlocked ? "text-emerald-600" : "text-slate-400"
-              }`}
-            />
-            <span>{isBusinessPlan || isFounder ? "CRM & Advanced Analytics" : "Customer CRM & Calendar"}</span>
-          </div>
-        </div>
-
-        {/* Public Booking Link Status Strip */}
-        {business?.slug && (
-          <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#046A38] dark:text-[#9EF6B6]">
-                <Unlock className="w-3.5 h-3.5" />
-                <span>
-                  {isPublicLinkUnlocked ? "Public Booking Link Unlocked" : "Public Booking Link Paused"}
-                </span>
-              </div>
-              <div className="font-mono text-xs text-[#161B18] dark:text-white truncate mt-1">
-                {typeof window !== "undefined"
-                  ? `${window.location.origin}/book/${business.slug}`
-                  : `https://visroslot.pages.dev/book/${business.slug}`}
-              </div>
-            </div>
-            {isPublicLinkUnlocked && (
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const url =
-                      typeof window !== "undefined"
-                        ? `${window.location.origin}/book/${business.slug}`
-                        : `https://visroslot.pages.dev/book/${business.slug}`;
-                    navigator.clipboard?.writeText(url);
-                    setBookingLinkCopied(true);
-                    setTimeout(() => setBookingLinkCopied(false), 2000);
-                  }}
-                  className="px-3 py-2 rounded-lg bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>{bookingLinkCopied ? "Copied!" : "Copy URL"}</span>
-                </button>
-                <Link
-                  href={`/book/${business.slug}`}
-                  target="_blank"
-                  className="px-3 py-2 rounded-lg bg-[#C6A15B] text-[#161B18] text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <span>Open Booking Link</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
       {/* Change Plan / Renewal Catalog */}
       <div id="plans" className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1184,7 +1042,7 @@ function SubscriptionContent() {
             </h2>
             <p className="text-sm text-[#161B18]/70 dark:text-[#FAF9F6]/70">
               {isPaymentVerifiedActive
-                ? "Your payment is already verified. No payment is needed for your active plan."
+                ? "Your active plan features and public booking link are unlocked by server verification."
                 : "Direct Razorpay checkout. Upgrading from Starter applies automatic credit."}
             </p>
           </div>
@@ -1257,7 +1115,7 @@ function SubscriptionContent() {
             {isPaymentVerifiedActive && isProfessionalPlan ? (
               <div className="w-full py-3 px-5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 font-semibold text-sm flex items-center justify-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Active Current Plan • Verified Until {renewalFormatted}</span>
+                <span>Active Current Plan • Renews {renewalFormatted}</span>
               </div>
             ) : isPaymentVerifiedActive && isBusinessPlan ? (
               <div className="w-full py-3 px-5 rounded-lg bg-[#FAF9F6] dark:bg-[#0D1412] border border-[#E6EBE5] dark:border-[#243630] text-[#161B18]/75 dark:text-[#FAF9F6]/75 font-semibold text-sm flex items-center justify-center gap-2">
@@ -1334,7 +1192,7 @@ function SubscriptionContent() {
             {isPaymentVerifiedActive && isBusinessPlan ? (
               <div className="w-full py-3 px-5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 font-semibold text-sm flex items-center justify-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Active Current Plan • Verified Until {renewalFormatted}</span>
+                <span>Active Current Plan • Renews {renewalFormatted}</span>
               </div>
             ) : (
               <button
@@ -1573,7 +1431,9 @@ export default function SubscriptionPage() {
     <Suspense
       fallback={
         <div className="flex items-center justify-center min-h-[400px]">
-          <Loader2 className="w-8 h-8 animate-spin text-[#123C30]" />
+          <span className="text-sm font-medium text-[#161B18]/60 dark:text-[#FAF9F6]/60">
+            Loading subscription details...
+          </span>
         </div>
       }
     >

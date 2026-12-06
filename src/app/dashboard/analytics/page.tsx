@@ -287,7 +287,6 @@ export default function AnalyticsPage() {
           
           {loading ? (
             <div className="py-24 text-center space-y-3">
-              <Loader2 className="w-8 h-8 animate-spin text-[#E75A32] mx-auto" />
               <p className="text-xs font-mono text-[#77736D]">Calculating real-time analytics from database records...</p>
             </div>
           ) : (

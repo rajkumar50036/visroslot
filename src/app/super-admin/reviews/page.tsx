@@ -117,7 +117,6 @@ export default function SuperAdminReviewsPage() {
       {/* Moderation Queue */}
       {loading ? (
         <div className="py-20 text-center text-slate-400 dark:text-navy-500 space-y-2">
-          <Loader2 className="w-8 h-8 animate-spin text-[#C49A46] mx-auto" />
           <span className="font-mono text-xs">Loading reported reviews...</span>
         </div>
       ) : reviews.length === 0 ? (

@@ -545,15 +545,14 @@ function AdminMessagesInboxContent() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        {isUnread && (
-                          <span
-                            className="w-2 h-2 rounded-full bg-[#046A38] shrink-0"
-                            title="Unread"
-                          />
-                        )}
                         <span className="text-sm font-semibold text-[#202923] truncate">
                           {item.customer_name}
                         </span>
+                        {isUnread && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EBF4EE] text-[#046A38] shrink-0">
+                            Unread
+                          </span>
+                        )}
                         {item.status === "NEW" && (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#046A38] text-white shrink-0">
                             New

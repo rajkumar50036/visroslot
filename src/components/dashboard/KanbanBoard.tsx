@@ -253,7 +253,6 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       <div className="flex flex-col bg-[#eff4ff]/60 rounded-xl border border-[#c3c6d7]/60 overflow-hidden shadow-sm">
         <div className="p-3 bg-white border-b border-[#c3c6d7]/60 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
             <span className="font-bold text-sm text-[#0b1c30]">READY FOR SERVING</span>
           </div>
           <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">

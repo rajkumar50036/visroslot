@@ -212,7 +212,6 @@ export default function CustomerProfilePage() {
       <div className="min-h-screen flex flex-col justify-between bg-[#FAF9F3] dark:bg-[#10251D] text-[#10251D] dark:text-[#FFFFFF]">
         <Navbar />
         <div className="flex flex-col items-center justify-center py-32">
-          <Loader2 className="w-8 h-8 animate-spin text-[#046A38] mb-3" />
           <span className="font-mono text-xs text-[#707974]">Loading your profile...</span>
         </div>
         <Footer />

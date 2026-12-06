@@ -68,7 +68,6 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
   if (isAuthorized === null) {
     return (
       <div className="min-h-screen bg-navy-950 text-white flex flex-col items-center justify-center p-6">
-        <Loader2 className="w-8 h-8 animate-spin text-gold-400 mb-3" />
         <span className="font-mono text-xs uppercase text-navy-300">
           Verifying Founder Authority...
         </span>

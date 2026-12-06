@@ -220,7 +220,6 @@ export function Sidebar() {
           <Link href="/" className="flex flex-col gap-1.5 pb-3 border-b border-[#262626] group">
             <SlotoraLogo variant="light" size="sm" />
             <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#C8E56A] animate-pulse"></span>
               <span className="text-[11px] text-[#A39E93] font-medium truncate font-mono">
                 {businessName}
               </span>

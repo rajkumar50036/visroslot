@@ -473,8 +473,7 @@ export default function SuperAdminSubscriptionsPage() {
           ))}
         </div>
         {loading ? (
-          <div className="py-12 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-            <Loader2 className="w-4 h-4 animate-spin text-[#046A38]" />
+          <div className="py-12 text-center text-xs text-slate-400">
             <span>Loading active subscriptions from Firestore...</span>
           </div>
         ) : subscriptions.length === 0 ? (

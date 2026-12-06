@@ -289,7 +289,6 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
               </div>
               <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-navy-900">
                 <div className="flex items-center gap-1.5 truncate">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#046A38]"></span>
                   <span className="text-[11px] text-slate-900 dark:text-navy-200 font-bold truncate font-mono">
                     {businessName}
                   </span>
@@ -307,7 +306,6 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
               <div className="p-3 rounded-xl bg-[#DDF3E5]/50 dark:bg-navy-900/90 border border-[#046A38]/25 space-y-2">
                 <div className="flex items-center justify-between text-[11px] font-mono tracking-wider uppercase text-[#046A38] dark:text-emerald-400">
                   <span className="flex items-center gap-1.5 font-bold">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#046A38]"></span>
                     Public Link Unlocked
                   </span>
                   {businessSlug && (

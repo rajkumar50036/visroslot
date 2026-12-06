@@ -9,6 +9,7 @@ import { Menu, LayoutDashboard, CalendarCheck2, CalendarDays, Layers, MoreHorizo
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { BackNavButton } from "@/components/navigation/BackNavButton";
 import { RealtimeAppointmentAlerts } from "@/components/dashboard/RealtimeAppointmentAlerts";
+import { HtmlFeedbackWidget } from "@/components/feedback/HtmlFeedbackWidget";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { authFetch, syncServerSessionCookie } from "@/lib/auth/clientAuthFetch";
 import { collection, query, where, getDocs, doc, getDoc } from "firebase/firestore";
@@ -140,6 +141,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
       {/* Real-time Web Audio Booking Chime and In-App Alert for Owner */}
       {businessId && <RealtimeAppointmentAlerts businessId={businessId} />}
+      <HtmlFeedbackWidget />
     </div>
   );
 }

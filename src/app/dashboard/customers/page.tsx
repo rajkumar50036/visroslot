@@ -132,7 +132,6 @@ export default function CustomersPage() {
           <div className="bg-white rounded-2xl border border-[#DCD8CF] shadow-xs overflow-hidden">
             {loading ? (
               <div className="py-20 text-center space-y-3">
-                <Loader2 className="w-7 h-7 animate-spin text-[#E75A32] mx-auto" />
                 <p className="text-xs font-mono text-[#77736D]">Loading customer records from database...</p>
               </div>
             ) : filteredCustomers.length === 0 ? (

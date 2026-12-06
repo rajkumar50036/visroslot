@@ -105,7 +105,7 @@ export function resolvePlanEntitlements(params: {
     isLifetimeFree || params.hasPaymentVerified || isActive
   );
   const publicBookingUnlocked = Boolean(
-    isLifetimeFree || (!isManuallyPaused && !isExpired && (isActive || isTrial))
+    isLifetimeFree || (!isManuallyPaused && !isExpired && (hasPaymentVerified || isTrial) && (isActive || isTrial))
   );
 
   return {
@@ -432,8 +432,22 @@ export async function verifyAndSyncBusinessPaymentState(params: {
       resolvedSubSt === "TRIAL"
   );
 
+  const hasPaidEvidence = Boolean(
+    latestPay !== null ||
+      sub?.payment_verification_status === "verified" ||
+      sub?.razorpay_payment_id ||
+      sub?.razorpay_subscription_id ||
+      sub?.razorpaySubscriptionId ||
+      sub?.payment_id ||
+      Number(sub?.paid_amount || 0) >= 499 ||
+      (sub && (resolvedSubSt === "ACTIVE" || resolvedSubSt === "AUTHENTICATED") && !isTrialCandidate) ||
+      businessRaw?.payment_verified === true ||
+      businessRaw?.paymentVerified === true
+  );
+
   const isActivePaidSub = Boolean(
-    (resolvedSubSt === "ACTIVE" || resolvedSubSt === "AUTHENTICATED") &&
+    hasPaidEvidence &&
+      (resolvedSubSt === "ACTIVE" || resolvedSubSt === "AUTHENTICATED") &&
       (latestFutureExpiryIso !== null || expIsoCandidates.length === 0)
   );
 

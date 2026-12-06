@@ -127,8 +127,7 @@ export default function SuperAdminBusinessesPage() {
 
       <div className="p-6 rounded-3xl bg-white dark:bg-[#101A2B] border border-slate-200/80 dark:border-navy-800 shadow-xs">
         {loading ? (
-          <div className="py-12 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-            <Loader2 className="w-4 h-4 animate-spin text-[#C49A46]" />
+          <div className="py-12 text-center text-xs text-slate-400">
             <span>Loading registered businesses...</span>
           </div>
         ) : filtered.length === 0 ? (

@@ -37,7 +37,7 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
           <div className="absolute top-3 right-3 bg-white/95 backdrop-blur-sm p-1 rounded shadow">
             {item.is_veg ? (
               <div className="w-4 h-4 border border-[#006b2c] flex items-center justify-center rounded-[3px]">
-                <div className="w-2 h-2 bg-[#006b2c] rounded-full"></div>
+                <span className="text-[8px] font-bold text-[#006b2c]">V</span>
               </div>
             ) : (
               <div className="w-4 h-4 border border-[#ba1a1a] flex items-center justify-center rounded-[3px]">

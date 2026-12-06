@@ -14,10 +14,6 @@ export const TopBar: React.FC<TopBarProps> = ({ tableNumber, onCallWaiter }) => 
       <div className="flex items-center gap-2">
         <Utensils className="w-5 h-5 text-[#a33900]" />
         <span className="font-bold text-lg text-[#1e1b19]">Table {tableNumber}</span>
-        <span className="relative flex h-2.5 w-2.5 ml-1">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#006b2c] opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#006b2c]"></span>
-        </span>
       </div>
       <div className="flex items-center gap-2">
         <button

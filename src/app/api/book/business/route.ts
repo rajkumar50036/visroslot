@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { checkBusinessBookingQuota } from "@/lib/subscription/quota";
 import { verifyPostTrialDeductionAndEnforcePause } from "@/lib/subscription/autopayLifecycle";
+import { findLatestVerifiedCommercialPayment } from "@/lib/subscription/planEntitlements";
 import {
   findBusinessBySlugRest,
   fetchCollectionRest,
@@ -610,25 +611,60 @@ export async function GET(request: Request) {
       );
     }
 
-    // RULE 2: Direct Access Mode (Payment Gateway Removed)
-    const isTestAccess =
-      bData.payment_verified === true ||
-      bData.paymentVerified === true ||
-      bData.onboarding_complete === true ||
-      bData.profileCompleted === true ||
-      bData.sharingLinkUnlocked === true ||
-      bData.sharing_link_unlocked === true ||
-      Boolean(bData.name) ||
-      bData.plan === "test-access";
+    // RULE 2: Backend payment & trial verification before unlocking the public booking link
+    let hasBackendVerifiedPayment = Boolean(
+      subResult.isPaid ||
+        bData.payment_verified === true ||
+        bData.paymentVerified === true ||
+        bData.plan === "test-access"
+    );
+
+    if (!hasBackendVerifiedPayment && !inActiveTrialWindow && !isFounder && !bData.lifetime_free) {
+      const latestVerifiedPay = await findLatestVerifiedCommercialPayment(db, {
+        businessId: busDoc.id,
+        userId: bData.owner_id || null,
+      }).catch(() => null);
+
+      if (latestVerifiedPay?.created_at) {
+        const cycleDays =
+          String(latestVerifiedPay.billing_period || latestVerifiedPay.billing_cycle || "").toLowerCase() === "yearly"
+            ? 365
+            : 30;
+        const payTime = new Date(latestVerifiedPay.created_at).getTime();
+        if (Number.isFinite(payTime) && payTime + cycleDays * 86400 * 1000 > Date.now()) {
+          hasBackendVerifiedPayment = true;
+          const nextValidIso = new Date(payTime + cycleDays * 86400 * 1000).toISOString();
+          db.collection("businesses")
+            .doc(busDoc.id)
+            .set(
+              {
+                payment_verified: true,
+                paymentVerified: true,
+                sharing_link_unlocked: true,
+                sharingLinkUnlocked: true,
+                subscription_status: "active",
+                subscriptionStatus: "ACTIVE",
+                publicBookingStatus: "ACTIVE",
+                publicBookingPauseReason: null,
+                paid_through_date: nextValidIso,
+                subscription_expires_at: nextValidIso,
+                updated_at: new Date().toISOString(),
+              },
+              { merge: true }
+            )
+            .catch(() => {});
+        }
+      }
+    }
 
     const isTrialActive = subResult.isTrial && !(quotaCheck as any)?.isQuotaReached && !isBusExpired;
-    if (!subResult.isPaid && !isTrialActive && !isTestAccess && !isFounder && !bData.lifetime_free) {
+    if (!hasBackendVerifiedPayment && !inActiveTrialWindow && !isTrialActive && !isFounder && !bData.lifetime_free) {
       return NextResponse.json(
         {
           error: "BOOKINGS_PAUSED",
           heading: "Bookings Temporarily Unavailable",
           message:
-            "This business's booking service is temporarily paused. Please contact the business directly.",
+            "This business's booking service requires an active plan or trial. Please contact the business directly.",
           isInactive: true,
           isUnpaid: true,
           isPaused: true,

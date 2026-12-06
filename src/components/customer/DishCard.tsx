@@ -42,7 +42,7 @@ export const DishCard: React.FC<DishCardProps> = ({
           {/* Veg / Non-veg Badge */}
           {item.is_veg ? (
             <div className="w-3.5 h-3.5 border border-[#006b2c] flex items-center justify-center rounded-[3px]">
-              <div className="w-1.5 h-1.5 bg-[#006b2c] rounded-full"></div>
+              <span className="text-[8px] font-bold text-[#006b2c]">V</span>
             </div>
           ) : (
             <div className="w-3.5 h-3.5 border border-[#ba1a1a] flex items-center justify-center rounded-[3px]">

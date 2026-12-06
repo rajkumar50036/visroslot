@@ -362,7 +362,6 @@ export default function OwnerReviewsPage() {
       <div className="space-y-4">
         {loading ? (
           <div className="py-16 text-center text-slate-400 dark:text-navy-500 space-y-2">
-            <Loader2 className="w-8 h-8 animate-spin text-[#C49A46] mx-auto" />
             <span className="font-mono text-xs">Loading customer reviews from Firestore...</span>
           </div>
         ) : reviews.length === 0 ? (

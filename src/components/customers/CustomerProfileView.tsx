@@ -316,7 +316,6 @@ export function CustomerProfileView({
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-slate-500 dark:text-slate-400">
-        <Loader2 className="w-7 h-7 animate-spin text-[#046A38] mb-2" />
         <span className="font-mono text-xs">Loading customer profile &amp; history...</span>
       </div>
     );

@@ -33,6 +33,7 @@ declare global {
 export const APP_SHELL_SESSION_KEY = "visroslot_installed_app";
 export const APP_SHELL_LOCAL_KEY = "visroslot_installed_shell";
 export const APP_SHELL_COOKIE_NAME = "visroslot_shell";
+export const RELOADED_WEB_VERSION_KEY = "visroslot_reloaded_web_version";
 export const STORED_WEB_VERSION_KEY = "visroslot_web_version";
 export const STORED_RELEASE_ID_KEY = "visroslot_release_id";
 export const DISMISSED_MAJOR_UPDATE_KEY = "visroslot_dismissed_major_release";
@@ -114,7 +115,7 @@ export function detectInstalledShellType(): "web" | "pc" | "android" {
     Boolean(window.Capacitor) ||
     window.Capacitor?.isNativePlatform?.() ||
     /VisroSlotAndroid/i.test(ua) ||
-    (/Android/i.test(ua) && /;\s*wv\)/i.test(ua)) ||
+    (/Android/i.test(ua) && (/;\s*wv\)/i.test(ua) || /\bwv\b/i.test(ua) || /\bVersion\/\d+\.\d+/i.test(ua))) ||
     (typeof document !== "undefined" && document.referrer.toLowerCase().startsWith("android-app://"))
   ) {
     persistDetectedShell("android");
@@ -237,13 +238,22 @@ export function PwaRegistrar() {
           window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
           swReg?.update().catch(() => {});
           if ("caches" in window) {
-            window.caches
+            await window.caches
               .keys()
               .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {}))))
               .catch(() => {});
           }
           setUpdateAvailable(null);
           window.dispatchEvent(new CustomEvent("visroslot-update-synced", { detail: data }));
+
+          // Inside APK/EXE shells, silently refresh cached HTML/JS once per webVersion (no popup)
+          if (detectInstalledAppContext() && prevVer !== serverVer) {
+            const alreadyReloadedVer = window.sessionStorage.getItem(RELOADED_WEB_VERSION_KEY);
+            if (alreadyReloadedVer !== serverVer) {
+              window.sessionStorage.setItem(RELOADED_WEB_VERSION_KEY, serverVer);
+              window.location.reload();
+            }
+          }
           return;
         }
 

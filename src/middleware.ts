@@ -177,6 +177,8 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     "/super-admin/:path*",
+    "/admin/legal",
+    "/admin/legal/:path*",
     "/platform/:path*",
     "/dashboard/:path*",
     "/app/:path*",

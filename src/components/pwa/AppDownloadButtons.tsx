@@ -120,10 +120,10 @@ export function AppDownloadButtons({
           download="visroslot.exe"
           className={buttonClass}
           data-testid="download-pc-btn"
-          title="Download VISROSLOT PC Installer (1.8 MB .exe) — installs to Desktop & Start Menu with auto-updates"
+          title="Download VISROSLOT for PC (.exe)"
         >
           <Monitor className={`w-4 h-4 shrink-0 ${iconAccent}`} />
-          <span>Download for PC (1.8 MB)</span>
+          <span>Download for PC</span>
           <Download className="w-3.5 h-3.5 opacity-70" />
         </a>
 
@@ -132,25 +132,19 @@ export function AppDownloadButtons({
           download="visroslot.apk"
           className={buttonClass}
           data-testid="download-android-btn"
-          title="Download VISROSLOT Android App (2.4 MB .apk) with live updates"
+          title="Download VISROSLOT for Android (.apk)"
         >
           <AndroidIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
-          <span>Download for Android (2.4 MB)</span>
+          <span>Download for Android</span>
           <Download className="w-3.5 h-3.5 opacity-70" />
         </a>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#66736A] dark:text-[#A6B5AD]">
-        <button
-          type="button"
-          onClick={() => handleInstallClick("pc")}
-          className="underline underline-offset-2 hover:text-[#046A38] dark:hover:text-[#C6A15B] cursor-pointer"
-          aria-keyshortcuts="Alt+H"
-        >
-          Or add instant Browser Home Shortcut (Alt+H)
-        </button>
-        {subtitle && <span className="opacity-80">· {subtitle}</span>}
-      </div>
+      {subtitle && (
+        <div className="flex items-center justify-center text-xs text-[#66736A] dark:text-[#A6B5AD]">
+          <span className="opacity-80">{subtitle}</span>
+        </div>
+      )}
 
       {guidePlatform && (
         <div

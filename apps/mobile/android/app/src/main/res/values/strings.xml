@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">VISRO SLOT</string>
+    <string name="title_activity_main">VISRO SLOT</string>
+    <string name="package_name">com.visroslot.app</string>
+    <string name="custom_url_scheme">com.visroslot.app</string>
+</resources>

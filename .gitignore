@@ -41,3 +41,16 @@ demo_*.png
 
 .vercel
 .env*
+
+# Native Mobile (Capacitor Android) & Desktop (Electron) build outputs & signing keys
+apps/mobile/node_modules/
+apps/mobile/android/.gradle/
+apps/mobile/android/app/build/
+apps/mobile/android/build/
+apps/desktop/node_modules/
+apps/desktop/dist/
+dist-releases/
+*.jks
+*.keystore
+*.pfx
+keystore.properties

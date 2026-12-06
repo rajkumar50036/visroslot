@@ -1,0 +1,42 @@
+{
+  "appId": "com.visroslot.app",
+  "appName": "VISRO SLOT",
+  "webDir": "www",
+  "server": {
+    "url": "https://visroslot.pages.dev",
+    "androidScheme": "https",
+    "errorPath": "offline.html",
+    "allowNavigation": [
+      "visroslot.pages.dev",
+      "*.visroslot.pages.dev",
+      "app.visroslot.workers.dev",
+      "visroslot.firebaseapp.com",
+      "accounts.google.com",
+      "*.google.com",
+      "api.razorpay.com",
+      "checkout.razorpay.com",
+      "*.razorpay.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false,
+    "appendUserAgent": "VisroSlotAndroid/2.2.0"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1600,
+      "launchAutoHide": true,
+      "backgroundColor": "#043D2E",
+      "androidScaleType": "CENTER_INSIDE",
+      "showSpinner": false,
+      "splashFullScreen": true,
+      "splashImmersive": true
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#043D2E"
+    }
+  }
+}

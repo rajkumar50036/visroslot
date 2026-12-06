@@ -11,6 +11,16 @@ export interface BeforeInstallPromptEvent extends Event {
 declare global {
   interface Window {
     __visroslotInstallPrompt?: BeforeInstallPromptEvent | null;
+    visroDesktop?: {
+      getAppInfo?: () => Promise<{ platform: string; version: string; appName: string }>;
+      checkNetwork?: () => Promise<{ online: boolean }>;
+      notify?: (payload: { title: string; body: string }) => Promise<boolean>;
+      retryConnection?: () => Promise<void>;
+    };
+    Capacitor?: {
+      isNativePlatform?: () => boolean;
+      getPlatform?: () => string;
+    };
   }
 }
 
@@ -39,6 +49,20 @@ export function detectInstalledAppContext(): boolean {
     }
   } catch {
     // Ignore storage access restrictions cleanly
+  }
+
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  if (window.visroDesktop || /VisroSlotDesktop/i.test(ua)) {
+    try {
+      window.sessionStorage.setItem(APP_SHELL_SESSION_KEY, "pc");
+    } catch {}
+    return true;
+  }
+  if (window.Capacitor?.isNativePlatform?.() || /VisroSlotAndroid/i.test(ua)) {
+    try {
+      window.sessionStorage.setItem(APP_SHELL_SESSION_KEY, "android");
+    } catch {}
+    return true;
   }
 
   const standalone =
@@ -135,20 +159,20 @@ export function PwaRegistrar() {
               notes,
             });
 
-            if (
-              lastNotifiedReleaseId !== serverReleaseId &&
-              "Notification" in window &&
-              Notification.permission === "granted"
-            ) {
+            if (lastNotifiedReleaseId !== serverReleaseId) {
               lastNotifiedReleaseId = serverReleaseId;
-              try {
-                new Notification(title, {
-                  body: notes,
-                  icon: "/assets/visroslot-logo.png",
-                  tag: `visro-update-${serverReleaseId}`,
-                });
-              } catch {
-                // Ignore Notification errors on restricted WebViews
+              if (window.visroDesktop?.notify) {
+                window.visroDesktop.notify({ title, body: notes }).catch(() => {});
+              } else if ("Notification" in window && Notification.permission === "granted") {
+                try {
+                  new Notification(title, {
+                    body: notes,
+                    icon: "/assets/visroslot-logo.png",
+                    tag: `visro-update-${serverReleaseId}`,
+                  });
+                } catch {
+                  // Ignore Notification errors on restricted WebViews
+                }
               }
             }
           }

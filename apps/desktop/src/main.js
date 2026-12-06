@@ -1,0 +1,179 @@
+const { app, BrowserWindow, ipcMain, Menu, net, Notification, shell } = require("electron");
+const path = require("path");
+
+const PROD_ORIGIN = "https://visroslot.pages.dev";
+const INITIAL_URL = `${PROD_ORIGIN}/?app=pc`;
+
+const TRUSTED_HOST_PATTERNS = [
+  "visroslot.pages.dev",
+  ".visroslot.pages.dev",
+  "app.visroslot.workers.dev",
+  "visroslot.firebaseapp.com",
+  "accounts.google.com",
+  "apis.google.com",
+  "api.razorpay.com",
+  "checkout.razorpay.com",
+];
+
+function isTrustedOrigin(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return TRUSTED_HOST_PATTERNS.some((pattern) =>
+      pattern.startsWith(".") ? host.endsWith(pattern) || host === pattern.slice(1) : host === pattern
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isSafeExternalUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    return ["https:", "mailto:", "tel:"].includes(parsed.protocol);
+  } catch {
+    return false;
+  }
+}
+
+let mainWindow = null;
+
+function createMainWindow() {
+  const iconPath = path.join(__dirname, "..", "assets", "icon.ico");
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 380,
+    minHeight: 600,
+    title: "VISRO SLOT",
+    icon: iconPath,
+    backgroundColor: "#FAF9F3",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      partition: "persist:visroslot",
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+    },
+  });
+
+  const baseUa = mainWindow.webContents.getUserAgent();
+  mainWindow.webContents.setUserAgent(`${baseUa} VisroSlotDesktop/${app.getVersion()}`);
+
+  // Restrict navigation strictly to trusted application origins
+  mainWindow.webContents.on("will-navigate", (event, targetUrl) => {
+    if (targetUrl.startsWith("file://") && targetUrl.endsWith("offline.html")) {
+      return;
+    }
+    if (!isTrustedOrigin(targetUrl)) {
+      event.preventDefault();
+      if (isSafeExternalUrl(targetUrl)) {
+        shell.openExternal(targetUrl).catch(() => {});
+      }
+    }
+  });
+
+  // Allow trusted auth / checkout popups (Google Sign-In / Razorpay), open external links in browser
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isTrustedOrigin(url)) {
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          parent: mainWindow,
+          width: 520,
+          height: 700,
+          autoHideMenuBar: true,
+          webPreferences: {
+            partition: "persist:visroslot",
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+            webSecurity: true,
+          },
+        },
+      };
+    }
+    if (isSafeExternalUrl(url)) {
+      shell.openExternal(url).catch(() => {});
+    }
+    return { action: "deny" };
+  });
+
+  // Display clean offline / network error screen instead of Chromium error page
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, _desc, _validatedUrl, isMainFrame) => {
+    if (isMainFrame && errorCode !== -3) {
+      mainWindow.loadFile(path.join(__dirname, "offline.html")).catch(() => {});
+    }
+  });
+
+  mainWindow.loadURL(INITIAL_URL).catch(() => {
+    mainWindow.loadFile(path.join(__dirname, "offline.html")).catch(() => {});
+  });
+}
+
+// Strict Single-Instance Lock
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.setAppUserModelId("com.visroslot.desktop");
+
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
+
+    // Validated IPC handlers
+    ipcMain.handle("visro:get-app-info", () => ({
+      platform: "pc",
+      version: app.getVersion(),
+      appName: "VISRO SLOT",
+    }));
+
+    ipcMain.handle("visro:check-network", () => ({
+      online: Boolean(net.isOnline()),
+    }));
+
+    ipcMain.handle("visro:notify", (_event, payload) => {
+      if (!payload || typeof payload !== "object") return false;
+      const title = String(payload.title || "VISRO SLOT").slice(0, 120);
+      const body = String(payload.body || "").slice(0, 300);
+      if (!title && !body) return false;
+      if (Notification.isSupported()) {
+        const toast = new Notification({
+          title,
+          body,
+          icon: path.join(__dirname, "..", "assets", "logo.png"),
+        });
+        toast.show();
+        return true;
+      }
+      return false;
+    });
+
+    ipcMain.handle("visro:retry-connection", async () => {
+      if (mainWindow) {
+        await mainWindow.loadURL(INITIAL_URL).catch(() => {});
+      }
+    });
+
+    createMainWindow();
+
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+    });
+  });
+
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") app.quit();
+  });
+}

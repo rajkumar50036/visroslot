@@ -8,6 +8,7 @@ import { InAppBrowserBreakout } from "@/components/browser/InAppBrowserBreakout"
 import { BrandLaunchSplash } from "@/components/brand/BrandLaunchSplash";
 import { PwaRegistrar } from "@/components/pwa/PwaRegistrar";
 import { CookieConsentBanner } from "@/components/legal/CookieConsentBanner";
+import { NativeAppBridge } from "@/components/pwa/NativeAppBridge";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -201,6 +202,7 @@ export default function RootLayout({
       <body className="antialiased min-h-screen bg-[#FAF9F6] text-[#161B18] dark:bg-[#0E1513] dark:text-[#F2F4F2] font-sans transition-colors duration-200 selection:bg-[#123C30] selection:text-white">
         <ThemeProvider>
           <PwaRegistrar />
+          <NativeAppBridge />
           <BrandLaunchSplash />
           <InAppBrowserBreakout />
           <GlobalDeploySignoutGuard />

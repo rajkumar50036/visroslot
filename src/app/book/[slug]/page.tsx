@@ -326,6 +326,12 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
     setSubmitting(true);
     setSubmitError(null);
 
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setSubmitError("You appear to be offline. Bookings require live server verification—please reconnect and retry.");
+      setSubmitting(false);
+      return;
+    }
+
     try {
       const res = await fetch("/api/book/appointment", {
         method: "POST",

@@ -638,7 +638,7 @@ export function PrivacyRequestsCentre() {
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>SMS Verified</span>
                           </span>
-                        ) : (
+                        ) : !isSessionEmailVerified ? (
                           <button
                             type="button"
                             disabled={sendingSmsOtp}
@@ -651,7 +651,7 @@ export function PrivacyRequestsCentre() {
                                 ? "Resend SMS"
                                 : "SMS OTP"}
                           </button>
-                        )}
+                        ) : null}
                       </div>
                     </div>
                     {otpSent && !(isSessionEmailVerified && !firebasePhoneConfirmation) && (

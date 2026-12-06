@@ -57,11 +57,11 @@ function mapFirebaseOtpError(err: any, channel: "phone" | "email"): string {
   const code = String(err?.code || "");
   if (code === "auth/operation-not-allowed") {
     return channel === "phone"
-      ? "Firebase Phone SMS OTP is not enabled in Firebase Console (Authentication -> Sign-in method -> Phone)."
-      : "Firebase Email Link sign-in is not enabled in Firebase Console (Authentication -> Sign-in method -> Email/Password -> Email link).";
+      ? "SMS OTP sign-in is not enabled on Firebase yet. Please verify with your signed-in account or Email verification."
+      : "Email link sign-in is not enabled on Firebase yet. Please sign in to verify.";
   }
   if (code === "auth/billing-not-enabled" || code === "auth/quota-exceeded") {
-    return "Firebase SMS quota/billing is not enabled in Firebase Console yet.";
+    return "SMS quota is unavailable right now. Please verify using your signed-in account or Email verification.";
   }
   if (code === "auth/invalid-phone-number") {
     return "Please enter a valid 10-digit Indian mobile number or international number with country code.";

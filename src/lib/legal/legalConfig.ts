@@ -509,9 +509,10 @@ export function getDefaultLegalDocuments(
     requiresReacceptance: false,
     sections: [
       {
-        heading: "1. Identity Verification Before Deletion",
+        heading: "1. How to Request Deletion & Verification",
         body: [
-          "Before executing data deletion, VISRO SLOT verifies your identity via an active signed-in session or 6-digit email OTP dispatched to your registered email address.",
+          "Submit an Erase Data request directly in the Privacy Rights Request Center (/privacy-requests) or email privacy@visroslot.com. Before executing data deletion, VISROSLOT verifies your identity via an active signed-in session or a 6-digit email OTP sent to your registered email address.",
+          "All verified deletion requests are acknowledged with a unique tracking ID within 24 hours and executed within 15 days.",
         ],
       },
       {

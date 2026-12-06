@@ -5,8 +5,8 @@ import Link from "next/link";
 import { Scissors, Stethoscope, Sparkles, Dumbbell, Briefcase, GraduationCap, Check, ArrowRight } from "lucide-react";
 
 export const metadata = {
-  title: "Solutions — VisroSlot",
-  description: "Made for salons, clinics, fitness studios, consultants, and tutors who work by appointment.",
+  title: "Solutions",
+  description: "Booking and staff scheduling for salons, clinics, fitness studios, consultants, and tutors.",
   alternates: { canonical: "/solutions" },
 };
 
@@ -25,7 +25,7 @@ export default function SolutionsPage() {
         "Keep track of client visit history and preferred services",
         "Printable QR code for reception and table displays",
       ],
-      plan: "Professional or Business",
+      plan: "Starter or Premium",
     },
     {
       id: "clinics",
@@ -40,7 +40,7 @@ export default function SolutionsPage() {
         "Collect patient contact information in one place",
         "Share booking link with patients via WhatsApp",
       ],
-      plan: "Business Plan",
+      plan: "Premium Plan",
     },
     {
       id: "fitness",
@@ -55,7 +55,7 @@ export default function SolutionsPage() {
         "Clients can reschedule easily if their schedule changes",
         "Track completed client sessions over time",
       ],
-      plan: "Professional or Business",
+      plan: "Starter or Premium",
     },
     {
       id: "consultants",
@@ -70,7 +70,7 @@ export default function SolutionsPage() {
         "Set minimum advance notice to avoid last-minute bookings",
         "Simple calendar view for your upcoming meetings",
       ],
-      plan: "Professional Plan",
+      plan: "Starter Plan",
     },
     {
       id: "tutors",
@@ -85,7 +85,7 @@ export default function SolutionsPage() {
         "Keep parents informed with clear booking confirmations",
         "View weekly lesson timetables at a glance",
       ],
-      plan: "Professional Plan",
+      plan: "Starter Plan",
     },
   ];
 
@@ -103,7 +103,7 @@ export default function SolutionsPage() {
             Made for businesses that work by appointment.
           </h1>
           <p className="mt-4 text-base sm:text-lg text-[#404944] dark:text-[#D8DED8] max-w-2xl mx-auto leading-relaxed">
-            VisroSlot is built for service businesses where organized scheduling, happy customers, and balanced staff workloads matter every day.
+            Booking and staff scheduling tailored for Indian service businesses.
           </p>
         </div>
 

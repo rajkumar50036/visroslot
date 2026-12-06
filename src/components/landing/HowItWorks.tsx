@@ -9,15 +9,15 @@ export default function HowItWorks() {
     {
       num: "01",
       badgeColor: "bg-[#10251D] text-[#FFFFFF]",
-      title: "Choose 7-Day Free Trial Plan",
-      description: "Pick Starter (₹499/mo) or Premium (₹999/mo). Test all booking features with a 7-day free trial.",
+      title: "Choose Starter or Premium",
+      description: "Pick Starter (₹499/mo) or Premium (₹999/mo). Eligible new businesses start with a 7-day trial (up to 10 trial appointments).",
       icon: CheckCircle2,
     },
     {
       num: "02",
       badgeColor: "bg-[#046A38] text-[#FFFFFF]",
-      title: "1-Click AutoPay Mandate Setup",
-      description: "Authorize your plan setup securely via Razorpay AutoPay. Recurring billing starts on Day 8 only.",
+      title: "AutoPay Mandate Verification",
+      description: "Authorize Razorpay AutoPay (₹2 verification token auto-refunded in 5–7 business days). Recurring billing starts on Day 8 unless cancelled beforehand.",
       icon: CreditCard,
     },
     {
@@ -38,10 +38,10 @@ export default function HowItWorks() {
             Rapid Deployment
           </span>
           <h2 className="font-display text-3xl sm:text-4xl md:text-5xl font-black text-[#10251D] dark:text-[#FFFFFF] tracking-tight">
-            Get your business organised in three simple steps.
+            Set up your booking link in three steps.
           </h2>
           <p className="text-base text-[#404944] dark:text-[#D8DED8] max-w-xl mx-auto leading-relaxed">
-            Set up your online appointment booking system in minutes with zero technical overhead.
+            Configure your business hours, add services, and start accepting online appointments.
           </p>
         </div>
 

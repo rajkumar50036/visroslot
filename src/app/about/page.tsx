@@ -6,9 +6,9 @@ import Link from "next/link";
 import { Phone, Mail, Instagram, ArrowRight, Heart, Shield, Sparkles } from "lucide-react";
 
 export const metadata = {
-  title: "About VisroSlot — Founded by Naitik Sharma",
+  title: "About",
   description:
-    "VisroSlot (Visro Slot) was founded by Naitik Sharma to make appointment booking, staff scheduling, and customer management simple for service businesses in India.",
+    "VISROSLOT was founded by Naitik Sharma to make online appointment booking, staff scheduling, and customer management simple for service businesses in India.",
   alternates: { canonical: "/about" },
 };
 
@@ -19,10 +19,10 @@ export default function AboutPage() {
     mainEntity: [
       {
         "@type": "Question",
-        name: "Who is the founder of VisroSlot?",
+        name: "Who is the founder of VISROSLOT?",
         acceptedAnswer: {
           "@type": "Answer",
-          text: "VisroSlot (also searched as Visro Slot) was founded by Naitik Sharma to help salons, clinics, spas, studios, and consultants automate online appointment scheduling and customer management.",
+          text: "VISROSLOT was founded by Naitik Sharma to help salons, clinics, spas, studios, and consultants automate online appointment scheduling and customer management.",
         },
       },
     ],
@@ -44,10 +44,10 @@ export default function AboutPage() {
               Our Story
             </span>
             <h1 className="font-display text-3xl sm:text-5xl font-black tracking-tight text-[#10251D] dark:text-[#FFFFFF] leading-tight">
-              VisroSlot was created to make appointment management easier for service businesses.
+              VISROSLOT helps service businesses manage bookings cleanly.
             </h1>
             <p className="text-base sm:text-lg text-[#404944] dark:text-[#D8DED8] max-w-2xl mx-auto leading-relaxed">
-              We build simple, dependable software so business owners can focus on what they do best: serving their clients.
+              Practical scheduling, team capacity, and customer records in one clear workspace.
             </p>
           </div>
 
@@ -56,7 +56,7 @@ export default function AboutPage() {
             <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-full overflow-hidden shrink-0 shadow-md ring-2 ring-[#046A38]/30">
               <Image
                 src="/assets/visroslot-circle-logo.png"
-                alt="VisroSlot Official Emblem"
+                alt="VISROSLOT Emblem"
                 width={128}
                 height={128}
                 className="object-cover w-full h-full"
@@ -64,32 +64,13 @@ export default function AboutPage() {
               />
             </div>
             <div className="space-y-3 text-center md:text-left">
-              <span className="text-xs font-mono font-bold tracking-widest uppercase text-[#046A38] dark:text-[#9EF6B6]">
-                Every slot. Simplified.
-              </span>
               <h2 className="font-display text-2xl font-bold text-[#10251D] dark:text-[#FFFFFF]">
-                Straightforward software for real businesses
+                Built for salons, clinics, studios, and advisors
               </h2>
               <p className="text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-                VisroSlot was founded by <strong className="font-semibold text-[#202923] dark:text-[#FFFFFF]">Naitik Sharma</strong> after seeing local service business owners struggle every day with missed phone calls, endless back-and-forth messaging, and handwritten appointment registers.
-              </p>
-              <p className="text-xs font-mono font-semibold text-[#046A38] dark:text-[#9EF6B6] pt-1">
-                Founder: Naitik Sharma &bull; VisroSlot
+                VISROSLOT was created by <strong className="font-semibold text-[#202923] dark:text-[#FFFFFF]">Naitik Sharma</strong> after seeing local service businesses struggle with missed phone calls, fragmented chat threads, and paper registers.
               </p>
             </div>
-          </div>
-
-          {/* Founder Profile */}
-          <div className="p-6 sm:p-8 rounded-lg bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#D5DDD7] dark:border-[#D8DED8]/20 space-y-2">
-            <span className="text-[11px] font-mono font-bold tracking-widest uppercase text-[#046A38] dark:text-[#9EF6B6] block">
-              Leadership
-            </span>
-            <h2 className="font-display text-xl font-bold text-[#202923] dark:text-[#FFFFFF]">
-              Who is the founder of VisroSlot?
-            </h2>
-            <p className="text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-              <strong className="text-[#202923] dark:text-[#FFFFFF]">Naitik Sharma</strong> is the founder of VisroSlot (Visro Slot), an Indian appointment-booking and business management SaaS built for salons, clinics, spas, fitness studios, tutors, and independent professionals.
-            </p>
           </div>
 
           {/* Core Values */}
@@ -99,10 +80,10 @@ export default function AboutPage() {
                 <Heart className="w-5 h-5" />
               </div>
               <h3 className="font-display text-lg font-bold text-[#10251D] dark:text-[#FFFFFF]">
-                Helpful, not confusing
+                Clear setup
               </h3>
               <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-                You should never need an IT degree or days of training to set your working hours or manage your appointments.
+                Set your opening hours, services, and staff availability without complex onboarding.
               </p>
             </div>
 
@@ -111,10 +92,10 @@ export default function AboutPage() {
                 <Shield className="w-5 h-5" />
               </div>
               <h3 className="font-display text-lg font-bold text-[#10251D] dark:text-[#FFFFFF]">
-                Honest and transparent
+                Transparent pricing
               </h3>
               <p className="text-xs sm:text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-                No hidden transaction fees, no surprise price increases, and no locked features behind unexpected paywalls.
+                Two published plans (Starter ₹499/mo and Premium ₹999/mo) with 0% commission per booking.
               </p>
             </div>
 

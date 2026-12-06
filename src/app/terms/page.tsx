@@ -6,9 +6,9 @@ import { LegalDocumentShell } from "@/components/legal/LegalDocumentShell";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Terms & Conditions — VISRO SLOT",
+  title: "Terms & Conditions",
   description:
-    "Terms and Conditions covering appointments, subscriptions, 7-day free trial, Rs. 2 verification refund, AutoPay mandates, and DPDP data handling.",
+    "Terms and Conditions covering appointments, Starter/Premium subscriptions, 7-day trial, Rs. 2 verification refund, AutoPay mandates, and DPDP data handling.",
   alternates: { canonical: "/terms" },
 };
 

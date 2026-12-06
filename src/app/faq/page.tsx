@@ -4,8 +4,8 @@ import Footer from "@/components/landing/Footer";
 import FAQ from "@/components/landing/FAQ";
 
 export const metadata = {
-  title: "Frequently Asked Questions — VisroSlot",
-  description: "Find clear answers to questions about online bookings, automatic staff assignment, pricing, and getting started on VisroSlot.",
+  title: "Frequently Asked Questions",
+  description: "Answers about online bookings, staff scheduling, pricing, and getting started on VISROSLOT.",
   alternates: { canonical: "/faq" },
 };
 

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef } from "react";
-import { Phone, CheckCircle2, ArrowRight, Instagram, Loader2 } from "lucide-react";
+import { Phone, Mail, CheckCircle2, ArrowRight, Instagram, Loader2 } from "lucide-react";
 import { VISRO_PHONE, VISRO_PHONE_TEL, VISRO_INSTAGRAM_URL } from "@/components/brand/VisroSlotLogo";
 
 function validatePhoneInput(raw: string): string | null {
@@ -27,6 +27,7 @@ export default function ContactSection() {
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
+    email: "",
     message: "",
   });
   const [loading, setLoading] = useState(false);
@@ -41,6 +42,7 @@ export default function ContactSection() {
 
     const cleanName = formData.name.trim();
     const cleanPhone = formData.phone.trim();
+    const cleanEmail = formData.email.trim();
     const cleanMessage = formData.message.trim();
 
     if (cleanName.length < 2) {
@@ -51,6 +53,11 @@ export default function ContactSection() {
     const phoneErr = validatePhoneInput(cleanPhone);
     if (phoneErr) {
       setErrorMessage(phoneErr);
+      return;
+    }
+
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMessage("Please enter a valid email address or leave it blank.");
       return;
     }
 
@@ -70,6 +77,7 @@ export default function ContactSection() {
         body: JSON.stringify({
           name: cleanName,
           phone: cleanPhone,
+          email: cleanEmail || undefined,
           message: cleanMessage,
         }),
       });
@@ -157,6 +165,27 @@ export default function ContactSection() {
                 <span>@visroslot</span>
               </a>
             </div>
+
+            <div className="p-6 rounded-xl bg-[#FFFFFF] dark:bg-[#043D2E] border border-[#E8EDE9] dark:border-[#D8DED8]/20">
+              <span className="text-xs font-mono font-bold text-[#046A38] dark:text-[#9EF6B6] uppercase tracking-wider block mb-1">
+                Official Support &amp; Privacy Email
+              </span>
+              <h3 className="font-display text-lg font-bold text-[#202923] dark:text-[#FFFFFF]">
+                Email our support desk
+              </h3>
+              <p className="mt-1 text-xs text-[#66736A] dark:text-[#D8DED8]">
+                Typically responds within 24 hours for onboarding, billing, or privacy questions.
+              </p>
+              <a
+                href="mailto:privacy@visroslot.com"
+                className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#202923] dark:text-[#FFFFFF] hover:text-[#046A38] transition-colors"
+              >
+                <div className="w-8 h-8 rounded-full bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] flex items-center justify-center">
+                  <Mail className="w-4 h-4" />
+                </div>
+                <span>privacy@visroslot.com</span>
+              </a>
+            </div>
           </div>
 
           {/* Form (7 cols) */}
@@ -178,7 +207,7 @@ export default function ContactSection() {
                     setSubmitted(false);
                     setSubmittedName("");
                     setErrorMessage("");
-                    setFormData({ name: "", phone: "", message: "" });
+                    setFormData({ name: "", phone: "", email: "", message: "" });
                   }}
                   className="px-5 py-2 rounded-lg text-xs font-semibold text-[#202923] dark:text-[#FFFFFF] border border-[#D5DDD7] dark:border-[#D8DED8]/20 hover:bg-[#F8FAF8] transition-colors cursor-pointer"
                 >
@@ -232,6 +261,20 @@ export default function ContactSection() {
 
                 <div>
                   <label className="block text-xs font-mono font-bold text-[#202923] dark:text-[#FFFFFF] mb-1.5 uppercase tracking-wider">
+                    Email Address <span className="font-normal text-[#66736A] dark:text-[#D8DED8]">(Optional)</span>
+                  </label>
+                  <input
+                    type="email"
+                    disabled={loading}
+                    placeholder="you@yourbusiness.com"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FFFFFF] dark:bg-[#10251D] border border-[#D5DDD7] dark:border-[#D8DED8]/30 rounded-lg text-[#202923] dark:text-[#FFFFFF] placeholder-[#9BA89E] focus:outline-none focus:border-[#046A38]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono font-bold text-[#202923] dark:text-[#FFFFFF] mb-1.5 uppercase tracking-wider">
                     Message
                   </label>
                   <textarea
@@ -262,6 +305,9 @@ export default function ContactSection() {
                     </>
                   )}
                 </button>
+                <p className="text-[11px] text-center text-[#66736A] dark:text-[#D8DED8]">
+                  We typically respond to all inquiries within 24 hours.
+                </p>
               </form>
             )}
           </div>

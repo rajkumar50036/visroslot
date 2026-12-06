@@ -350,10 +350,10 @@ export function PrivacyRequestsCentre() {
           <div className="border-b border-[#D8DED8] dark:border-[#D8DED8]/20 pb-6 space-y-3">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#046A38]/10 text-[#046A38] dark:bg-[#9EF6B6]/15 dark:text-[#9EF6B6] text-xs font-mono font-bold uppercase tracking-wider">
               <ShieldCheck className="w-4 h-4" />
-              <span>VISRO SLOT • PRIVACY RIGHTS REQUEST CENTRE</span>
+              <span>VISROSLOT • PRIVACY RIGHTS REQUEST CENTER</span>
             </div>
             <h1 className="font-display text-3xl sm:text-4xl font-black uppercase text-[#10251D] dark:text-white">
-              Privacy Rights Management
+              Privacy Rights Request Center
             </h1>
             <p className="text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
               Submit requests under the DPDP Act, 2023 and track live review statuses.
@@ -460,7 +460,7 @@ export function PrivacyRequestsCentre() {
                 >
                   <div>
                     <label className="block text-xs font-mono font-bold uppercase text-[#404944] dark:text-[#D8DED8] mb-3">
-                      1. Select Privacy Request Category
+                      Select Privacy Request Category
                     </label>
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                       {requestOptions.map((opt) => {

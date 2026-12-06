@@ -6,8 +6,8 @@ import Link from "next/link";
 import { ArrowRight, Phone, Instagram } from "lucide-react";
 
 export const metadata = {
-  title: "How It Works — VisroSlot",
-  description: "Get started with VisroSlot in three simple steps. Create your profile, add services, and share your booking link.",
+  title: "How It Works",
+  description: "Set up your VISROSLOT booking link in three steps: choose a plan, authorize AutoPay, and launch.",
   alternates: { canonical: "/how-it-works" },
 };
 
@@ -23,17 +23,17 @@ export default function HowItWorksPage() {
             Simple Process
           </span>
           <h1 className="font-display text-3xl sm:text-5xl font-black tracking-tight text-[#10251D] dark:text-[#FFFFFF]">
-            Get started in three simple steps
+            How VISROSLOT works
           </h1>
           <p className="mt-4 text-base sm:text-lg text-[#404944] dark:text-[#D8DED8] max-w-2xl mx-auto leading-relaxed">
-            Setting up your online booking page is quick and straightforward. You can be ready to receive customer bookings in minutes.
+            Create your booking workspace, add your services and team schedules, and share your link with customers.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-4">
             <Link
               href="/pricing"
               className="px-6 py-3 rounded-md text-sm font-bold text-white bg-[#046A38] hover:bg-[#043D2E] shadow-sm transition-all flex items-center gap-2"
             >
-              <span>Start 7-Day Free Trial</span>
+              <span>View Plans &amp; Trial Details</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
             <a

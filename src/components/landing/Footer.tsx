@@ -103,10 +103,18 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/login"
+                  href="/register"
                   className="text-[#046A38] dark:text-[#C6A15B] font-medium hover:underline"
                 >
-                  Sign in / Get Started
+                  Get Started
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/login"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
+                >
+                  Sign In
                 </Link>
               </li>
             </ul>

@@ -7,9 +7,9 @@ import { OpenCookieSettingsButton } from "@/components/legal/OpenCookieSettingsB
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Cookie Policy — VISRO SLOT",
+  title: "Cookie Policy",
   description:
-    "Details of strictly essential session storage and optional first-party analytics cookies on VISRO SLOT.",
+    "Details of strictly essential cookies, browser local storage, retention periods, and optional first-party analytics on VISROSLOT.",
   alternates: { canonical: "/cookie-policy" },
 };
 

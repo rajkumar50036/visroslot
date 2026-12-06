@@ -4,8 +4,13 @@ import Footer from "@/components/landing/Footer";
 import ContactSection from "@/components/landing/ContactSection";
 
 export const metadata = {
-  title: "Contact Us — VisroSlot",
-  description: "Talk to our team. Call +91 93913 54003 or message us on Instagram @visroslot.",
+  title: "Contact Us",
+  description: "Contact VISROSLOT support at +91 93913 54003, privacy@visroslot.com, or Instagram @visroslot.",
+  openGraph: {
+    url: "/contact",
+    title: "Contact Us | VISROSLOT",
+    description: "Contact VISROSLOT support via phone, email, or online message form.",
+  },
   alternates: { canonical: "/contact" },
 };
 

@@ -35,21 +35,12 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.pages.dev"
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
   title: {
-    default: "VisroSlot — Appointments Made Simple for Your Business",
-    template: "%s | VisroSlot",
+    default: "VISROSLOT — Online Appointment Scheduling & CRM",
+    template: "%s | VISROSLOT",
   },
   description:
-    "VisroSlot (founded by Naitik Sharma) — online appointment scheduling, store QR booking link, staff management, and customer CRM for salons, clinics, spas, studios, and consultants in India.",
+    "VISROSLOT provides online appointment scheduling, store QR booking links, staff schedule management, and customer CRM for salons, clinics, spas, studios, and consultants in India.",
   authors: [{ name: "Naitik Sharma" }],
-  creator: "Naitik Sharma",
-  keywords: [
-    "VisroSlot",
-    "appointment booking software India",
-    "salon booking software",
-    "clinic appointment booking",
-    "online slot booking QR",
-    "business scheduling platform",
-  ],
   robots: {
     index: true,
     follow: true,
@@ -64,22 +55,22 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_IN",
     url: APP_URL,
-    siteName: "VisroSlot",
-    title: "VisroSlot — Appointments Made Simple for Your Business",
+    siteName: "VISROSLOT",
+    title: "VISROSLOT — Online Appointment Scheduling & CRM",
     description:
-      "Let your customers book online while you manage appointments, staff and customer details in one place.",
+      "Let your customers book online while you manage appointments, staff schedules, and customer records in one place.",
     images: [
       {
         url: "/assets/visroslot-logo-full.png",
         width: 1200,
         height: 630,
-        alt: "VisroSlot — Appointments Made Simple for Your Business",
+        alt: "VISROSLOT Platform Banner",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "VisroSlot — Appointments Made Simple for Your Business",
+    title: "VISROSLOT — Online Appointment Scheduling & CRM",
     description:
       "Online appointment booking, store QR codes, and staff management built for Indian service businesses.",
     images: ["/assets/visroslot-logo-full.png"],

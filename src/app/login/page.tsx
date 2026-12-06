@@ -72,8 +72,16 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex items-center justify-center">
+        <div className="min-h-screen bg-[#FAF9F3] dark:bg-[#10251D] flex flex-col items-center justify-center p-6 text-center space-y-4">
           <Loader2 className="w-8 h-8 animate-spin text-[#046A38]" />
+          <div className="space-y-1">
+            <h1 className="font-display text-xl font-bold text-[#10251D] dark:text-white">
+              Sign in to VISROSLOT
+            </h1>
+            <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
+              Sign in with Google, email, or mobile OTP to manage bookings or appointments.
+            </p>
+          </div>
         </div>
       }
     >

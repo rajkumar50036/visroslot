@@ -6,9 +6,9 @@ import { LegalDocumentShell } from "@/components/legal/LegalDocumentShell";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Grievance Redressal — VISRO SLOT",
+  title: "Grievance Redressal",
   description:
-    "Privacy and Data Protection Grievance Redressal Officer contact and request resolution process on VISRO SLOT.",
+    "Privacy and Data Protection grievance channel, resolution SLA, and Data Protection Board escalation details on VISROSLOT.",
   alternates: { canonical: "/grievance-redressal" },
 };
 

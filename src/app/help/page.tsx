@@ -61,19 +61,19 @@ const helpSections: HelpSection[] = [
   {
     id: "plan-trial",
     number: "02",
-    title: "Plan Selection & 7-Day Free Trial",
+    title: "Plan Selection & 7-Day Trial",
     icon: CreditCard,
-    summary: "Choose between Professional and Business plans and activate your 7-day trial.",
+    summary: "Choose between Starter and Premium plans and activate your 7-day trial.",
     steps: [
       {
         title: "Select your tier and billing cycle",
         description:
-          "Choose Professional (₹499/mo or ₹4,990/yr for up to 3 staff) or Business (₹999/mo or ₹9,990/yr for up to 10 staff).",
+          "Choose Starter (₹499/mo or ₹4,990/yr for up to 3 staff) or Premium (₹999/mo or ₹9,990/yr for up to 10 staff).",
       },
       {
         title: "Authorize Razorpay AutoPay mandate",
         description:
-          "Authorize your recurring mandate securely through UPI or card. Subscription charges start after the 7-day trial.",
+          "Complete the ₹2 verification charge (auto-refunded within 5–7 business days) and authorize AutoPay. Recurring billing starts on Day 8 unless cancelled before Day 8.",
       },
       {
         title: "Trial parameters and safeguards",
@@ -278,7 +278,7 @@ export default function HelpCentrePage() {
             VISROSLOT Knowledge Base
           </span>
           <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Help Centre & Documentation
+            Help Center & Documentation
           </h1>
           <p className="mt-4 text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto leading-relaxed">
             Step-by-step guides to help you set up your account, configure services and staff, accept customer bookings, and manage subscriptions.
@@ -311,6 +311,7 @@ export default function HelpCentrePage() {
               >
                 <button
                   type="button"
+                  aria-expanded={isOpen}
                   onClick={() => setOpenSectionId(isOpen ? null : sec.id)}
                   className="w-full p-5 sm:p-6 flex items-center justify-between text-left hover:bg-slate-100/60 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
                 >
@@ -340,30 +341,34 @@ export default function HelpCentrePage() {
                   />
                 </button>
 
-                {isOpen && (
-                  <div className="px-5 pb-6 sm:px-6 pt-2 border-t border-slate-200/60 dark:border-slate-800/60 space-y-4 bg-white/50 dark:bg-slate-950/30">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-                      {sec.steps.map((st, sIdx) => (
-                        <div
-                          key={st.title}
-                          className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between"
-                        >
-                          <div>
-                            <span className="inline-block w-6 h-6 rounded-full bg-[#C49A46]/10 text-[#C49A46] font-mono text-xs font-bold text-center leading-6 mb-2">
-                              {sIdx + 1}
-                            </span>
-                            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                              {st.title}
-                            </h3>
-                            <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                              {st.description}
-                            </p>
-                          </div>
+                <div
+                  className={
+                    isOpen
+                      ? "px-5 pb-6 sm:px-6 pt-2 border-t border-slate-200/60 dark:border-slate-800/60 space-y-4 bg-white/50 dark:bg-slate-950/30"
+                      : "hidden"
+                  }
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+                    {sec.steps.map((st, sIdx) => (
+                      <div
+                        key={st.title}
+                        className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between"
+                      >
+                        <div>
+                          <span className="inline-block w-6 h-6 rounded-full bg-[#C49A46]/10 text-[#C49A46] font-mono text-xs font-bold text-center leading-6 mb-2">
+                            {sIdx + 1}
+                          </span>
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                            {st.title}
+                          </h3>
+                          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {st.description}
+                          </p>
                         </div>
-                      ))}
-                    </div>
+                      </div>
+                    ))}
                   </div>
-                )}
+                </div>
               </div>
             );
           })}

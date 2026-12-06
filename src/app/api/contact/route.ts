@@ -23,6 +23,13 @@ const ContactMessageSchema = z.object({
       if (digits.length === 12 && digits.startsWith("91")) return /^[6-9]\d{9}$/.test(digits.slice(2));
       return digits.length >= 10 && digits.length <= 15;
     }, "Please enter a valid 10-digit Indian mobile number (starting with 6-9) or international phone number."),
+  email: z
+    .string()
+    .trim()
+    .email("Please enter a valid email address.")
+    .max(120, "Email address must be under 120 characters.")
+    .optional()
+    .or(z.literal("")),
   message: z
     .string()
     .trim()
@@ -78,6 +85,9 @@ export async function POST(req: NextRequest) {
         ? `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`
         : cleanPhoneRaw;
     const cleanMessage = stripDangerousMarkup(parsed.data.message, 2000);
+    const cleanEmail = parsed.data.email
+      ? stripDangerousMarkup(parsed.data.email, 120).toLowerCase()
+      : null;
 
     if (cleanName.length < 2 || cleanMessage.length < 5) {
       return NextResponse.json(
@@ -126,6 +136,7 @@ export async function POST(req: NextRequest) {
       customer_name: cleanName,
       phone: normalizedPhone,
       phone_digits: digits,
+      email: cleanEmail,
       message: cleanMessage,
       status: "NEW" as const,
       read_status: "UNREAD" as const,

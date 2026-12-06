@@ -50,7 +50,7 @@ const featurePillars: FeaturePillar[] = [
       {
         icon: Clock,
         title: "Real-Time Slot Calendar & Conflict Prevention",
-        description: "Intelligent slot matrix ensures no double-booking ever occurs. Slots update immediately as appointments are booked.",
+        description: "Serialized server transactions check open hours and active bookings before confirming so overlapping appointments are blocked.",
       },
       {
         icon: RefreshCw,
@@ -82,7 +82,7 @@ const featurePillars: FeaturePillar[] = [
       {
         icon: Bell,
         title: "Automated Confirmations & Reminders",
-        description: "Instant booking confirmations and timely reminder notifications keep clients informed and drastically cut no-shows.",
+        description: "Email confirmations and Web Push alerts keep customers informed about upcoming visits and help reduce missed appointments.",
       },
       {
         icon: Star,
@@ -162,10 +162,10 @@ export default function FeaturesPage() {
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
             <Link
-              href="/pricing"
+              href="/register"
               className="px-6 py-3 rounded-md text-xs sm:text-sm font-bold text-white bg-[#046A38] hover:bg-[#043D2E] shadow-sm transition-all flex items-center gap-2"
             >
-              <span>Get Started Free</span>
+              <span>Get Started</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
             <a
@@ -231,14 +231,14 @@ export default function FeaturesPage() {
               Ready to simplify your business appointments?
             </h3>
             <p className="text-sm text-[#D8DED8] max-w-lg mx-auto leading-relaxed">
-              Start your 7-day free trial today. Set up in under 5 minutes with full access to online booking, calendar management, and staff scheduling.
+              Create your profile, add services, and launch your customer booking link with full access to online calendar management and staff scheduling.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
               <Link
-                href="/pricing"
+                href="/register"
                 className="px-8 py-3.5 rounded-md text-xs sm:text-sm font-bold text-white bg-[#046A38] hover:bg-[#043D2E] shadow-md transition-all"
               >
-                Start 7-Day Free Trial
+                Get Started
               </Link>
               <Link
                 href="/pricing"

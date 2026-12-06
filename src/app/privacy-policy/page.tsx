@@ -6,9 +6,9 @@ import { LegalDocumentShell } from "@/components/legal/LegalDocumentShell";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Privacy Policy (DPDP Act 2023) — VISRO SLOT",
+  title: "Privacy Policy (DPDP Act 2023)",
   description:
-    "DPDP-ready Privacy Policy explaining data collected, purposes, providers, retention, and Data Principal rights on VISRO SLOT.",
+    "Privacy Policy explaining data collected, purposes, security safeguards, retention, and Data Principal rights on VISROSLOT.",
   alternates: { canonical: "/privacy-policy" },
 };
 

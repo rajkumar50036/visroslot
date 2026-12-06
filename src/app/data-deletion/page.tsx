@@ -6,9 +6,9 @@ import { LegalDocumentShell } from "@/components/legal/LegalDocumentShell";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Data Deletion & Retention — VISRO SLOT",
+  title: "Data Deletion & Retention",
   description:
-    "How account deletion, identity verification, anonymization, and statutory financial retention work on VISRO SLOT.",
+    "How account deletion, identity verification, anonymization, timelines, and statutory retention work on VISROSLOT.",
   alternates: { canonical: "/data-deletion" },
 };
 

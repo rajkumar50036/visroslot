@@ -464,14 +464,11 @@ export default function AppointmentsPage() {
             <span>{is300LimitReached ? "Upgrade ₹999 Plan" : "New Booking"}</span>
           </button>
 
+          {hasAutomatedReminders && (
           <button
             type="button"
             disabled={sendingReminders}
             onClick={async () => {
-              if (!hasAutomatedReminders) {
-                router.push("/app/subscription?plan=business");
-                return;
-              }
               if (!business?.id) return;
               setSendingReminders(true);
               setReminderNotice(null);
@@ -491,13 +488,10 @@ export default function AppointmentsPage() {
           >
             <Mail className="w-3.5 h-3.5 text-[#046A38]" />
             <span>
-              {sendingReminders
-                ? "Sending..."
-                : hasAutomatedReminders
-                ? "Send Reminders & Follow-Ups"
-                : "Reminders (Premium)"}
+              {sendingReminders ? "Sending..." : "Send Reminders & Follow-Ups"}
             </span>
           </button>
+          )}
 
           <Link
             href={business?.slug ? `/book/${business.slug}` : "/app/settings"}

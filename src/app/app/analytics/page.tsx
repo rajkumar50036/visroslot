@@ -414,24 +414,20 @@ export default function AnalyticsPage() {
           </p>
         </div>
 
+        {isBusinessPlan && (
         <div className="p-6 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-xs font-mono uppercase text-navy-500">
             <span>Booked Service Value</span>
-            {isBusinessPlan ? (
-              <TrendingUp className="w-4 h-4 text-emerald-600" />
-            ) : (
-              <Lock className="w-4 h-4 text-amber-600" />
-            )}
+            <TrendingUp className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="font-display text-3xl sm:text-4xl font-black text-navy-950">
-            {isBusinessPlan ? `₹${bookedServiceValue.toLocaleString("en-IN")}` : "Premium Only"}
+            ₹{bookedServiceValue.toLocaleString("en-IN")}
           </div>
           <p className="text-[11px] text-navy-400 font-mono">
-            {isBusinessPlan
-              ? "Sum of confirmed & completed appointments"
-              : "Upgrade to ₹999 Premium for revenue reports"}
+            Sum of confirmed &amp; completed appointments
           </p>
         </div>
+        )}
 
         <div className="p-6 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-xs font-mono uppercase text-navy-500">
@@ -446,22 +442,18 @@ export default function AnalyticsPage() {
           </p>
         </div>
 
+        {isBusinessPlan && (
+        <>
         <div className="p-6 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-xs font-mono uppercase text-navy-500">
             <span>Average Booking Value</span>
-            {isBusinessPlan ? (
-              <IndianRupee className="w-4 h-4 text-navy-700" />
-            ) : (
-              <Lock className="w-4 h-4 text-amber-600" />
-            )}
+            <IndianRupee className="w-4 h-4 text-navy-700" />
           </div>
           <div className="font-display text-3xl sm:text-4xl font-black text-navy-950">
-            {isBusinessPlan ? `₹${averageBookingValue.toLocaleString("en-IN")}` : "Premium Only"}
+            ₹{averageBookingValue.toLocaleString("en-IN")}
           </div>
           <p className="text-[11px] text-navy-400 font-mono">
-            {isBusinessPlan
-              ? "Value per active client appointment"
-              : "Available on Premium (₹999/month)"}
+            Value per active client appointment
           </p>
         </div>
 
@@ -490,6 +482,8 @@ export default function AnalyticsPage() {
             {noShowCount} client no-show flags
           </p>
         </div>
+        </>
+        )}
       </div>
 
       {/* Visual Analytics Grid (Business Suite ₹999+ Unlocked Feature) */}

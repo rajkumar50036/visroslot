@@ -64,6 +64,7 @@ export default function OverviewPage() {
   const [copied, setCopied] = useState(false);
   const [isFounder, setIsFounder] = useState(false);
   const [subscription, setSubscription] = useState<any>(null);
+  const [entitlements, setEntitlements] = useState<any>(null);
   const [userData, setUserData] = useState<any>(null);
   const [authDisplayName, setAuthDisplayName] = useState<string | null>(null);
   const [hasServices, setHasServices] = useState(false);
@@ -129,6 +130,9 @@ export default function OverviewPage() {
 
           if (userCtx.isOwner || userCtx.userEmail === OWNER_EMAIL) {
             setIsFounder(true);
+          }
+          if (userCtx.entitlements) {
+            setEntitlements(userCtx.entitlements);
           }
 
           if (userCtx.business) {
@@ -380,17 +384,20 @@ export default function OverviewPage() {
 
   const isLifetimeFree = isFounder || subscription?.lifetime_free || (business as any)?.lifetime_free;
 
-  const isBusiness =
+  const isBusiness = Boolean(
     isFounder ||
-    isLifetimeFree ||
-    effectivePlan.includes("business") ||
-    effectivePlan.includes("999") ||
-    effectivePlan === "enterprise" ||
-    subscription?.amount === 999 ||
-    subscription?.amount === 9990 ||
-    subscription?.amount === 99900 ||
-    (business as any)?.is_unlimited === true ||
-    subscription?.is_unlimited === true;
+      isLifetimeFree ||
+      (entitlements
+        ? entitlements.publicBookingUnlocked && entitlements.plan === "business"
+        : effectivePlan.includes("business") ||
+          effectivePlan.includes("999") ||
+          effectivePlan === "enterprise" ||
+          subscription?.amount === 999 ||
+          subscription?.amount === 9990 ||
+          subscription?.amount === 99900 ||
+          (business as any)?.is_unlimited === true ||
+          subscription?.is_unlimited === true)
+  );
 
   const busStatus = (
     (business as any)?.subscription_status ||
@@ -1217,7 +1224,7 @@ export default function OverviewPage() {
           <div className="flex items-center gap-2">
             <Activity className="w-4 h-4 text-[#C49A46]" />
             <h2 className="font-display text-lg font-black uppercase text-slate-900 dark:text-white">
-              Appointment & Revenue Analytics
+              {isBusiness ? "Appointment & Revenue Analytics" : "Appointments Overview"}
             </h2>
           </div>
           <span className="text-xs font-mono text-slate-400 dark:text-navy-400">
@@ -1237,9 +1244,11 @@ export default function OverviewPage() {
               <span className="font-display text-2xl sm:text-3xl font-bold text-[#202923] dark:text-white tabular-nums">
                 {todayAppointments.length}
               </span>
-              <span className="text-xs font-mono font-semibold text-[#046A38] dark:text-emerald-400 tabular-nums">
-                ₹{todayCompletedRevenue.toLocaleString("en-IN")} rev
-              </span>
+              {isBusiness && (
+                <span className="text-xs font-mono font-semibold text-[#046A38] dark:text-emerald-400 tabular-nums">
+                  ₹{todayCompletedRevenue.toLocaleString("en-IN")} rev
+                </span>
+              )}
             </div>
             <div className="text-[11px] text-[#66736A] dark:text-navy-400 font-mono flex items-center gap-1.5">
               <span className="text-[#046A38] dark:text-emerald-400 font-semibold">
@@ -1247,7 +1256,8 @@ export default function OverviewPage() {
               </span>
               <span>•</span>
               <span>
-                {todayAppointments.filter((a) => a.status === "CONFIRMED" || a.status === "PENDING").length} queued (₹{todayBookedRevenue.toLocaleString("en-IN")})
+                {todayAppointments.filter((a) => a.status === "CONFIRMED" || a.status === "PENDING").length} queued
+                {isBusiness ? ` (₹${todayBookedRevenue.toLocaleString("en-IN")})` : ""}
               </span>
             </div>
           </div>
@@ -1295,7 +1305,8 @@ export default function OverviewPage() {
             </div>
           </div>
 
-          {/* Card 4: Cancelled & No-Shows */}
+          {/* Card 4: Cancelled & No-Shows (Premium ₹999 feature) */}
+          {isBusiness && (
           <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-2.5">
             <div className="flex items-center justify-between text-[#66736A] dark:text-navy-400 text-[11px] font-medium uppercase tracking-wider">
               <span>Cancelled / No-Shows</span>
@@ -1317,6 +1328,7 @@ export default function OverviewPage() {
               <span className="text-amber-700 dark:text-amber-400">{noShowAppointments.length} No-Shows</span>
             </div>
           </div>
+          )}
 
           {/* Card 5: Unique Customers CRM */}
           <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-2.5">
@@ -1339,7 +1351,9 @@ export default function OverviewPage() {
             </div>
           </div>
 
-          {/* Card 6: Booked Service Value (Total non-cancelled) */}
+          {/* Card 6: Booked Service Value & Card 7: Collected Revenue (Premium ₹999 features) */}
+          {isBusiness && (
+          <>
           <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-2.5">
             <div className="flex items-center justify-between text-[#66736A] dark:text-navy-400 text-[11px] font-medium uppercase tracking-wider">
               <span>Booked Service Value</span>
@@ -1380,6 +1394,8 @@ export default function OverviewPage() {
               Realized from completed appointments
             </div>
           </div>
+          </>
+          )}
 
           {/* Card 8: Monthly Usage / Capacity */}
           <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-2.5">
@@ -1412,7 +1428,9 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      {/* 7-Day Booking Trends & Performance */}
+      {/* 7-Day Booking Trends & Service/Staff Breakdown (Hidden on Starter ₹499, shown on Premium ₹999) */}
+      {isBusiness && (
+      <>
       <div className="p-6 sm:p-7 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-[#E8EDE9] dark:border-navy-800">
           <div>
@@ -1580,6 +1598,8 @@ export default function OverviewPage() {
           )}
         </div>
       </div>
+      </>
+      )}
 
       {/* Today's Live Queue Feed */}
       <div className="p-6 sm:p-7 rounded-xl bg-white dark:bg-navy-900 border border-[#E8EDE9] dark:border-navy-800 space-y-4">

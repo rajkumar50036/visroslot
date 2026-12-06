@@ -252,14 +252,16 @@ export default function CustomersPage() {
             <span>Add Customer</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="px-4 py-2.5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 text-xs font-mono font-bold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-navy-800 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-[#046A38] dark:text-[#C49A46]" />
-            <span>Export CSV</span>
-          </button>
+          {hasPremiumCrm && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="px-4 py-2.5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 text-xs font-mono font-bold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-navy-800 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-[#046A38] dark:text-[#C49A46]" />
+              <span>Export CSV</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -334,7 +336,7 @@ export default function CustomersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {hasPremiumCrm ? (
+          {hasPremiumCrm && (
             <select
               aria-label="Filter by customer tag"
               value={tagFilter}
@@ -347,13 +349,6 @@ export default function CustomersPage() {
               <option value="High-Value">Tag: High-Value</option>
               <option value="Follow-Up">Tag: Follow-Up</option>
             </select>
-          ) : (
-            <Link
-              href="/app/subscription?plan=business"
-              className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold hover:bg-amber-100"
-            >
-              Unlock Tags &amp; Notes (₹999 Premium)
-            </Link>
           )}
           <select
             aria-label="Sort customers"

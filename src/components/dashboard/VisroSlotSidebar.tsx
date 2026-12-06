@@ -42,6 +42,7 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
   const [businessSlug, setBusinessSlug] = useState<string>("");
   const [businessName, setBusinessName] = useState<string>("Personal Workspace");
   const [isFounder, setIsFounder] = useState(false);
+  const [hasPremiumAccess, setHasPremiumAccess] = useState(false);
   const [isPaid, setIsPaid] = useState(false);
   const [isExpired, setIsExpired] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -85,6 +86,7 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
             const busPaused =
               String((userCtx.business as any)?.publicBookingStatus || "").toUpperCase() === "PAUSED";
             setIsFounder(true);
+            setHasPremiumAccess(true);
             setIsPaid(!busPaused);
             setIsExpired(busPaused);
             setBusinessName(userCtx.business?.name || "Platform Headquarters");
@@ -105,6 +107,7 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
 
           if (ent) {
             setIsPaid(ent.publicBookingUnlocked);
+            setHasPremiumAccess(Boolean(ent.publicBookingUnlocked && ent.features?.advancedAnalytics));
             setIsExpired(ent.isExpired || ent.isManuallyPaused);
           } else {
             // Authoritative Payment Verification & Plan Expiry Check
@@ -193,7 +196,7 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
     { href: "/app/customers", label: "Customers", icon: Users },
     { href: "/app/reviews", label: "Customer Reviews", icon: Star },
     { href: "/app/availability", label: "Hours & Buffer", icon: Clock },
-    { href: "/app/analytics", label: "Analytics", icon: BarChart3 },
+    ...(hasPremiumAccess ? [{ href: "/app/analytics", label: "Analytics", icon: BarChart3 }] : []),
     { href: "/app/payment-gateway", label: "Payment Gateway", icon: CreditCard },
     { href: "/app/billing-history", label: "Billing History", icon: Receipt },
     { href: "/app/settings", label: "Settings", icon: Settings },

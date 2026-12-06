@@ -401,8 +401,8 @@ export function CustomerProfileView({
         </div>
       )}
 
-      {/* Uncertain Match Merge Confirmation Banner */}
-      {customer.pending_merge_candidate && (
+      {/* Uncertain Match Merge Confirmation Banner (Premium CRM ₹999) */}
+      {hasPremiumCrm && customer.pending_merge_candidate && (
         <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2.5">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -548,30 +548,13 @@ export function CustomerProfileView({
           </div>
         </div>
 
-        {/* Tags */}
+        {/* Tags (Hidden on Starter ₹499, shown on Premium ₹999) */}
+        {hasPremiumCrm && (
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase text-slate-500">
             <Tag className="w-3.5 h-3.5 text-[#046A38] dark:text-[#C49A46]" />
             <span>Customer Tags &amp; Segmentation</span>
-            {!hasPremiumCrm && (
-              <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-900 font-bold">
-                Premium ₹999
-              </span>
-            )}
           </div>
-          {!hasPremiumCrm ? (
-            <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-amber-900 dark:text-amber-200">
-                Customer tagging and segmentation require the Premium plan (₹999/month).
-              </span>
-              <Link
-                href="/app/subscription?plan=business"
-                className="px-3 py-1.5 rounded-lg bg-[#046A38] text-white font-semibold text-[11px]"
-              >
-                Upgrade to Premium
-              </Link>
-            </div>
-          ) : (
           <div className="flex flex-wrap items-center gap-1.5">
             {Array.from(new Set([...PRESET_TAGS, ...tagsDraft])).map((tag) => {
               const active = tagsDraft.includes(tag);
@@ -614,8 +597,8 @@ export function CustomerProfileView({
               />
             </div>
           </div>
-          )}
         </div>
+        )}
       </div>
 
       {/* B. APPOINTMENT STATISTICS */}
@@ -743,7 +726,8 @@ export function CustomerProfileView({
         )}
       </div>
 
-      {/* D. STAFF PRIVATE NOTES (Strictly Internal) */}
+      {/* D. STAFF PRIVATE NOTES (Hidden on Starter ₹499, shown on Premium ₹999) */}
+      {hasPremiumCrm && !notesPlanLocked && (
       <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -938,6 +922,7 @@ export function CustomerProfileView({
           </>
         )}
       </div>
+      )}
 
       {/* Appointment Details Modal */}
       {selectedAppt && (

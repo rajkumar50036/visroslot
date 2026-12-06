@@ -1,8 +1,8 @@
 const { app, BrowserWindow, ipcMain, Menu, net, Notification, session, shell } = require("electron");
 const path = require("path");
 
-const PROD_ORIGIN = "https://visroslot.pages.dev";
-const FALLBACK_ORIGIN = "https://app.visroslot.workers.dev";
+const PROD_ORIGIN = "https://visroslot.com";
+const FALLBACK_ORIGIN = "https://www.visroslot.com";
 const INITIAL_URL = `${PROD_ORIGIN}/?app=pc`;
 const FALLBACK_URL = `${FALLBACK_ORIGIN}/?app=pc`;
 

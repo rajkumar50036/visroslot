@@ -25,8 +25,8 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
-    private static final String PRIMARY_APP_URL = "https://visroslot.pages.dev/?app=android";
-    private static final String FALLBACK_APP_URL = "https://app.visroslot.workers.dev/?app=android";
+    private static final String PRIMARY_APP_URL = "https://visroslot.com/?app=android";
+    private static final String FALLBACK_APP_URL = "https://www.visroslot.com/?app=android";
     private boolean triedWorkersFallback = false;
 
     @Override
@@ -47,7 +47,7 @@ public class MainActivity extends BridgeActivity {
             settings.setDomStorageEnabled(true);
             String currentUa = settings.getUserAgentString();
             if (currentUa != null && !currentUa.contains("VisroSlotAndroid")) {
-                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.17");
+                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.18");
             }
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface

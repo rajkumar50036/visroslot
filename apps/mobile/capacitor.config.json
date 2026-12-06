@@ -3,7 +3,7 @@
   "appName": "VISRO SLOT",
   "webDir": "www",
   "server": {
-    "url": "https://visroslot.pages.dev/?app=android",
+    "url": "https://visroslot.com/?app=android",
     "androidScheme": "https",
     "errorPath": "offline.html",
     "allowNavigation": [
@@ -24,7 +24,7 @@
     "allowMixedContent": false,
     "captureInput": true,
     "webContentsDebuggingEnabled": false,
-    "appendUserAgent": "VisroSlotAndroid/2.3.17"
+    "appendUserAgent": "VisroSlotAndroid/2.3.18"
   },
   "plugins": {
     "SplashScreen": {

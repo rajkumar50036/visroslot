@@ -71,7 +71,6 @@ export default function FlowEntryGate({
 
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [externalGoogleUrl, setExternalGoogleUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const manualAuthInFlightRef = useRef(false);
   const externalPollAbortRef = useRef<(() => void) | null>(null);
@@ -280,11 +279,13 @@ export default function FlowEntryGate({
     externalPollAbortRef.current?.();
     let cancelled = false;
     let pollTimer: number | null = null;
+    let visCancelTimer: number | null = null;
     let attemptCount = 0;
 
     const cleanup = () => {
       cancelled = true;
       if (pollTimer !== null) window.clearTimeout(pollTimer);
+      if (visCancelTimer !== null) window.clearTimeout(visCancelTimer);
       window.removeEventListener("focus", checkNow);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("visroslot-native-auth", onNativeEvent as EventListener);
@@ -303,14 +304,12 @@ export default function FlowEntryGate({
           cleanup();
           manualAuthInFlightRef.current = false;
           setGoogleLoading(false);
-          setExternalGoogleUrl(null);
           return;
         }
         if (res.ok) {
           const data = await res.json();
           if (data?.ready && (data.googleIdToken || data.googleAccessToken)) {
             cleanup();
-            setExternalGoogleUrl(null);
             window.visroDesktop?.focusWindow?.().catch(() => {});
             const cred = GoogleAuthProvider.credential(
               data.googleIdToken || null,
@@ -327,7 +326,6 @@ export default function FlowEntryGate({
         cleanup();
         manualAuthInFlightRef.current = false;
         setGoogleLoading(false);
-        setExternalGoogleUrl(null);
         setErrorMessage(
           pollErr?.message || "Could not complete Google sign-in. Please try again."
         );
@@ -340,13 +338,25 @@ export default function FlowEntryGate({
         cleanup();
         manualAuthInFlightRef.current = false;
         setGoogleLoading(false);
-        setExternalGoogleUrl(null);
         setErrorMessage("Google sign-in timed out. Please try again.");
       }
     };
 
     const onVis = () => {
-      if (document.visibilityState === "visible") checkNow();
+      if (document.visibilityState === "visible") {
+        checkNow();
+        if (visCancelTimer !== null) window.clearTimeout(visCancelTimer);
+        visCancelTimer = window.setTimeout(() => {
+          if (!cancelled) {
+            cleanup();
+            manualAuthInFlightRef.current = false;
+            setGoogleLoading(false);
+          }
+        }, 3000);
+      } else if (visCancelTimer !== null) {
+        window.clearTimeout(visCancelTimer);
+        visCancelTimer = null;
+      }
     };
     const onNativeEvent = (ev: CustomEvent<{ handoff?: string }>) => {
       if (!ev?.detail?.handoff || ev.detail.handoff === handoffId) {
@@ -392,7 +402,6 @@ export default function FlowEntryGate({
 
   const handleGoogleAuth = async () => {
     setErrorMessage(null);
-    setExternalGoogleUrl(null);
 
     if (!privacyAlreadyAccepted && !dpdpConsent) {
       setErrorMessage(
@@ -422,46 +431,21 @@ export default function FlowEntryGate({
 
       const shellType = detectInstalledShellType();
 
-      // 1. Android APK: open real Chrome Custom Tabs / system browser (avoids Google WebView 403 block)
-      if (shellType === "android") {
+      // 1. Android APK: launch Chrome Custom Tabs directly into auto Google account chooser (zero extra tap)
+      if (shellType === "android" && window.VisroAndroidNative?.openExternalUrl) {
         const handoffId = generateHandoffId();
         const handoffUrl = `${window.location.origin}/auth/app-google?handoff=${encodeURIComponent(
           handoffId
-        )}&shell=android`;
-
-        if (window.VisroAndroidNative?.openExternalUrl) {
-          setExternalGoogleUrl(handoffUrl);
-          startExternalGooglePolling(handoffId, auth, db);
-          const launched = window.VisroAndroidNative.openExternalUrl(handoffUrl);
-          if (!launched) {
-            window.open(handoffUrl, "_blank", "noopener,noreferrer");
-          }
-          return;
-        }
-
-        // Older APK (< v2.3.7) without native Custom Tab bridge: guide user cleanly instead of triggering Google 403 WebView error
-        manualAuthInFlightRef.current = false;
-        setGoogleLoading(false);
-        setErrorMessage(
-          "Your installed Android APK needs a quick one-time update for Google Sign-In, or you can sign in with Email below right away."
-        );
-        setExternalGoogleUrl(`${window.location.origin}/api/download?platform=android`);
-        return;
-      }
-
-      // 2. Windows Electron Desktop (.exe): open system browser to avoid Electron UA/OAuth blocks
-      if (shellType === "pc" && window.visroDesktop?.openExternal) {
-        const handoffId = generateHandoffId();
-        const handoffUrl = `${window.location.origin}/auth/app-google?handoff=${encodeURIComponent(
-          handoffId
-        )}&shell=pc`;
-        setExternalGoogleUrl(handoffUrl);
+        )}&shell=android&auto=1`;
         startExternalGooglePolling(handoffId, auth, db);
-        await window.visroDesktop.openExternal(handoffUrl);
+        const launched = window.VisroAndroidNative.openExternalUrl(handoffUrl);
+        if (!launched) {
+          window.open(handoffUrl, "_blank", "noopener,noreferrer");
+        }
         return;
       }
 
-      // 3. Regular browser or Edge/Chrome --app desktop launcher: use popup first with external fallback
+      // 2. Website, PWA & PC Desktop: direct 1-step Google Sign-In popup without redirecting away from login page
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
       const userCredential = await signInWithPopup(auth, provider);
@@ -473,20 +457,10 @@ export default function FlowEntryGate({
       setGoogleLoading(false);
       const code = String(err?.code || "");
       const msg = String(err?.message || "");
-      const shellType = detectInstalledShellType();
 
-      if (shellType === "pc" || shellType === "android" || code === "auth/popup-blocked") {
-        const handoffId = generateHandoffId();
-        const fallbackUrl = `${window.location.origin}/auth/app-google?handoff=${encodeURIComponent(
-          handoffId
-        )}&shell=${shellType === "android" ? "android" : "pc"}`;
-        setExternalGoogleUrl(fallbackUrl);
-        const { auth: retryAuth, db: retryDb } = getFirebaseClient();
-        if (retryAuth) {
-          startExternalGooglePolling(handoffId, retryAuth, retryDb);
-        }
+      if (code === "auth/popup-blocked") {
         setErrorMessage(
-          "Popup was restricted inside the app window. Tap 'Open Google Sign-In in Browser' below to finish signing in."
+          "Please allow sign-in popups in your browser and tap Continue with Google again."
         );
       } else if (
         code !== "auth/popup-closed-by-user" &&
@@ -736,54 +710,6 @@ export default function FlowEntryGate({
                 {googleLoading ? "Connecting Google..." : "Continue with Google"}
               </span>
             </button>
-
-            {externalGoogleUrl && (
-              <div className="p-3 rounded-[10px] bg-emerald-50/70 dark:bg-emerald-950/30 border border-[#046A38]/25 text-xs space-y-2 text-center">
-                <p className="text-[#161B18]/80 dark:text-[#FAF9F6]/80">
-                  {externalGoogleUrl.includes("/api/download")
-                    ? "Install the updated Android app once to enable 1-tap Chrome Google Sign-In."
-                    : "Complete Google Sign-In in your browser window, then return here automatically."}
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <a
-                    href={externalGoogleUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => {
-                      if (externalGoogleUrl.includes("/api/download")) return;
-                      if (window.VisroAndroidNative?.openExternalUrl) {
-                        e.preventDefault();
-                        window.VisroAndroidNative.openExternalUrl(externalGoogleUrl);
-                      } else if (window.visroDesktop?.openExternal) {
-                        e.preventDefault();
-                        window.visroDesktop.openExternal(externalGoogleUrl);
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-[#046A38] hover:bg-[#03542C] text-white font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <span>
-                      {externalGoogleUrl.includes("/api/download")
-                        ? "Update Android App (.apk)"
-                        : "Open Google Sign-In in Browser"}
-                    </span>
-                  </a>
-                  {googleLoading && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        externalPollAbortRef.current?.();
-                        manualAuthInFlightRef.current = false;
-                        setGoogleLoading(false);
-                        setExternalGoogleUrl(null);
-                      }}
-                      className="px-3 py-1.5 rounded-lg border border-[#E6EBE5] dark:border-[#243630] text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18] cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
 
             {!emailFormOpen ? (
               <button

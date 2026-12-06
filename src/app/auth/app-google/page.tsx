@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { GoogleAuthProvider, getRedirectResult, signInWithPopup, signInWithRedirect } from "firebase/auth";
 import { CheckCircle2, AlertCircle, Loader2, ArrowRight } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { VisroSlotLogo } from "@/components/brand/VisroSlotLogo";
@@ -11,6 +11,7 @@ function AppGoogleHandoffContent() {
   const searchParams = useSearchParams();
   const handoffId = (searchParams.get("handoff") || "").trim();
   const shell = (searchParams.get("shell") || "android").toLowerCase();
+  const autoStart = searchParams.get("auto") === "1";
 
   const [status, setStatus] = useState<"ready" | "signing_in" | "success" | "error">("ready");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -19,6 +20,40 @@ function AppGoogleHandoffContent() {
   const deepLinkUrl = handoffId
     ? `visroslot://auth?handoff=${encodeURIComponent(handoffId)}`
     : "visroslot://auth";
+
+  const completeNativeHandoff = async (result: any) => {
+    const oauthCred = GoogleAuthProvider.credentialFromResult(result);
+    const firebaseIdToken = await result.user.getIdToken();
+
+    const res = await fetch("/api/auth/native-handoff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        handoffId,
+        firebaseIdToken,
+        googleIdToken: oauthCred?.idToken || null,
+        googleAccessToken: oauthCred?.accessToken || null,
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success) {
+      throw new Error(data?.message || "Could not complete app sign-in handoff.");
+    }
+
+    setSignedInEmail(result.user.email || null);
+    setStatus("success");
+
+    if (shell === "android" && typeof window !== "undefined") {
+      window.setTimeout(() => {
+        window.location.href = deepLinkUrl;
+      }, 250);
+    } else if (shell === "pc" && typeof window !== "undefined") {
+      window.setTimeout(() => {
+        window.close();
+      }, 900);
+    }
+  };
 
   const startGoogleSignIn = async () => {
     if (!handoffId || !/^[a-zA-Z0-9_-]{24,96}$/.test(handoffId)) {
@@ -39,37 +74,7 @@ function AppGoogleHandoffContent() {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
       const result = await signInWithPopup(auth, provider);
-      const oauthCred = GoogleAuthProvider.credentialFromResult(result);
-      const firebaseIdToken = await result.user.getIdToken();
-
-      const res = await fetch("/api/auth/native-handoff", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          handoffId,
-          firebaseIdToken,
-          googleIdToken: oauthCred?.idToken || null,
-          googleAccessToken: oauthCred?.accessToken || null,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.success) {
-        throw new Error(data?.message || "Could not complete app sign-in handoff.");
-      }
-
-      setSignedInEmail(result.user.email || null);
-      setStatus("success");
-
-      if (shell === "android" && typeof window !== "undefined") {
-        window.setTimeout(() => {
-          window.location.href = deepLinkUrl;
-        }, 350);
-      } else if (shell === "pc" && typeof window !== "undefined") {
-        window.setTimeout(() => {
-          window.close();
-        }, 1200);
-      }
+      await completeNativeHandoff(result);
     } catch (err: any) {
       setStatus("error");
       if (err?.code === "auth/popup-blocked") {
@@ -90,8 +95,42 @@ function AppGoogleHandoffContent() {
     if (!handoffId || !/^[a-zA-Z0-9_-]{24,96}$/.test(handoffId)) {
       setStatus("error");
       setErrorMessage("Missing or expired app sign-in session. Please return to VISROSLOT.");
+      return;
     }
-  }, [handoffId]);
+
+    const { auth, isConfigured } = getFirebaseClient();
+    if (!isConfigured || !auth) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        setStatus("signing_in");
+        const redirResult = await getRedirectResult(auth);
+        if (cancelled) return;
+        if (redirResult?.user) {
+          await completeNativeHandoff(redirResult);
+          return;
+        }
+        const autoKey = `visro_auto_google_${handoffId}`;
+        if (autoStart && typeof window !== "undefined" && !window.sessionStorage.getItem(autoKey)) {
+          window.sessionStorage.setItem(autoKey, "1");
+          const provider = new GoogleAuthProvider();
+          provider.setCustomParameters({ prompt: "select_account" });
+          await signInWithRedirect(auth, provider);
+          return;
+        }
+        setStatus("ready");
+      } catch (err: any) {
+        if (cancelled) return;
+        setStatus("ready");
+        setErrorMessage(err?.message || "Tap Continue with Google below to sign in.");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [handoffId, autoStart]);
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] text-[#161B18] dark:text-[#F2F4F2] flex flex-col items-center justify-center p-6">

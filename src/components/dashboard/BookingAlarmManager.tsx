@@ -5,7 +5,6 @@ import {
   Volume2,
   VolumeX,
   BellRing,
-  Sparkles,
   Smartphone,
   CheckCircle2,
   AlertCircle,
@@ -428,7 +427,9 @@ export function BookingAlarmManager({
         {isPlayingTest ? (
           <Loader2 className="w-3 h-3 animate-spin text-amber-500" />
         ) : (
-          <Sparkles className="w-3 h-3 text-amber-500" />
+          <span aria-hidden="true" className="text-sm leading-none">
+            ⏰
+          </span>
         )}
         <span className="hidden md:inline">Test Alarm</span>
       </button>

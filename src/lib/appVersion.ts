@@ -1,5 +1,5 @@
 export const VISRO_APP_VERSION = {
-  webVersion: "2.3.3",
+  webVersion: "2.3.4",
   exeVersion: "2.3.3.0",
   exeVersionNum: 2330,
   apkVersionName: "2.3.3",
@@ -8,7 +8,7 @@ export const VISRO_APP_VERSION = {
   minApkVersionCode: 6,
   isMajorUpdate: false,
   requiresNativeUpdate: false,
-  updatedAt: "2026-12-06T21:27:00+05:30",
+  updatedAt: "2026-12-06T21:37:00+05:30",
   pcDownloadPath: "/api/download?platform=pc",
   androidDownloadPath: "/api/download?platform=android",
   notes: "Automatic silent feature updates across Website, Android APK, and Windows EXE; popups appear only for major updates.",

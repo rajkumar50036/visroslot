@@ -30,14 +30,25 @@ export async function GET(req: NextRequest) {
     // Resolve business ID from slug if slug was provided (case-insensitive via shared helper)
     if (!businessId && slugParam) {
       const bizDoc = await findBusinessBySlugRest(slugParam);
-      if (!bizDoc?.id) {
+      if (bizDoc?.id) {
+        businessId = bizDoc.id;
+      } else {
+        const cleanSlug = slugParam.toLowerCase().trim();
+        const prevSnap = await db
+          .collection("businesses")
+          .where("previous_slugs", "array-contains", cleanSlug)
+          .limit(1)
+          .get();
+        if (!prevSnap.empty) {
+          businessId = prevSnap.docs[0].id;
+        }
+      }
+      if (!businessId) {
         return NextResponse.json(
           { error: "BUSINESS_NOT_FOUND", message: "Business not found for provided slug." },
           { status: 404 }
         );
       }
-
-      businessId = bizDoc.id;
     }
 
     if (!businessId) {
@@ -47,14 +58,21 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Query strictly PUBLISHED reviews for this business
+    // Query by single-field business_id (always indexed) and filter strictly to real PUBLISHED reviews
     const reviewsSnap = await db
       .collection("reviews")
       .where("business_id", "==", businessId)
-      .where("status", "==", "PUBLISHED")
       .get();
 
-    const rawList = reviewsSnap.docs.map((d: any) => d.data());
+    const rawList = reviewsSnap.docs
+      .map((d: any) => d.data())
+      .filter((r: any) => {
+        if (!r || typeof r !== "object") return false;
+        const id = String(r.id || "");
+        if (id.startsWith("rev-demo-")) return false;
+        const status = String(r.status || "").toUpperCase();
+        return status === "PUBLISHED";
+      });
 
     // Sort by created_at descending
     rawList.sort((a: any, b: any) => (b.created_at || "").localeCompare(a.created_at || ""));
@@ -66,7 +84,7 @@ export async function GET(req: NextRequest) {
 
     // Format reviews for public view, stripping sensitive private client contact info
     const publicReviews = rawList.map((r: any) => {
-      const rating = Number(r.rating) || 5;
+      const rating = Math.min(5, Math.max(1, Number(r.rating) || 5));
       ratingSum += rating;
       ratingBreakdown[String(rating)] = (ratingBreakdown[String(rating)] || 0) + 1;
 
@@ -74,7 +92,7 @@ export async function GET(req: NextRequest) {
         id: r.id,
         customerName: r.customer_name || "Verified Client",
         rating,
-        feedback: r.feedback || null,
+        feedback: r.feedback || r.comment || null,
         serviceName: r.service_name || "Consultation",
         staffName: r.staff_name || null,
         appointmentDate: r.appointment_date || null,
@@ -91,14 +109,22 @@ export async function GET(req: NextRequest) {
 
     const averageRating = totalReviews > 0 ? Math.round((ratingSum / totalReviews) * 10) / 10 : 0;
 
-    return NextResponse.json({
-      success: true,
-      businessId,
-      averageRating,
-      totalReviews,
-      ratingBreakdown,
-      reviews: publicReviews,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        businessId,
+        averageRating,
+        totalReviews,
+        ratingBreakdown,
+        reviews: publicReviews,
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+          "CDN-Cache-Control": "no-store",
+        },
+      }
+    );
   } catch (err: any) {
     console.error("[Public Reviews Error]:", err);
     return NextResponse.json(

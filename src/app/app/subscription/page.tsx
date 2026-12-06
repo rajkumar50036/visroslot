@@ -589,33 +589,6 @@ function SubscriptionContent() {
     }
   };
 
-  const handleUpdatePaymentDetails = async () => {
-    if (!business?.id) return;
-    setChangingPlanLoading(true);
-    setMandateSyncMsg(null);
-    try {
-      const res = await authFetch("/api/subscription/change-plan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          businessId: business.id,
-          action: "update_payment",
-        }),
-      });
-      const data = await res.json();
-      if (data.shortUrl) {
-        window.open(data.shortUrl, "_blank", "noopener,noreferrer");
-        setMandateSyncMsg("Opened Razorpay AutoPay management page to update your payment details.");
-      } else {
-        setMandateSyncMsg(data.message || "Proceed below to re-authorize monthly AutoPay without restarting a trial.");
-      }
-    } catch {
-      setMandateSyncMsg("Unable to fetch Razorpay mandate update link right now.");
-    } finally {
-      setChangingPlanLoading(false);
-    }
-  };
-
   const handleDownloadReceipt = (p: any) => {
     const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8" /><title>VISROSLOT Receipt ${p.payment_id || p.id}</title></head>
@@ -1009,14 +982,6 @@ function SubscriptionContent() {
                   </span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={handleUpdatePaymentDetails}
-                disabled={changingPlanLoading}
-                className="px-3.5 py-2 rounded-xl border border-[#E6EBE5] dark:border-[#243630] hover:bg-[#FAF9F6] dark:hover:bg-[#192823] text-xs font-semibold cursor-pointer disabled:opacity-60"
-              >
-                Update Payment Details
-              </button>
             </div>
           </div>
         </div>

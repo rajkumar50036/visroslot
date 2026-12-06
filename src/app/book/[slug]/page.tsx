@@ -280,9 +280,15 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
             sessionStorage.setItem(`visro_biz_${slug}`, JSON.stringify(data));
           } catch (e) {}
 
-          // Fetch verified reviews for this business
+          // Fetch verified real reviews for this business
           try {
-            const revRes = await fetch(`/api/reviews/public?slug=${encodeURIComponent(slug)}`);
+            const bizIdQuery = data.business?.id
+              ? `businessId=${encodeURIComponent(data.business.id)}&`
+              : "";
+            const revRes = await fetch(
+              `/api/reviews/public?${bizIdQuery}slug=${encodeURIComponent(slug)}`,
+              { cache: "no-store" }
+            );
             if (revRes.ok) {
               const revData = await revRes.json();
               setReviewsData({
@@ -668,7 +674,10 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
               {/* Rating & Badges (Verified real reviews only — no fake defaults) */}
               <div className="flex flex-wrap items-center gap-4 pt-1">
                 {reviewsData.totalReviews > 0 ? (
-                  <div className="flex items-center gap-1.5 px-3 py-1 bg-[#FAF9F3] dark:bg-[#10251D] rounded-lg border border-[#D8DED8] dark:border-[#D8DED8]/20 text-xs font-mono">
+                  <a
+                    href="#client-reviews"
+                    className="flex items-center gap-1.5 px-3 py-1 bg-[#FAF9F3] dark:bg-[#10251D] rounded-lg border border-[#D8DED8] dark:border-[#D8DED8]/20 text-xs font-mono hover:border-[#046A38]/50 transition-colors"
+                  >
                     <Star className="w-3.5 h-3.5 fill-[#046A38] text-[#046A38]" />
                     <span className="font-bold text-[#10251D] dark:text-white">
                       {reviewsData.averageRating.toFixed(1)}
@@ -676,7 +685,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     <span className="text-[#707974] dark:text-[#A7B9AA]">
                       ({reviewsData.totalReviews} verified {reviewsData.totalReviews === 1 ? "review" : "reviews"})
                     </span>
-                  </div>
+                  </a>
                 ) : (
                   <div className="flex items-center gap-1.5 px-3 py-1 bg-[#FAF9F3] dark:bg-[#10251D] rounded-lg border border-[#D8DED8] dark:border-[#D8DED8]/20 text-xs font-mono text-[#707974] dark:text-[#A7B9AA]">
                     <Star className="w-3.5 h-3.5 text-[#046A38]" />
@@ -1759,8 +1768,9 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
           </>
         )}
 
-        {/* Genuine Customer Reviews & Ratings Section (Phase 6) */}
-        <div className="p-6 sm:p-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+        {/* Genuine Customer Reviews & Ratings Section — shown only when real customers have reviewed */}
+        {reviewsData.totalReviews > 0 && reviewsData.reviews.length > 0 && (
+        <div id="client-reviews" className="p-6 sm:p-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
             <div>
               <div className="flex items-center gap-2">
@@ -1774,124 +1784,109 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
               </p>
             </div>
 
-            {reviewsData.totalReviews > 0 && (
-              <div className="flex items-baseline gap-2 bg-slate-50 dark:bg-slate-950 px-3.5 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
-                <span className="font-display text-xl font-black text-slate-900 dark:text-white">
-                  {reviewsData.averageRating.toFixed(1)}
-                </span>
-                <span className="text-xs text-[#046A38] font-bold">/ 5.0</span>
-                <span className="text-[11px] text-slate-400 font-mono">
-                  ({reviewsData.totalReviews} verified)
-                </span>
-              </div>
-            )}
+            <div className="flex items-baseline gap-2 bg-slate-50 dark:bg-slate-950 px-3.5 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
+              <span className="font-display text-xl font-black text-slate-900 dark:text-white">
+                {reviewsData.averageRating.toFixed(1)}
+              </span>
+              <span className="text-xs text-[#046A38] font-bold">/ 5.0</span>
+              <span className="text-[11px] text-slate-400 font-mono">
+                ({reviewsData.totalReviews} verified)
+              </span>
+            </div>
           </div>
 
-          {reviewsData.totalReviews === 0 ? (
-            <div className="py-8 text-center space-y-2">
-              <div className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-[#043D2E]/40 text-[#046A38] flex items-center justify-center mx-auto">
-                <Star className="w-5 h-5" />
-              </div>
-              <p className="font-semibold text-slate-800 dark:text-slate-200 text-sm">
-                Be the first to share your experience.
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                Reviews are automatically invited and verified after completed appointments.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-5">
-              {/* 5-Star to 1-Star Distribution Summary */}
-              {reviewsData.ratingBreakdown && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-[#F8FAF8] dark:bg-slate-950/60 border border-[#E8EDE9] dark:border-slate-800 items-center">
-                  <div>
-                    <div className="font-display text-3xl font-bold text-[#202923] dark:text-white tabular-nums">
-                      {reviewsData.averageRating.toFixed(1)}{" "}
-                      <span className="text-sm font-normal text-[#66736A]">/ 5.0</span>
-                    </div>
-                    <p className="text-xs text-[#66736A] dark:text-slate-400 mt-1">
-                      Based on {reviewsData.totalReviews} verified appointment{reviewsData.totalReviews === 1 ? "" : "s"}
-                    </p>
+          <div className="space-y-5">
+            {/* 5-Star to 1-Star Distribution Summary */}
+            {reviewsData.ratingBreakdown && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-[#F8FAF8] dark:bg-slate-950/60 border border-[#E8EDE9] dark:border-slate-800 items-center">
+                <div>
+                  <div className="font-display text-3xl font-bold text-[#202923] dark:text-white tabular-nums">
+                    {reviewsData.averageRating.toFixed(1)}{" "}
+                    <span className="text-sm font-normal text-[#66736A]">/ 5.0</span>
                   </div>
-                  <div className="space-y-1.5">
-                    {[5, 4, 3, 2, 1].map((star) => {
-                      const count = Number(reviewsData.ratingBreakdown[String(star)] || 0);
-                      const pct = reviewsData.totalReviews > 0 ? Math.round((count / reviewsData.totalReviews) * 100) : 0;
-                      return (
-                        <div key={star} className="flex items-center gap-2 text-[11px] font-mono">
-                          <span className="w-7 text-[#202923] dark:text-slate-300 font-semibold">{star}★</span>
-                          <div className="flex-1 h-2 rounded-full bg-[#E8EDE9] dark:bg-slate-800 overflow-hidden">
-                            <div
-                              className="h-full bg-[#046A38] rounded-full transition-all"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <span className="w-7 text-right text-[#66736A] dark:text-slate-400">{count}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <p className="text-xs text-[#66736A] dark:text-slate-400 mt-1">
+                    Based on {reviewsData.totalReviews} verified appointment{reviewsData.totalReviews === 1 ? "" : "s"}
+                  </p>
                 </div>
-              )}
-
-              <div className="space-y-3.5">
-                {reviewsData.reviews.map((rev: any) => (
-                  <div
-                    key={rev.id}
-                    className="p-4 rounded-xl bg-[#F8FAF8] dark:bg-slate-950/60 border border-[#E8EDE9] dark:border-slate-800 space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-sm text-[#202923] dark:text-white">
-                            {rev.customerName}
-                          </span>
-                          {rev.verifiedBooking && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-[#046A38] dark:text-emerald-400 bg-[#DDF3E5] dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
-                              <CheckCircle2 className="w-3 h-3" />
-                              Verified Appointment
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-[#66736A] dark:text-slate-400 font-mono mt-0.5">
-                          {rev.serviceName}
-                          {rev.staffName ? ` • Specialist: ${rev.staffName}` : ""}
-                          {rev.createdAt && (
-                            <span> • {new Date(rev.createdAt).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}</span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-0.5 text-[#046A38]">
-                        {[1, 2, 3, 4, 5].map((s) => (
-                          <Star
-                            key={s}
-                            className={`w-3.5 h-3.5 ${s <= rev.rating ? "fill-[#046A38]" : "text-slate-200 dark:text-slate-800"}`}
+                <div className="space-y-1.5">
+                  {[5, 4, 3, 2, 1].map((star) => {
+                    const count = Number(reviewsData.ratingBreakdown[String(star)] || 0);
+                    const pct = reviewsData.totalReviews > 0 ? Math.round((count / reviewsData.totalReviews) * 100) : 0;
+                    return (
+                      <div key={star} className="flex items-center gap-2 text-[11px] font-mono">
+                        <span className="w-7 text-[#202923] dark:text-slate-300 font-semibold">{star}★</span>
+                        <div className="flex-1 h-2 rounded-full bg-[#E8EDE9] dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full bg-[#046A38] rounded-full transition-all"
+                            style={{ width: `${pct}%` }}
                           />
-                        ))}
+                        </div>
+                        <span className="w-7 text-right text-[#66736A] dark:text-slate-400">{count}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-3.5">
+              {reviewsData.reviews.map((rev: any) => (
+                <div
+                  key={rev.id}
+                  className="p-4 rounded-xl bg-[#F8FAF8] dark:bg-slate-950/60 border border-[#E8EDE9] dark:border-slate-800 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-sm text-[#202923] dark:text-white">
+                          {rev.customerName}
+                        </span>
+                        {rev.verifiedBooking && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-[#046A38] dark:text-emerald-400 bg-[#DDF3E5] dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Verified Appointment
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-[#66736A] dark:text-slate-400 font-mono mt-0.5">
+                        {rev.serviceName}
+                        {rev.staffName ? ` • Specialist: ${rev.staffName}` : ""}
+                        {rev.createdAt && (
+                          <span> • {new Date(rev.createdAt).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}</span>
+                        )}
                       </div>
                     </div>
 
-                    {rev.feedback && (
-                      <p className="text-xs text-[#202923] dark:text-slate-200 leading-relaxed whitespace-pre-line">
-                        {rev.feedback}
-                      </p>
-                    )}
-
-                    {rev.ownerResponse?.responseText && (
-                      <div className="pl-3 border-l-2 border-[#046A38] text-xs text-[#66736A] dark:text-slate-300 space-y-0.5">
-                        <div className="font-mono text-[10px] font-bold uppercase text-[#046A38] dark:text-[#9EF6B6]">
-                          Response from {business.name}
-                        </div>
-                        <p>{rev.ownerResponse.responseText}</p>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-0.5 text-[#046A38]">
+                      {[1, 2, 3, 4, 5].map((s) => (
+                        <Star
+                          key={s}
+                          className={`w-3.5 h-3.5 ${s <= rev.rating ? "fill-[#046A38]" : "text-slate-200 dark:text-slate-800"}`}
+                        />
+                      ))}
+                    </div>
                   </div>
-                ))}
-              </div>
+
+                  {rev.feedback && (
+                    <p className="text-xs text-[#202923] dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                      {rev.feedback}
+                    </p>
+                  )}
+
+                  {rev.ownerResponse?.responseText && (
+                    <div className="pl-3 border-l-2 border-[#046A38] text-xs text-[#66736A] dark:text-slate-300 space-y-0.5">
+                      <div className="font-mono text-[10px] font-bold uppercase text-[#046A38] dark:text-[#9EF6B6]">
+                        Response from {business.name}
+                      </div>
+                      <p>{rev.ownerResponse.responseText}</p>
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
-          )}
+          </div>
         </div>
+        )}
       </div>
     </div>
   );

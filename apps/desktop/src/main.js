@@ -195,6 +195,7 @@ function createMainWindow() {
     }
   });
 
+  mainWindow.webContents.session.clearCache().catch(() => {});
   mainWindow.loadURL(INITIAL_URL).catch(() => {
     mainWindow.loadURL(FALLBACK_URL).catch(() => {});
   });

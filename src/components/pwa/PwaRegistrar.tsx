@@ -25,6 +25,8 @@ declare global {
     VisroAndroidNative?: {
       isInstalledApp?: () => boolean;
       openExternalUrl?: (url: string) => boolean;
+      retryConnection?: () => void;
+      clearWebCache?: () => void;
     };
     androidBridge?: unknown;
     CapacitorCookiesAndroidInterface?: unknown;
@@ -315,7 +317,7 @@ export function PwaRegistrar() {
     let swReg: ServiceWorkerRegistration | null = null;
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker
-        .register("/sw.js", { scope: "/" })
+        .register("/sw.js", { scope: "/", updateViaCache: "none" })
         .then((reg) => {
           swReg = reg;
           reg.update().catch(() => {});
@@ -324,6 +326,38 @@ export function PwaRegistrar() {
           // Non-blocking fallback for unsupported browsers/webviews
         });
     }
+
+    const purgeClientCaches = async () => {
+      try {
+        window.VisroAndroidNative?.clearWebCache?.();
+      } catch {
+        // Ignore bridge errors
+      }
+      swReg?.update().catch(() => {});
+      if ("serviceWorker" in navigator) {
+        await navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => Promise.all(regs.map((r) => r.update().catch(() => {}))))
+          .catch(() => {});
+      }
+      if ("caches" in window) {
+        await window.caches
+          .keys()
+          .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {}))))
+          .catch(() => {});
+      }
+    };
+
+    const safeOneTimeVersionReload = (serverVer: string) => {
+      const alreadyReloadedVer = window.sessionStorage.getItem(RELOADED_WEB_VERSION_KEY);
+      if (alreadyReloadedVer === serverVer) return;
+      const p = window.location.pathname || "";
+      if (/^\/(login|auth|checkout|book\/)/.test(p) || document.querySelector('[role="dialog"]')) {
+        return;
+      }
+      window.sessionStorage.setItem(RELOADED_WEB_VERSION_KEY, serverVer);
+      window.location.reload();
+    };
 
     const checkAppVersion = async () => {
       try {
@@ -339,28 +373,28 @@ export function PwaRegistrar() {
 
         if (!serverVer || !serverReleaseId) return;
 
-        // If user directly installed the latest APK/EXE from website, sync storage silently
+        // If user directly installed the latest APK/EXE from website, flush stale HTTP cache if needed and sync silently
         if (nativeBinaryCurrent && !needsNativeUpgrade) {
+          const prevKnownVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY);
           window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
           window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
           window.localStorage.removeItem(DISMISSED_MAJOR_UPDATE_KEY);
+          if (prevKnownVer && prevKnownVer !== serverVer) {
+            await purgeClientCaches();
+            safeOneTimeVersionReload(serverVer);
+          }
           return;
         }
 
-        // Website browsers & website-installed Chrome/Edge PWAs always receive live web assets directly
+        // Website browsers & website-installed Chrome/Edge PWAs always stay on latest live code automatically
         if (shellType === "web") {
           const prevWebVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY);
           window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
           window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
-          if (prevWebVer !== serverVer) {
-            swReg?.update().catch(() => {});
-            if ("caches" in window) {
-              await window.caches
-                .keys()
-                .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {}))))
-                .catch(() => {});
-            }
+          if (prevWebVer && prevWebVer !== serverVer) {
+            await purgeClientCaches();
             window.dispatchEvent(new CustomEvent("visroslot-update-synced", { detail: data }));
+            safeOneTimeVersionReload(serverVer);
           }
           return;
         }
@@ -378,25 +412,15 @@ export function PwaRegistrar() {
           return;
         }
 
-        // Apply live updates silently without showing any floating popup box
+        // Apply live updates silently across APK and EXE without popups or reinstalling
         window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
         window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
         window.localStorage.removeItem(DISMISSED_MAJOR_UPDATE_KEY);
-        swReg?.update().catch(() => {});
-        if ("caches" in window) {
-          await window.caches
-            .keys()
-            .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {}))))
-            .catch(() => {});
-        }
+        await purgeClientCaches();
         window.dispatchEvent(new CustomEvent("visroslot-update-synced", { detail: data }));
 
-        if (detectInstalledAppContext() && prevVer !== serverVer) {
-          const alreadyReloadedVer = window.sessionStorage.getItem(RELOADED_WEB_VERSION_KEY);
-          if (alreadyReloadedVer !== serverVer) {
-            window.sessionStorage.setItem(RELOADED_WEB_VERSION_KEY, serverVer);
-            window.location.reload();
-          }
+        if (prevVer !== serverVer) {
+          safeOneTimeVersionReload(serverVer);
         }
       } catch {
         // Non-blocking background update check

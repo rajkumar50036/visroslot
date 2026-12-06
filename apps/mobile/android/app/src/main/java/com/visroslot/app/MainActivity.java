@@ -47,7 +47,7 @@ public class MainActivity extends BridgeActivity {
             settings.setDomStorageEnabled(true);
             String currentUa = settings.getUserAgentString();
             if (currentUa != null && !currentUa.contains("VisroSlotAndroid")) {
-                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.14");
+                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.15");
             }
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface
@@ -67,6 +67,16 @@ public class MainActivity extends BridgeActivity {
                         WebView wv = getBridge() != null ? getBridge().getWebView() : null;
                         if (wv != null) {
                             wv.loadUrl(PRIMARY_APP_URL);
+                        }
+                    });
+                }
+
+                @JavascriptInterface
+                public void clearWebCache() {
+                    runOnUiThread(() -> {
+                        WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                        if (wv != null) {
+                            wv.clearCache(true);
                         }
                     });
                 }

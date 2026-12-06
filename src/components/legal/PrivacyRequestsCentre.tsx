@@ -28,7 +28,6 @@ import {
   Loader2,
   ShieldCheck,
   Trash2,
-  Undo2,
   UserCheck,
 } from "lucide-react";
 
@@ -37,7 +36,6 @@ type RequestType =
   | "CORRECT_DATA"
   | "UPDATE_DATA"
   | "ERASE_DATA"
-  | "WITHDRAW_CONSENT"
   | "PRIVACY_GRIEVANCE"
   | "OTHER_PRIVACY_REQUEST";
 
@@ -151,12 +149,6 @@ export function PrivacyRequestsCentre() {
       icon: Trash2,
     },
     {
-      type: "WITHDRAW_CONSENT",
-      label: "Withdraw Consent",
-      description: "Revoke optional communications or analytics processing.",
-      icon: Undo2,
-    },
-    {
       type: "PRIVACY_GRIEVANCE",
       label: "Privacy Complaint",
       description: "Escalate a privacy issue to the Grievance Officer.",
@@ -197,7 +189,7 @@ export function PrivacyRequestsCentre() {
       const res = await authFetch("/api/privacy/consents", { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) {
-        setConsentsError("Sign in to inspect your consent history and withdraw optional consents.");
+        setConsentsError("Sign in to view your recorded consent history.");
         return;
       }
       if (!res.ok) throw new Error(data.error || "Unable to load consents");
@@ -374,17 +366,6 @@ export function PrivacyRequestsCentre() {
     }
   };
 
-  const handleWithdrawConsent = async (purpose: string) => {
-    try {
-      const res = await authFetch("/api/privacy/consents", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "withdraw", purpose }),
-      });
-      if (res.ok) await loadConsents();
-    } catch {}
-  };
-
   return (
     <div className="min-h-screen bg-[#FAF9F3] text-[#1B1C19] dark:bg-[#10251D] dark:text-[#FFFFFF] font-sans transition-colors duration-200 selection:bg-[#046A38] selection:text-white">
       <Navbar />
@@ -400,7 +381,7 @@ export function PrivacyRequestsCentre() {
               Privacy Rights &amp; Consent Management
             </h1>
             <p className="text-sm text-[#404944] dark:text-[#D8DED8] leading-relaxed">
-              Submit requests under the DPDP Act, 2023, track live review statuses, or withdraw optional consent anytime.
+              Submit requests under the DPDP Act, 2023, track live review statuses, and view your recorded consent history.
             </p>
 
             {/* Portal Sub-Tabs */}
@@ -409,7 +390,7 @@ export function PrivacyRequestsCentre() {
                 [
                   { id: "submit", label: "Submit Request" },
                   { id: "track", label: "Track My Requests" },
-                  { id: "consents", label: "Consent History & Withdrawal" },
+                  { id: "consents", label: "Consent History" },
                 ] as const
               ).map((tab) => (
                 <button
@@ -802,7 +783,7 @@ export function PrivacyRequestsCentre() {
           {activeTab === "consents" && (
             <div className="p-6 rounded-2xl bg-white dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 space-y-4">
               <h2 className="font-display text-lg font-bold text-[#10251D] dark:text-white">
-                Active Consents &amp; Withdrawal Audit Log
+                Recorded Consents &amp; Audit History
               </h2>
               {consentsLoading ? (
                 <div className="py-8 text-center text-xs text-slate-400">Loading consents...</div>
@@ -810,21 +791,11 @@ export function PrivacyRequestsCentre() {
                 <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 space-y-2">
                   <p>{consentsError}</p>
                   <Link href="/login?next=/privacy-requests" className="inline-block font-bold underline">
-                    Sign in to manage consents →
+                    Sign in to view consent history →
                   </Link>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleWithdrawConsent("ALL_OPTIONAL")}
-                      className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
-                    >
-                      Withdraw All Optional Consents
-                    </button>
-                  </div>
-
                   {myConsents.length === 0 ? (
                     <p className="text-xs text-slate-500">No recorded consents found for your account.</p>
                   ) : (
@@ -836,22 +807,13 @@ export function PrivacyRequestsCentre() {
                         >
                           <div>
                             <div className="font-bold">
-                              {c.purpose} ({c.status || (c.granted ? "ACTIVE" : "WITHDRAWN")})
+                              {c.purpose} ({c.status || (c.granted ? "ACTIVE" : "RECORDED")})
                             </div>
                             <div className="text-[11px] text-slate-500 font-mono">
                               Policy: {c.policy_version || "v2.0"} • Source: {c.source} •{" "}
                               {new Date(c.created_at).toLocaleString("en-IN")}
                             </div>
                           </div>
-                          {c.granted && String(c.purpose || "").startsWith("OPTIONAL_") && (
-                            <button
-                              type="button"
-                              onClick={() => handleWithdrawConsent(c.purpose)}
-                              className="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 dark:text-rose-300 text-[11px] font-bold cursor-pointer"
-                            >
-                              Withdraw
-                            </button>
-                          )}
                         </div>
                       ))}
                     </div>

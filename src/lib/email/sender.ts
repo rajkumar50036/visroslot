@@ -611,3 +611,96 @@ export async function sendLifecycleNotificationEmail(
     return { success: false, error: err.message };
   }
 }
+
+export async function sendVerificationOtpEmail(params: {
+  toEmail: string;
+  code: string;
+  subject: string;
+  purposeLabel?: string;
+}): Promise<{ delivered: boolean; provider: "resend" | "brevo" | "none"; error?: string }> {
+  const cleanEmail = String(params.toEmail || "").trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes("@")) {
+    return { delivered: false, provider: "none", error: "INVALID_RECIPIENT" };
+  }
+
+  const html = `
+    <div style="font-family:Inter,-apple-system,Segoe UI,Roboto,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #E6EBE5;border-radius:16px;background:#FFFFFF;color:#161B18;">
+      <p style="margin:0 0 8px 0;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#046A38;">VISRO SLOT Verification</p>
+      <h2 style="margin:0 0 12px 0;font-size:20px;">Your Verification Code</h2>
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.5;color:#4B5751;">Use this 6-digit code to verify your ${
+        params.purposeLabel || "request"
+      } on VISRO SLOT. It expires in 10 minutes.</p>
+      <div style="margin:16px 0;padding:16px;border-radius:12px;background:#FAF9F3;border:1px solid #D8DED8;text-align:center;font-family:monospace;font-size:28px;font-weight:800;letter-spacing:0.25em;color:#123C30;">${
+        params.code
+      }</div>
+      <p style="margin:12px 0 0 0;font-size:12px;color:#66736A;">If you did not request this code, you can ignore this email.</p>
+    </div>
+  `;
+
+  const resendApiKey = process.env.RESEND_API_KEY;
+  const brevoApiKey = process.env.BREVO_API_KEY;
+  const fromEmail = process.env.EMAIL_FROM || "VISROSLOT <onboarding@resend.dev>";
+
+  if (resendApiKey && !resendApiKey.includes("placeholder")) {
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: [cleanEmail],
+          subject: params.subject,
+          html,
+        }),
+      });
+      const resData = await response.json().catch(() => ({}));
+      if (response.ok) {
+        return { delivered: true, provider: "resend" };
+      }
+      console.error("[OTP Email Resend Error]:", response.status, resData?.message || resData);
+      return {
+        delivered: false,
+        provider: "resend",
+        error: String(resData?.message || `Resend rejected request (${response.status})`),
+      };
+    } catch (err: any) {
+      return { delivered: false, provider: "resend", error: err?.message || "Resend network error" };
+    }
+  }
+
+  if (brevoApiKey && !brevoApiKey.includes("placeholder")) {
+    try {
+      const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": brevoApiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sender: { name: "VISROSLOT", email: process.env.BREVO_FROM_EMAIL || "noreply@visroslot.com" },
+          to: [{ email: cleanEmail }],
+          subject: params.subject,
+          htmlContent: html,
+        }),
+      });
+      const resData = await response.json().catch(() => ({}));
+      if (response.ok) {
+        return { delivered: true, provider: "brevo" };
+      }
+      console.error("[OTP Email Brevo Error]:", response.status, resData?.message || resData);
+      return {
+        delivered: false,
+        provider: "brevo",
+        error: String(resData?.message || `Brevo rejected request (${response.status})`),
+      };
+    } catch (err: any) {
+      return { delivered: false, provider: "brevo", error: err?.message || "Brevo network error" };
+    }
+  }
+
+  console.warn(`[OTP Email] No email provider key configured (RESEND_API_KEY / BREVO_API_KEY missing) for ${cleanEmail}.`);
+  return { delivered: false, provider: "none", error: "EMAIL_PROVIDER_NOT_CONFIGURED" };
+}

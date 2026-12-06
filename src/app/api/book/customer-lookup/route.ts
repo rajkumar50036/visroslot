@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { CustomerAppointmentSummary } from "@/types/database";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
+import { sendVerificationOtpEmail } from "@/lib/email/sender";
 import { maskEmail } from "@/lib/privacy/dpdpEngine";
 import { recordCustomerContactVerification } from "@/lib/crm/customerSync";
 
@@ -95,21 +96,34 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const resendApiKey = process.env.RESEND_API_KEY;
-      if (targetEmail && resendApiKey && !resendApiKey.includes("placeholder")) {
-        await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            "Content-Type": "application/json",
+      if (!targetEmail) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "No email address found for this phone number. Enter your email or booking reference to look up appointments.",
           },
-          body: JSON.stringify({
-            from: process.env.EMAIL_FROM || "VISROSLOT <onboarding@resend.dev>",
-            to: [targetEmail],
-            subject: "Your VISROSLOT Booking Verification Code",
-            html: `<p>Your 6-digit verification code is <strong>${code}</strong>. It expires in 10 minutes.</p>`,
-          }),
-        }).catch(() => {});
+          { status: 400 }
+        );
+      }
+
+      const mailResult = await sendVerificationOtpEmail({
+        toEmail: targetEmail,
+        code,
+        subject: "Your VISROSLOT Booking Verification Code",
+        purposeLabel: "booking lookup",
+      });
+
+      if (!mailResult.delivered) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              mailResult.error === "EMAIL_PROVIDER_NOT_CONFIGURED"
+                ? "Email OTP delivery is not configured on the server yet (missing RESEND_API_KEY or BREVO_API_KEY). You can still view your booking using your Booking Reference."
+                : `Failed to send verification email: ${mailResult.error || "Unknown email error"}`,
+          },
+          { status: 503 }
+        );
       }
 
       return NextResponse.json({

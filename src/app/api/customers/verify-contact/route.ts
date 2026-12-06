@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { resolveAuthorizedBusinessMember } from "@/lib/auth/serverAuth";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
+import { sendVerificationOtpEmail } from "@/lib/email/sender";
 import {
   normalizeCustomerPhone,
   recordCustomerContactVerification,
@@ -116,21 +117,24 @@ export async function POST(req: NextRequest) {
         created_at: new Date().toISOString(),
       });
 
-      const resendApiKey = process.env.RESEND_API_KEY;
-      if (resendApiKey && !resendApiKey.includes("placeholder")) {
-        await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            "Content-Type": "application/json",
+      const mailResult = await sendVerificationOtpEmail({
+        toEmail: targetEmail,
+        code,
+        subject: "Verify Your VISROSLOT Contact Number",
+        purposeLabel: "contact verification",
+      });
+
+      if (!mailResult.delivered) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              mailResult.error === "EMAIL_PROVIDER_NOT_CONFIGURED"
+                ? "Email OTP delivery is not configured on the server yet (missing RESEND_API_KEY or BREVO_API_KEY)."
+                : `Failed to send verification email: ${mailResult.error || "Unknown email error"}`,
           },
-          body: JSON.stringify({
-            from: process.env.EMAIL_FROM || "VISROSLOT <onboarding@resend.dev>",
-            to: [targetEmail],
-            subject: "Verify Your VISROSLOT Contact Number",
-            html: `<p>Your 6-digit VISROSLOT contact verification code is <strong>${code}</strong>. It expires in 10 minutes.</p>`,
-          }),
-        }).catch(() => {});
+          { status: 503 }
+        );
       }
 
       return NextResponse.json({

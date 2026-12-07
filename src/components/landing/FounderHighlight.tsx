@@ -20,7 +20,7 @@ export default function FounderHighlight() {
               id="home-founder-heading"
               className="font-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#202923] dark:text-[#F2F4F2]"
             >
-              Naitik Sharma — Founder of VISRO SLOT
+              Naitik Sharma — Founder &amp; CEO of VISROSLOT
             </h2>
             <p className="text-[15px] text-[#66736A] dark:text-[#A6B5AD] leading-[1.65]">
               VISRO SLOT was built to make appointment booking, customer management, and everyday business automation simpler and more accessible for local service businesses.

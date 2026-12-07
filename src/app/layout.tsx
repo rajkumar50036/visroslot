@@ -148,7 +148,7 @@ export default function RootLayout({
                   "@type": "Person",
                   "@id": `${APP_URL}/#founder`,
                   name: "Naitik Sharma",
-                  jobTitle: "Founder of VISRO SLOT",
+                  jobTitle: "Founder & CEO of VISROSLOT",
                   url: `${APP_URL}/about`,
                   worksFor: {
                     "@id": `${APP_URL}/#organization`,

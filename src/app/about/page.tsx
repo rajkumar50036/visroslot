@@ -80,7 +80,7 @@ export default function AboutPage() {
         "@type": "Person",
         "@id": `${CANONICAL_SITE_URL}/#founder`,
         name: "Naitik Sharma",
-        jobTitle: "Founder of VISRO SLOT",
+        jobTitle: "Founder & CEO of VISROSLOT",
         url: ABOUT_CANONICAL_URL,
         description:
           "Naitik Sharma is the founder of VISRO SLOT, a SaaS platform designed to simplify appointment management and business operations for local service businesses.",
@@ -150,7 +150,7 @@ export default function AboutPage() {
                   Naitik Sharma
                 </h2>
                 <p className="text-sm sm:text-base font-medium text-[#046A38] dark:text-[#C6A15B]">
-                  Founder of VISRO SLOT
+                  Founder &amp; CEO of VISROSLOT
                 </p>
               </div>
 
@@ -168,7 +168,7 @@ export default function AboutPage() {
                     Designation
                   </dt>
                   <dd className="mt-1 font-semibold text-[#202923] dark:text-[#F2F4F2]">
-                    Founder of VISRO SLOT
+                    Founder &amp; CEO of VISROSLOT
                   </dd>
                 </div>
                 <div>

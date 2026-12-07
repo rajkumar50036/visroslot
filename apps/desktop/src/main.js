@@ -21,6 +21,7 @@ const TRUSTED_HOST_PATTERNS = [
   ".googleapis.com",
   "api.razorpay.com",
   "checkout.razorpay.com",
+  "lumberjack.razorpay.com",
 ];
 
 function isTrustedOrigin(rawUrl) {
@@ -149,13 +150,16 @@ function createMainWindow() {
         mainWindow.loadURL(FALLBACK_URL).catch(() => {});
         return;
       }
-      // Never show "No Internet Connection"; quietly retry loading live app
+      if (!net.isOnline()) {
+        mainWindow.loadFile(path.join(__dirname, "offline.html")).catch(() => {});
+      }
+      // Retry loading live app once network recovers
       setTimeout(() => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           triedWorkersFallback = false;
           mainWindow.loadURL(INITIAL_URL).catch(() => {});
         }
-      }, 2500);
+      }, 3500);
     }
   });
 
@@ -219,11 +223,20 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    Menu.setApplicationMenu(null);
+    if (process.platform === "darwin") {
+      const macTemplate = [
+        { role: "appMenu" },
+        { role: "editMenu" },
+        { role: "windowMenu" },
+      ];
+      Menu.setApplicationMenu(Menu.buildFromTemplate(macTemplate));
+    } else {
+      Menu.setApplicationMenu(null);
+    }
 
     // Validated IPC handlers
     ipcMain.handle("visro:get-app-info", () => ({
-      platform: "pc",
+      platform: process.platform === "darwin" ? "mac" : "pc",
       version: app.getVersion(),
       appName: "VISRO SLOT",
     }));

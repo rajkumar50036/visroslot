@@ -8,7 +8,8 @@
   "scripts": {
     "start": "electron .",
     "pack": "electron-builder --dir",
-    "build:win": "electron-builder --win nsis --x64"
+    "build:win": "electron-builder --win nsis --x64",
+    "build:mac": "electron-builder --mac dmg zip pkg --universal"
   },
   "dependencies": {},
   "devDependencies": {
@@ -38,7 +39,7 @@
         }
       ],
       "icon": "assets/icon.ico",
-      "artifactName": "VISRO-SLOT-Setup.exe"
+      "artifactName": "VISRO-Setup.exe"
     },
     "nsis": {
       "oneClick": false,
@@ -50,6 +51,56 @@
       "uninstallDisplayName": "VISRO SLOT",
       "installerIcon": "assets/icon.ico",
       "uninstallerIcon": "assets/icon.ico"
-    }
+    },
+    "mac": {
+      "category": "public.app-category.business",
+      "icon": "assets/icon.icns",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "pkg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "artifactName": "VISRO.${ext}"
+    },
+    "dmg": {
+      "title": "VISRO",
+      "icon": "assets/icon.icns",
+      "contents": [
+        {
+          "x": 140,
+          "y": 210
+        },
+        {
+          "x": 400,
+          "y": 210,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "pkg": {
+      "installLocation": "/Applications",
+      "artifactName": "VISRO.pkg"
+    },
+    "afterSign": "scripts/notarize.js"
   }
 }

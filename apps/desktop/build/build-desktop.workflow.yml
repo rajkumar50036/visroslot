@@ -1,0 +1,62 @@
+name: Build VISRO Desktop (Windows & macOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release label
+        required: false
+        default: v2.3.21
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies & build Windows installer
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm run build:win
+      - name: Stage release/windows/VISRO-Setup.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release/windows | Out-Null
+          Copy-Item apps/desktop/dist/VISRO-Setup.exe release/windows/VISRO-Setup.exe -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visro-windows
+          path: release/windows/VISRO-Setup.exe
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies & build macOS universal DMG/APP/PKG
+        working-directory: apps/desktop
+        env:
+          CSC_LINK: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          npm ci
+          npm install --no-save @electron/notarize
+          npm run build:mac
+      - name: Stage release/mac/
+        run: |
+          mkdir -p release/mac
+          cp apps/desktop/dist/VISRO.dmg release/mac/VISRO.dmg
+          cp apps/desktop/dist/VISRO.pkg release/mac/VISRO.pkg || true
+          cp -R "apps/desktop/dist/mac-universal/VISRO SLOT.app" release/mac/VISRO.app || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visro-macos
+          path: release/mac/

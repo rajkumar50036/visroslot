@@ -46,27 +46,32 @@ export const DISMISSED_MAJOR_UPDATE_KEY = "visroslot_dismissed_major_release";
 export const NATIVE_EXE_NUM_KEY = "visroslot_native_exe_num";
 export const AUTO_NOTIFY_UPDATES_KEY = "visroslot_auto_notify_updates";
 export const DOWNLOADED_PC_KEY = "visroslot_downloaded_pc";
+export const DOWNLOADED_MAC_KEY = "visroslot_downloaded_mac";
 export const DOWNLOADED_ANDROID_KEY = "visroslot_downloaded_android";
 
-export function readDownloadedPlatforms(): { pc: boolean; android: boolean } {
-  if (typeof window === "undefined") return { pc: false, android: false };
+export function readDownloadedPlatforms(): { pc: boolean; mac: boolean; android: boolean } {
+  if (typeof window === "undefined") return { pc: false, mac: false, android: false };
   try {
     return {
       pc: window.localStorage.getItem(DOWNLOADED_PC_KEY) === "1",
+      mac: window.localStorage.getItem(DOWNLOADED_MAC_KEY) === "1",
       android: window.localStorage.getItem(DOWNLOADED_ANDROID_KEY) === "1",
     };
   } catch {
-    return { pc: false, android: false };
+    return { pc: false, mac: false, android: false };
   }
 }
 
-export function markPlatformDownloaded(platform: "pc" | "android") {
+export function markPlatformDownloaded(platform: "pc" | "mac" | "android") {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(
-      platform === "pc" ? DOWNLOADED_PC_KEY : DOWNLOADED_ANDROID_KEY,
-      "1"
-    );
+    const key =
+      platform === "pc"
+        ? DOWNLOADED_PC_KEY
+        : platform === "mac"
+        ? DOWNLOADED_MAC_KEY
+        : DOWNLOADED_ANDROID_KEY;
+    window.localStorage.setItem(key, "1");
     window.dispatchEvent(new CustomEvent("visroslot-app-downloaded", { detail: { platform } }));
   } catch {
     // Ignore storage access restrictions cleanly

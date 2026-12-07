@@ -10,6 +10,8 @@ export const VISRO_APP_VERSION = {
   requiresNativeUpdate: false,
   updatedAt: "2026-12-07T10:55:00+05:30",
   pcDownloadPath: "/api/download?platform=pc",
+  macDownloadPath: "/api/download?platform=mac",
+  macDmgAvailable: false,
   androidDownloadPath: "/api/download?platform=android",
   notes: "VISROSLOT v2.3.21: Persistent 1-year auto-login across APK, Windows EXE, and Web, plus Cloudflare Turnstile below Create Account.",
 } as const;

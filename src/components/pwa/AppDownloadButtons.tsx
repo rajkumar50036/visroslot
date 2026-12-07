@@ -9,13 +9,21 @@ import {
 } from "./PwaRegistrar";
 import { VISRO_APP_VERSION } from "@/lib/appVersion";
 
-type TargetPlatform = "pc" | "android";
+type TargetPlatform = "pc" | "mac" | "android";
 
 interface AppDownloadButtonsProps {
   tone?: "light" | "emerald";
   subtitle?: string;
   listenForShortcutKey?: boolean;
   className?: string;
+}
+
+function AppleIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+    </svg>
+  );
 }
 
 function AndroidIcon({ className = "w-4 h-4" }: { className?: string }) {
@@ -134,7 +142,7 @@ export function AppDownloadButtons({
 
   return (
     <div className={`space-y-2.5 ${className}`}>
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
+      <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-2.5">
         <a
           href="/api/download?platform=pc"
           download="visroslot.exe"
@@ -147,6 +155,36 @@ export function AppDownloadButtons({
           <span>Download for PC</span>
           <Download className="w-3.5 h-3.5 opacity-70" />
         </a>
+
+        {VISRO_APP_VERSION.macDmgAvailable ? (
+          <a
+            href="/api/download?platform=mac"
+            download="VISRO.dmg"
+            onClick={() => markPlatformDownloaded("mac")}
+            className={buttonClass}
+            data-testid="download-mac-btn"
+            title="Download VISROSLOT for Mac (.dmg)"
+          >
+            <AppleIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
+            <span>Download for Mac</span>
+            <Download className="w-3.5 h-3.5 opacity-70" />
+          </a>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              markPlatformDownloaded("mac");
+              void handleInstallClick("mac");
+            }}
+            className={buttonClass}
+            data-testid="download-mac-btn"
+            title="Install VISROSLOT on Mac (macOS)"
+          >
+            <AppleIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
+            <span>Download for Mac</span>
+            <Download className="w-3.5 h-3.5 opacity-70" />
+          </button>
+        )}
 
         <a
           href="/api/download?platform=android"
@@ -173,7 +211,7 @@ export function AppDownloadButtons({
           className="fixed inset-0 z-[120] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={`Add VISROSLOT Home Shortcut on ${guidePlatform === "pc" ? "PC" : "Android"}`}
+          aria-label={`Install VISROSLOT on ${guidePlatform === "pc" ? "PC" : guidePlatform === "mac" ? "Mac" : "Android"}`}
           onClick={() => setGuidePlatform(null)}
         >
           <div
@@ -185,6 +223,8 @@ export function AppDownloadButtons({
                 <div className="p-2.5 rounded-xl bg-[#046A38]/10 text-[#046A38] dark:bg-[#046A38]/25 dark:text-[#C6A15B]">
                   {guidePlatform === "pc" ? (
                     <Monitor className="w-5 h-5" />
+                  ) : guidePlatform === "mac" ? (
+                    <AppleIcon className="w-5 h-5" />
                   ) : (
                     <AndroidIcon className="w-5 h-5" />
                   )}
@@ -193,10 +233,12 @@ export function AppDownloadButtons({
                   <h3 className="font-display text-lg font-bold text-[#161B18] dark:text-white">
                     {guidePlatform === "pc"
                       ? "Add VISROSLOT to PC Home & Desktop"
+                      : guidePlatform === "mac"
+                      ? "Install VISROSLOT on Mac (macOS)"
                       : "Add VISROSLOT to Android Home Screen"}
                   </h3>
                   <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
-                    Zero SmartScreen or malware blocks · Sign in once, opens your profile automatically
+                    Zero Gatekeeper or security blocks · Sign in once, opens your workspace automatically
                   </p>
                 </div>
               </div>
@@ -223,6 +265,18 @@ export function AppDownloadButtons({
                 </li>
                 <li>
                   Enter your login once — launching from the Home shortcut automatically signs you into your profile.
+                </li>
+              </ol>
+            ) : guidePlatform === "mac" ? (
+              <ol className="space-y-2.5 text-sm text-[#202923]/85 dark:text-[#FAF9F6]/85 list-decimal pl-5">
+                <li>
+                  In <strong>Safari</strong> on macOS, open <strong>File → Add to Dock…</strong> to install VISRO SLOT directly to your Mac Dock and Applications.
+                </li>
+                <li>
+                  Or in <strong>Google Chrome</strong> on Mac, click the <strong>Install app</strong> icon in the address bar.
+                </li>
+                <li>
+                  Sign in once with Google or email — opening the Mac Dock icon takes you straight into your workspace.
                 </li>
               </ol>
             ) : (

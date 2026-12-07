@@ -133,17 +133,17 @@ function createMainWindow() {
     return { action: "deny" };
   });
 
-  // Display clean offline / network error screen instead of Chromium error page (auto-fallback to workers.dev if pages.dev fails)
+  // Display clean offline / network error screen instead of Chromium error page (auto-fallback cleanly)
   let triedWorkersFallback = false;
   mainWindow.webContents.on("did-finish-load", () => {
     const loadedUrl = mainWindow.webContents.getURL() || "";
-    if (loadedUrl.includes("visroslot.pages.dev") || loadedUrl.includes("app.visroslot.workers.dev")) {
+    if (loadedUrl.includes("visroslot.com") || loadedUrl.includes("visroslot.pages.dev") || loadedUrl.includes("app.visroslot.workers.dev")) {
       triedWorkersFallback = false;
     }
   });
   mainWindow.webContents.on("did-fail-load", (_event, errorCode, _desc, validatedUrl, isMainFrame) => {
     if (isMainFrame && errorCode !== -3) {
-      if (!triedWorkersFallback && String(validatedUrl || "").includes("visroslot.pages.dev")) {
+      if (!triedWorkersFallback && String(validatedUrl || "").includes("visroslot.com")) {
         triedWorkersFallback = true;
         mainWindow.loadURL(FALLBACK_URL).catch(() => {});
         return;
@@ -282,12 +282,67 @@ if (!gotLock) {
         const host = parsed.hostname.toLowerCase();
         const allowed =
           parsed.protocol === "https:" &&
-          (host === "visroslot.pages.dev" ||
+          (host === "visroslot.com" ||
+            host === "www.visroslot.com" ||
+            host === "visroslot.pages.dev" ||
             host === "app.visroslot.workers.dev" ||
             host === "accounts.google.com" ||
             host === "visroslot.firebaseapp.com");
         if (!allowed) return false;
         await shell.openExternal(parsed.toString());
+        return true;
+      } catch {
+        return false;
+      }
+    });
+
+    ipcMain.handle("visro:install-app-update", async (_event, rawUrl) => {
+      if (typeof rawUrl !== "string") return false;
+      const fs = require("fs");
+      const https = require("https");
+      const { spawn } = require("child_process");
+      try {
+        const parsed = new URL(rawUrl, PROD_ORIGIN);
+        const host = parsed.hostname.toLowerCase();
+        const allowedHosts = new Set([
+          "visroslot.com",
+          "www.visroslot.com",
+          "visroslot.pages.dev",
+          "app.visroslot.workers.dev",
+        ]);
+        if (parsed.protocol !== "https:" || !allowedHosts.has(host)) return false;
+
+        const destPath = path.join(app.getPath("temp"), "visroslot-update.exe");
+        const downloadWithRedirects = (urlStr, hops = 0) =>
+          new Promise((resolve, reject) => {
+            if (hops > 5) return reject(new Error("Too many redirects"));
+            const u = new URL(urlStr);
+            if (u.protocol !== "https:" || !allowedHosts.has(u.hostname.toLowerCase())) {
+              return reject(new Error("Untrusted download host"));
+            }
+            https
+              .get(u.toString(), (res) => {
+                if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+                  res.resume();
+                  return resolve(downloadWithRedirects(new URL(res.headers.location, u).toString(), hops + 1));
+                }
+                if (res.statusCode < 200 || res.statusCode >= 300) {
+                  res.resume();
+                  return reject(new Error("Download HTTP error " + res.statusCode));
+                }
+                const out = fs.createWriteStream(destPath);
+                res.pipe(out);
+                out.on("finish", () => out.close(() => resolve(destPath)));
+                out.on("error", reject);
+              })
+              .on("error", reject);
+          });
+
+        await downloadWithRedirects(parsed.toString());
+        const stat = fs.statSync(destPath);
+        if (!stat || stat.size < 20000) return false;
+
+        spawn(destPath, [], { detached: true, stdio: "ignore" }).unref();
         return true;
       } catch {
         return false;

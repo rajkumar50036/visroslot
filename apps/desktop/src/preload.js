@@ -8,5 +8,6 @@ contextBridge.exposeInMainWorld("visroDesktop", {
   canGoBack: () => ipcRenderer.invoke("visro:can-go-back"),
   goBack: () => ipcRenderer.invoke("visro:go-back"),
   openExternal: (url) => ipcRenderer.invoke("visro:open-external", url),
+  installAppUpdate: (url) => ipcRenderer.invoke("visro:install-app-update", url),
   focusWindow: () => ipcRenderer.invoke("visro:focus-window"),
 });

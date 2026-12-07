@@ -10,6 +10,7 @@ import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -20,9 +21,15 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.content.FileProvider;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends BridgeActivity {
     private static final String PRIMARY_APP_URL = "https://visroslot.com/?app=android";
@@ -47,7 +54,7 @@ public class MainActivity extends BridgeActivity {
             settings.setDomStorageEnabled(true);
             String currentUa = settings.getUserAgentString();
             if (currentUa != null && !currentUa.contains("VisroSlotAndroid")) {
-                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.18");
+                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.19");
             }
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface
@@ -58,6 +65,11 @@ public class MainActivity extends BridgeActivity {
                 @JavascriptInterface
                 public boolean openExternalUrl(String rawUrl) {
                     return launchSystemAuthBrowser(rawUrl);
+                }
+
+                @JavascriptInterface
+                public boolean installAppUpdate(String rawUrl) {
+                    return downloadAndInstallApkUpdate(rawUrl);
                 }
 
                 @JavascriptInterface
@@ -155,7 +167,7 @@ public class MainActivity extends BridgeActivity {
                     String failedHost = failedUri != null && failedUri.getHost() != null
                             ? failedUri.getHost().toLowerCase()
                             : "";
-                    if (!triedWorkersFallback && "visroslot.pages.dev".equals(failedHost)) {
+                    if (!triedWorkersFallback && "visroslot.com".equals(failedHost)) {
                         triedWorkersFallback = true;
                         view.loadUrl(FALLBACK_APP_URL);
                         return;
@@ -182,7 +194,7 @@ public class MainActivity extends BridgeActivity {
                     String failedHost = failedUri != null && failedUri.getHost() != null
                             ? failedUri.getHost().toLowerCase()
                             : "";
-                    if (!triedWorkersFallback && "visroslot.pages.dev".equals(failedHost)) {
+                    if (!triedWorkersFallback && "visroslot.com".equals(failedHost)) {
                         triedWorkersFallback = true;
                         view.loadUrl(FALLBACK_APP_URL);
                         return;
@@ -291,7 +303,7 @@ public class MainActivity extends BridgeActivity {
         try {
             String trimmed = rawUrl.trim();
             if (trimmed.startsWith("/")) {
-                trimmed = "https://visroslot.pages.dev" + trimmed;
+                trimmed = "https://visroslot.com" + trimmed;
             }
             Uri uri = Uri.parse(trimmed);
             String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
@@ -322,5 +334,131 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    private void emitNativeUpdateStatus(String status) {
+        runOnUiThread(() -> {
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            if (webView == null) return;
+            String js = "window.dispatchEvent(new CustomEvent('visroslot-native-update-status',{detail:{status:'" + status + "'}}));";
+            webView.evaluateJavascript(js, null);
+        });
+    }
+
+    private boolean isAllowedDownloadUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
+        try {
+            String trimmed = rawUrl.trim();
+            if (trimmed.startsWith("/")) {
+                trimmed = "https://visroslot.com" + trimmed;
+            }
+            Uri uri = Uri.parse(trimmed);
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
+            String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
+            return "https".equals(scheme) && (
+                    "visroslot.com".equals(host) ||
+                    "www.visroslot.com".equals(host) ||
+                    "visroslot.pages.dev".equals(host) ||
+                    "app.visroslot.workers.dev".equals(host)
+            );
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean downloadAndInstallApkUpdate(String rawUrl) {
+        if (!isAllowedDownloadUrl(rawUrl)) return false;
+        String trimmed = rawUrl.trim();
+        final String targetUrl = trimmed.startsWith("/") ? "https://visroslot.com" + trimmed : trimmed;
+
+        emitNativeUpdateStatus("downloading");
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                String currentUrl = targetUrl;
+                for (int hops = 0; hops < 5; hops++) {
+                    if (!isAllowedDownloadUrl(currentUrl)) {
+                        throw new SecurityException("Untrusted redirect URL");
+                    }
+                    conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(45000);
+                    int code = conn.getResponseCode();
+                    if (code >= 300 && code < 400) {
+                        String loc = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        if (loc == null || loc.isEmpty()) break;
+                        currentUrl = new URL(new URL(currentUrl), loc).toString();
+                        continue;
+                    }
+                    break;
+                }
+
+                if (conn == null || conn.getResponseCode() < 200 || conn.getResponseCode() >= 300) {
+                    throw new IllegalStateException("APK download failed");
+                }
+
+                File tmpFile = new File(getCacheDir(), "visroslot-update.tmp.apk");
+                File finalApk = new File(getCacheDir(), "visroslot-update.apk");
+                try (InputStream in = conn.getInputStream();
+                     FileOutputStream out = new FileOutputStream(tmpFile)) {
+                    byte[] buf = new byte[16384];
+                    int read;
+                    while ((read = in.read(buf)) != -1) {
+                        out.write(buf, 0, read);
+                    }
+                    out.flush();
+                }
+
+                if (!tmpFile.exists() || tmpFile.length() < 100000) {
+                    throw new IllegalStateException("Incomplete APK download");
+                }
+                if (finalApk.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    finalApk.delete();
+                }
+                if (!tmpFile.renameTo(finalApk)) {
+                    throw new IllegalStateException("Could not finalize downloaded APK");
+                }
+
+                runOnUiThread(() -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                                && !getPackageManager().canRequestPackageInstalls()) {
+                            emitNativeUpdateStatus("permission_required");
+                            Intent permIntent = new Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + getPackageName())
+                            );
+                            permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(permIntent);
+                            return;
+                        }
+                        emitNativeUpdateStatus("installing");
+                        Uri apkUri = FileProvider.getUriForFile(
+                                MainActivity.this,
+                                getPackageName() + ".fileprovider",
+                                finalApk
+                        );
+                        Intent installIntent = new Intent(Intent.ACTION_VIEW);
+                        installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                        installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(installIntent);
+                    } catch (Exception ex) {
+                        emitNativeUpdateStatus("fallback");
+                        launchSystemAuthBrowser(targetUrl);
+                    }
+                });
+            } catch (Exception ex) {
+                runOnUiThread(() -> {
+                    emitNativeUpdateStatus("fallback");
+                    launchSystemAuthBrowser(targetUrl);
+                });
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+        return true;
     }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -16,6 +16,7 @@ declare global {
       notify?: (payload: { title: string; body: string }) => Promise<boolean>;
       retryConnection?: () => Promise<void>;
       openExternal?: (url: string) => Promise<boolean>;
+      installAppUpdate?: (url: string) => Promise<boolean>;
       focusWindow?: () => Promise<boolean>;
     };
     Capacitor?: {
@@ -25,6 +26,7 @@ declare global {
     VisroAndroidNative?: {
       isInstalledApp?: () => boolean;
       openExternalUrl?: (url: string) => boolean;
+      installAppUpdate?: (url: string) => boolean;
       retryConnection?: () => void;
       clearWebCache?: () => void;
     };
@@ -41,6 +43,7 @@ export const RELOADED_WEB_VERSION_KEY = "visroslot_reloaded_web_version";
 export const STORED_WEB_VERSION_KEY = "visroslot_web_version";
 export const STORED_RELEASE_ID_KEY = "visroslot_release_id";
 export const DISMISSED_MAJOR_UPDATE_KEY = "visroslot_dismissed_major_release";
+export const NATIVE_EXE_NUM_KEY = "visroslot_native_exe_num";
 export const AUTO_NOTIFY_UPDATES_KEY = "visroslot_auto_notify_updates";
 export const DOWNLOADED_PC_KEY = "visroslot_downloaded_pc";
 export const DOWNLOADED_ANDROID_KEY = "visroslot_downloaded_android";
@@ -120,6 +123,57 @@ export function detectNativeShellVersion(): string | null {
   const desktopMatch = ua.match(/VisroSlotDesktop\/(\d+\.\d+\.\d+)/i);
   if (desktopMatch) return desktopMatch[1];
   return null;
+}
+
+export function detectNativeExeVersionNum(): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const exeParam = params.get("exe");
+    if (exeParam && /^\d{3,6}$/.test(exeParam)) {
+      const parsed = Number.parseInt(exeParam, 10);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        window.sessionStorage.setItem(NATIVE_EXE_NUM_KEY, String(parsed));
+        return parsed;
+      }
+    }
+    const stored = window.sessionStorage.getItem(NATIVE_EXE_NUM_KEY);
+    if (stored && /^\d{3,6}$/.test(stored)) {
+      return Number.parseInt(stored, 10);
+    }
+  } catch {
+    // Ignore storage read restrictions
+  }
+  return null;
+}
+
+export async function installNativeAppUpdateInPlace(
+  rawUrl: string,
+  platform: "pc" | "android"
+): Promise<"in-app" | "native-bridge" | "direct-download"> {
+  if (typeof window === "undefined") return "direct-download";
+  let absUrl = rawUrl;
+  try {
+    absUrl = new URL(rawUrl, window.location.origin).toString();
+  } catch {
+    absUrl = `${window.location.origin}/api/download?platform=${platform}`;
+  }
+
+  if (platform === "android" && window.VisroAndroidNative?.installAppUpdate) {
+    const ok = window.VisroAndroidNative.installAppUpdate(absUrl);
+    if (ok) return "in-app";
+  }
+
+  if (platform === "pc" && window.visroDesktop?.installAppUpdate) {
+    try {
+      const ok = await window.visroDesktop.installAppUpdate(absUrl);
+      if (ok) return "in-app";
+    } catch {
+      // Fall back below
+    }
+  }
+
+  return triggerNativeAppDownload(absUrl, platform);
 }
 
 function hasGenuineAndroidApkMarkers(ua: string, appParam: string): boolean {
@@ -306,7 +360,18 @@ export function triggerNativeAppDownload(
   return "direct-download";
 }
 
+interface NativeUpdatePromptData {
+  webVersion: string;
+  releaseId: string;
+  shellType: "pc" | "android";
+  downloadUrl: string;
+}
+
 export function PwaRegistrar() {
+  const [updatePrompt, setUpdatePrompt] = useState<NativeUpdatePromptData | null>(null);
+  const [updatingNative, setUpdatingNative] = useState(false);
+  const [nativeStatusText, setNativeStatusText] = useState<string | null>(null);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -368,12 +433,48 @@ export function PwaRegistrar() {
         const serverReleaseId = String(data?.releaseId || serverVer).trim();
         const shellType = detectInstalledShellType();
         const nativeBinVer = detectNativeShellVersion();
+        const nativeExeNum = detectNativeExeVersionNum();
+        const serverExeNum = Number(data?.exeVersionNum || 0);
         const needsNativeUpgrade = detectNeedsNativeShellUpgrade();
-        const nativeBinaryCurrent = Boolean(nativeBinVer && compareSemver(nativeBinVer, serverVer) >= 0);
+        const nativeBinaryCurrent = Boolean(
+          (nativeBinVer && compareSemver(nativeBinVer, serverVer) >= 0) ||
+            (shellType === "pc" && nativeExeNum && serverExeNum > 0 && nativeExeNum >= serverExeNum)
+        );
 
         if (!serverVer || !serverReleaseId) return;
 
-        // If user directly installed the latest APK/EXE from website, flush stale HTTP cache if needed and sync silently
+        // Website browsers & website-installed Chrome/Edge PWAs always stay on latest live code automatically (never show popups)
+        if (shellType === "web") {
+          setUpdatePrompt(null);
+          const prevWebVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY);
+          window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
+          window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
+          if (prevWebVer && prevWebVer !== serverVer) {
+            await purgeClientCaches();
+            window.dispatchEvent(new CustomEvent("visroslot-update-synced", { detail: data }));
+            safeOneTimeVersionReload(serverVer);
+          }
+          return;
+        }
+
+        // Inside installed APK or EXE: show compact Update popup button when native binary is behind serverVer (so user updates in-place without visiting website)
+        const dismissedRelease = window.localStorage.getItem(DISMISSED_MAJOR_UPDATE_KEY);
+        if ((!nativeBinaryCurrent || needsNativeUpgrade) && dismissedRelease !== serverReleaseId) {
+          const downloadUrl =
+            shellType === "android"
+              ? String(data?.androidDownloadUrl || data?.androidDownloadPath || "/api/download?platform=android")
+              : String(data?.pcDownloadUrl || data?.pcDownloadPath || "/api/download?platform=pc");
+          setUpdatePrompt({
+            webVersion: serverVer,
+            releaseId: serverReleaseId,
+            shellType,
+            downloadUrl,
+          });
+        } else {
+          setUpdatePrompt(null);
+        }
+
+        // Keep web assets synced inside the native shell as well
         if (nativeBinaryCurrent && !needsNativeUpgrade) {
           const prevKnownVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY);
           window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
@@ -381,19 +482,6 @@ export function PwaRegistrar() {
           window.localStorage.removeItem(DISMISSED_MAJOR_UPDATE_KEY);
           if (prevKnownVer && prevKnownVer !== serverVer) {
             await purgeClientCaches();
-            safeOneTimeVersionReload(serverVer);
-          }
-          return;
-        }
-
-        // Website browsers & website-installed Chrome/Edge PWAs always stay on latest live code automatically
-        if (shellType === "web") {
-          const prevWebVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY);
-          window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
-          window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
-          if (prevWebVer && prevWebVer !== serverVer) {
-            await purgeClientCaches();
-            window.dispatchEvent(new CustomEvent("visroslot-update-synced", { detail: data }));
             safeOneTimeVersionReload(serverVer);
           }
           return;
@@ -412,10 +500,8 @@ export function PwaRegistrar() {
           return;
         }
 
-        // Apply live updates silently across APK and EXE without popups or reinstalling
         window.localStorage.setItem(STORED_WEB_VERSION_KEY, serverVer);
         window.localStorage.setItem(STORED_RELEASE_ID_KEY, serverReleaseId);
-        window.localStorage.removeItem(DISMISSED_MAJOR_UPDATE_KEY);
         await purgeClientCaches();
         window.dispatchEvent(new CustomEvent("visroslot-update-synced", { detail: data }));
 
@@ -453,9 +539,27 @@ export function PwaRegistrar() {
       }
     };
 
+    const handleNativeUpdateStatus = (ev: Event) => {
+      const status = (ev as CustomEvent<{ status?: string }>)?.detail?.status;
+      if (status === "downloading") {
+        setUpdatingNative(true);
+        setNativeStatusText("Downloading...");
+      } else if (status === "installing") {
+        setUpdatingNative(false);
+        setNativeStatusText("Tap Install");
+      } else if (status === "permission_required") {
+        setUpdatingNative(false);
+        setNativeStatusText("Allow Install");
+      } else if (status === "fallback") {
+        setUpdatingNative(false);
+        setNativeStatusText(null);
+      }
+    };
+
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleAppInstalled);
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("visroslot-native-update-status", handleNativeUpdateStatus);
     document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
@@ -463,10 +567,71 @@ export function PwaRegistrar() {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("visroslot-native-update-status", handleNativeUpdateStatus);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, []);
 
-  // Floating update popup box intentionally removed — updates apply silently in background
-  return null;
+  if (!updatePrompt) return null;
+
+  const handlePopupUpdateClick = async () => {
+    setUpdatingNative(true);
+    setNativeStatusText("Updating...");
+    try {
+      const mode = await installNativeAppUpdateInPlace(updatePrompt.downloadUrl, updatePrompt.shellType);
+      window.localStorage.setItem(DISMISSED_MAJOR_UPDATE_KEY, updatePrompt.releaseId);
+      if (mode !== "in-app") {
+        window.setTimeout(() => {
+          setUpdatingNative(false);
+          setNativeStatusText(null);
+          setUpdatePrompt(null);
+        }, 1800);
+      }
+    } catch {
+      setUpdatingNative(false);
+      setNativeStatusText(null);
+    }
+  };
+
+  const handleDismissPopup = () => {
+    try {
+      window.localStorage.setItem(DISMISSED_MAJOR_UPDATE_KEY, updatePrompt.releaseId);
+    } catch {
+      // Ignore storage failures
+    }
+    setUpdatePrompt(null);
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-label="App Update Available"
+      className="fixed bottom-4 right-4 z-[95] flex items-center gap-2 rounded-full bg-[#043D2E] text-white pl-1.5 pr-2 py-1.5 shadow-xl border border-[#C6A15B]/50 max-w-[92vw] print:hidden"
+    >
+      <img
+        src="/assets/visroslot-circle-logo.png"
+        alt="VISROSLOT"
+        className="w-7 h-7 rounded-full shrink-0 border border-[#C6A15B]/50 bg-[#043D2E]"
+      />
+      <span className="text-xs font-semibold whitespace-nowrap pl-0.5">
+        v{updatePrompt.webVersion}
+      </span>
+      <button
+        type="button"
+        onClick={handlePopupUpdateClick}
+        disabled={updatingNative}
+        className="px-3 py-1 rounded-full bg-[#C6A15B] hover:bg-[#b59049] text-[#043D2E] text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-60"
+      >
+        {nativeStatusText || (updatingNative ? "Updating..." : "Update")}
+      </button>
+      <button
+        type="button"
+        onClick={handleDismissPopup}
+        aria-label="Dismiss update"
+        className="w-5 h-5 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/15 text-[11px] cursor-pointer"
+      >
+        ×
+      </button>
+    </div>
+  );
 }

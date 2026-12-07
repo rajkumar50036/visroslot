@@ -38,8 +38,10 @@ import {
   compareSemver,
   detectInstalledAppContext,
   detectInstalledShellType,
+  detectNativeExeVersionNum,
   detectNativeShellVersion,
   detectNeedsNativeShellUpgrade,
+  installNativeAppUpdateInPlace,
   markPlatformDownloaded,
   triggerNativeAppDownload,
 } from "@/components/pwa/PwaRegistrar";
@@ -85,9 +87,14 @@ export default function SettingsPage() {
       setLiveVersionInfo(data);
       const currentShell = detectInstalledShellType();
       const nativeVer = detectNativeShellVersion();
+      const nativeExeNum = detectNativeExeVersionNum();
       const nativeUpgrade = detectNeedsNativeShellUpgrade();
       const requiresNativeBin = Boolean(data?.requiresNativeUpdate);
-      const nativeCurrent = Boolean(nativeVer && data?.webVersion && compareSemver(nativeVer, String(data.webVersion)) >= 0);
+      const serverExeNum = Number(data?.exeVersionNum || 0);
+      const nativeCurrent = Boolean(
+        (nativeVer && data?.webVersion && compareSemver(nativeVer, String(data.webVersion)) >= 0) ||
+          (currentShell === "pc" && nativeExeNum && serverExeNum > 0 && nativeExeNum >= serverExeNum)
+      );
       setNeedsNativeShellUpgrade(nativeUpgrade);
       let localVer = window.localStorage.getItem(STORED_WEB_VERSION_KEY) || String(data.webVersion || "2.3.11");
       let localRel = window.localStorage.getItem(STORED_RELEASE_ID_KEY) || String(data.releaseId || "");
@@ -103,11 +110,11 @@ export default function SettingsPage() {
       setInstalledReleaseId(localRel);
       const hasNew = Boolean(
         nativeUpgrade ||
+          (currentShell !== "web" && !nativeCurrent) ||
           (currentShell !== "web" &&
-            !nativeCurrent &&
+            requiresNativeBin &&
             ((data.webVersion && localVer !== data.webVersion) ||
-              (data.releaseId && localRel && localRel !== data.releaseId) ||
-              requiresNativeBin))
+              (data.releaseId && localRel && localRel !== data.releaseId)))
       );
       if (manual) {
         setUpdateCheckMessage(
@@ -1678,11 +1685,16 @@ export default function SettingsPage() {
 
         const applyClientUpdateNow = async () => {
           setApplyingUpdate(true);
-          // Only trigger native APK/EXE download if a native binary/bridge upgrade is actually needed;
-          // small updates apply directly in-app without reinstalling!
+          const nativeVer = detectNativeShellVersion();
+          const nativeExeNum = detectNativeExeVersionNum();
+          const serverExeNum = Number(liveVersionInfo?.exeVersionNum || 0);
+          const nativeCurrent = Boolean(
+            (nativeVer && latestWeb && compareSemver(nativeVer, latestWeb) >= 0) ||
+              (clientShellType === "pc" && nativeExeNum && serverExeNum > 0 && nativeExeNum >= serverExeNum)
+          );
           const shouldDownloadNative = Boolean(
             (clientShellType === "android" || clientShellType === "pc") &&
-              (needsNativeShellUpgrade || Boolean(liveVersionInfo?.requiresNativeUpdate))
+              (!nativeCurrent || needsNativeShellUpgrade || Boolean(liveVersionInfo?.requiresNativeUpdate))
           );
 
           if (shouldDownloadNative) {
@@ -1691,12 +1703,11 @@ export default function SettingsPage() {
               targetPlatform === "android"
                 ? liveVersionInfo?.androidDownloadUrl || "/api/download?platform=android"
                 : liveVersionInfo?.pcDownloadUrl || "/api/download?platform=pc";
-            // Synchronous click dispatch before async cache cleanup so browsers/WebViews never block it
-            triggerNativeAppDownload(upgradeUrl, targetPlatform);
+            await installNativeAppUpdateInPlace(upgradeUrl, targetPlatform);
             setUpdateCheckMessage(
               targetPlatform === "android"
-                ? `Downloading VISROSLOT v${latestWeb} APK — tap Install when prompted to update in-place.`
-                : `Downloading VISROSLOT v${latestWeb} PC update...`
+                ? `Installing VISROSLOT v${latestWeb} APK update in-place (no website reinstall needed).`
+                : `Installing VISROSLOT v${latestWeb} PC update in-place (no website reinstall needed).`
             );
           } else {
             setUpdateCheckMessage(`Updating directly to v${latestWeb} (no reinstall required)...`);

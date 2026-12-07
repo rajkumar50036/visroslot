@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
+Allow: /api/app-version
+Allow: /api/subscription/settings
 Disallow: /api/
 Disallow: /super-admin/
 Disallow: /app/

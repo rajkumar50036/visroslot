@@ -3,20 +3,32 @@ import LandingHomeClient from "@/components/landing/LandingHomeClient";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "VISRO SLOT – Online Appointment Booking & Business Management",
+    absolute: "VISROSLOT – Online Appointment Booking & Business Automation Software",
   },
   description:
-    "Simplify appointment scheduling with VISRO SLOT. Manage bookings, customers, staff, and business operations with an easy online appointment booking platform.",
+    "VISROSLOT helps local service businesses manage appointments, online bookings, customer scheduling and business operations with an easy-to-use appointment booking platform.",
   keywords: [
-    "online appointment booking",
-    "appointment scheduling software",
-    "business management software",
-    "customer booking system",
-    "staff management",
-    "online booking platform",
-    "appointment management SaaS",
-    "VISRO SLOT",
-    "VisroSlot",
+    "VISROSLOT",
+    "Visroslot Software",
+    "VISROSLOT SaaS",
+    "VISROSLOT India",
+    "Appointment Booking Software",
+    "Online Appointment Booking Software",
+    "Online Appointment Scheduling Software",
+    "Appointment Booking System",
+    "Appointment Management System",
+    "Business Automation Software",
+    "Small Business Management Software",
+    "Automated Appointment Scheduling",
+    "Salon Appointment Booking Software",
+    "Spa Booking Software",
+    "Clinic Appointment Software",
+    "Doctor Appointment Booking Software",
+    "Beauty Parlour Booking Software",
+    "Service Business Booking Software",
+    "Appointment Booking Software India",
+    "Online Booking Software India",
+    "SaaS Software for Small Businesses India",
   ],
   alternates: {
     canonical: "/",
@@ -24,24 +36,24 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: "https://visroslot.com/",
-    siteName: "VISRO SLOT",
-    title: "VISRO SLOT – Online Appointment Booking & Business Management",
+    siteName: "VISROSLOT",
+    title: "VISROSLOT – Online Appointment Booking & Business Automation Software",
     description:
-      "Simplify appointment scheduling with VISRO SLOT. Manage bookings, customers, staff, and business operations with an easy online appointment booking platform.",
+      "VISROSLOT helps local service businesses manage appointments, online bookings, customer scheduling and business operations with an easy-to-use appointment booking platform.",
     images: [
       {
         url: "/assets/visroslot-logo-full.png",
         width: 1200,
         height: 630,
-        alt: "VISRO SLOT Platform Banner",
+        alt: "VISROSLOT — Online Appointment Booking & Business Automation Software",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "VISRO SLOT – Online Appointment Booking & Business Management",
+    title: "VISROSLOT – Online Appointment Booking & Business Automation Software",
     description:
-      "Simplify appointment scheduling with VISRO SLOT. Manage bookings, customers, staff, and business operations with an easy online appointment booking platform.",
+      "VISROSLOT helps local service businesses manage appointments, online bookings, customer scheduling and business operations with an easy-to-use appointment booking platform.",
     images: ["/assets/visroslot-logo-full.png"],
   },
 };

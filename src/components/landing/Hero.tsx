@@ -65,7 +65,7 @@ export default function Hero({ isSignedIn: isSignedInProp }: HeroProps) {
         </h1>
 
         <p className="text-[15px] sm:text-[18px] text-[#66736A] dark:text-[#A6B5AD] leading-[1.6] max-w-2xl mx-auto font-normal">
-          Manage appointments, organize your team and let customers book anytime — all from one clean workspace.
+          Online appointment booking software, automated scheduling, and business automation for salons, clinics, spas, studios, and local service teams in India.
         </p>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-1">

@@ -35,11 +35,11 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.com";
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
   title: {
-    default: "VISRO SLOT – Online Appointment Booking & Business Management",
-    template: "%s | VISRO SLOT",
+    default: "VISROSLOT – Online Appointment Booking & Business Automation Software",
+    template: "%s | VISROSLOT",
   },
   description:
-    "Simplify appointment scheduling with VISRO SLOT. Manage bookings, customers, staff, and business operations with an easy online appointment booking platform.",
+    "VISROSLOT helps local service businesses manage appointments, online bookings, customer scheduling and business operations with an easy-to-use appointment booking platform.",
   authors: [{ name: "Naitik Sharma" }],
   robots: {
     index: true,

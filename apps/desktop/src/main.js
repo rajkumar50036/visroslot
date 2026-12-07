@@ -15,6 +15,7 @@ const TRUSTED_HOST_PATTERNS = [
   "visroslot.firebaseapp.com",
   "accounts.google.com",
   "accounts.youtube.com",
+  "challenges.cloudflare.com",
   ".google.com",
   ".gstatic.com",
   ".googleapis.com",
@@ -364,7 +365,20 @@ if (!gotLock) {
     });
   });
 
+  app.on("before-quit", () => {
+    try {
+      session.fromPartition("persist:visroslot").cookies.flushStore().catch(() => {});
+    } catch {
+      // Ignore cookie flush errors on quit
+    }
+  });
+
   app.on("window-all-closed", () => {
+    try {
+      session.fromPartition("persist:visroslot").cookies.flushStore().catch(() => {});
+    } catch {
+      // Ignore cookie flush errors on close
+    }
     if (process.platform !== "darwin") app.quit();
   });
 }

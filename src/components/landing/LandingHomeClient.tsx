@@ -28,15 +28,40 @@ export default function LandingHomeClient() {
   const [isSignedInUnpaid, setIsSignedInUnpaid] = useState(false);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("logout") === "true") {
+      try {
+        window.localStorage.removeItem("visroslot_has_account");
+      } catch {}
+      document.cookie = "visroslot_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+      document.cookie = "slotora_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+      return;
+    }
+
     const hasCookie =
       typeof document !== "undefined" &&
       (document.cookie.includes("visroslot_session=") ||
-        document.cookie.includes("slotora_session="));
+        document.cookie.includes("slotora_session=") ||
+        document.cookie.includes("visroslot_user_sig="));
+    const hasFirebaseLocal = (() => {
+      try {
+        return Object.keys(window.localStorage).some((k) => k.startsWith("firebase:authUser:"));
+      } catch {
+        return false;
+      }
+    })();
+    const isNativeShell = Boolean(
+      /\bapp=(android|pc)\b/i.test(window.location.search) ||
+        (window as any).VisroAndroidNative ||
+        (window as any).visroDesktop
+    );
     const hasRememberedAuth =
-      typeof window !== "undefined" &&
-      (window.localStorage.getItem("visroslot_has_account") === "1" ||
-        window.matchMedia?.("(display-mode: standalone)")?.matches ||
-        (window.navigator as { standalone?: boolean }).standalone === true);
+      window.localStorage.getItem("visroslot_has_account") === "1" ||
+      hasFirebaseLocal ||
+      isNativeShell ||
+      window.matchMedia?.("(display-mode: standalone)")?.matches ||
+      (window.navigator as { standalone?: boolean }).standalone === true;
 
     if (!hasCookie && !hasRememberedAuth) return;
 
@@ -60,12 +85,15 @@ export default function LandingHomeClient() {
           }
 
           if (typeof document !== "undefined") {
-            document.cookie = `visroslot_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
-            document.cookie = `slotora_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
+            document.cookie = `visroslot_session=${user.uid}; path=/; max-age=31536000; SameSite=Lax`;
+            document.cookie = `slotora_session=${user.uid}; path=/; max-age=31536000; SameSite=Lax`;
           }
-          import("@/lib/auth/clientAuthFetch").then(({ syncServerSessionCookie }) =>
-            syncServerSessionCookie(user)
-          ).catch(() => {});
+          try {
+            window.localStorage.setItem("visroslot_has_account", "1");
+          } catch {}
+          await import("@/lib/auth/clientAuthFetch")
+            .then(({ syncServerSessionCookie }) => syncServerSessionCookie(user))
+            .catch(() => {});
 
           if (!db) {
             setIsSignedInUnpaid(true);

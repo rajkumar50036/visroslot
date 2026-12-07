@@ -107,6 +107,9 @@ export default function FlowEntryGate({
         document.cookie =
           "slotora_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
       }
+      try {
+        window.localStorage.removeItem("visroslot_has_account");
+      } catch {}
       clearServerSessionCookie();
       try {
         const { auth } = getFirebaseClient();
@@ -157,8 +160,8 @@ export default function FlowEntryGate({
 
   const setSessionCookies = (uid: string) => {
     if (typeof document !== "undefined") {
-      document.cookie = `visroslot_session=${uid}; path=/; max-age=604800; SameSite=Lax`;
-      document.cookie = `slotora_session=${uid}; path=/; max-age=604800; SameSite=Lax`;
+      document.cookie = `visroslot_session=${uid}; path=/; max-age=31536000; SameSite=Lax`;
+      document.cookie = `slotora_session=${uid}; path=/; max-age=31536000; SameSite=Lax`;
       document.cookie = "visroslot_known_user=1; path=/; max-age=31536000; SameSite=Lax";
     }
     try {
@@ -725,13 +728,6 @@ export default function FlowEntryGate({
             </div>
           )}
 
-          {/* Cloudflare Turnstile CAPTCHA */}
-          <TurnstileWidget
-            action="login"
-            resetNonce={turnstileResetNonce}
-            onTokenChange={handleTurnstileTokenChange}
-          />
-
           {/* Auth Actions */}
           <div className="space-y-3">
             <button
@@ -934,6 +930,13 @@ export default function FlowEntryGate({
               </button>
             )}
           </div>
+
+          {/* Cloudflare Turnstile CAPTCHA (positioned below Create Account) */}
+          <TurnstileWidget
+            action="login"
+            resetNonce={turnstileResetNonce}
+            onTokenChange={handleTurnstileTokenChange}
+          />
 
           {!privacyAlreadyAccepted && (
             <label

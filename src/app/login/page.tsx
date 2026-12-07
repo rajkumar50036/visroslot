@@ -28,9 +28,12 @@ function LoginGateWrapper() {
       setChecking(true);
       await syncServerSessionCookie(user);
       if (typeof document !== "undefined") {
-        document.cookie = `visroslot_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
-        document.cookie = `slotora_session=${user.uid}; path=/; max-age=604800; SameSite=Lax`;
+        document.cookie = `visroslot_session=${user.uid}; path=/; max-age=31536000; SameSite=Lax`;
+        document.cookie = `slotora_session=${user.uid}; path=/; max-age=31536000; SameSite=Lax`;
       }
+      try {
+        window.localStorage.setItem("visroslot_has_account", "1");
+      } catch {}
       if (db) {
         try {
           const res = await resolveFlowDestination(

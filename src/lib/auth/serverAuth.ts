@@ -442,9 +442,10 @@ export async function resolveAuthorizedBusinessMember(
 
 export function setSignedUserSessionCookies(response: NextResponse, uid: string): void {
   const isProd = process.env.NODE_ENV === "production";
-  response.cookies.set(USER_SIG_COOKIE, signTokenPayload(uid, 7 * 86400), {
+  const oneYearSec = 365 * 86400;
+  response.cookies.set(USER_SIG_COOKIE, signTokenPayload(uid, oneYearSec), {
     path: "/",
-    maxAge: 604800,
+    maxAge: oneYearSec,
     sameSite: "lax",
     httpOnly: true,
     secure: isProd,
@@ -454,7 +455,7 @@ export function setSignedUserSessionCookies(response: NextResponse, uid: string)
   // API routes never authenticate from this value without USER_SIG_COOKIE or Firebase Bearer JWT.
   response.cookies.set("visroslot_session", uid, {
     path: "/",
-    maxAge: 604800,
+    maxAge: oneYearSec,
     sameSite: "lax",
     httpOnly: false,
     secure: isProd,

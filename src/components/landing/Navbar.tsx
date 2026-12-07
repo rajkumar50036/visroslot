@@ -182,6 +182,12 @@ export default function Navbar() {
       document.cookie =
         "slotora_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
     }
+    try {
+      window.localStorage.removeItem("visroslot_has_account");
+    } catch {}
+    await import("@/lib/auth/clientAuthFetch")
+      .then(({ clearServerSessionCookie }) => clearServerSessionCookie())
+      .catch(() => {});
 
     setUserSession(null);
     setProfileDropdownOpen(false);

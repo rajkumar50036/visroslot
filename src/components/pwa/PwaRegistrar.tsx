@@ -290,6 +290,11 @@ export function detectInstalledShellType(): "web" | "pc" | "android" {
   const appParam = (params.get("app") || "").toLowerCase();
   const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
 
+  if (appParam === "web") {
+    clearAccidentalShellMarkers();
+    return "web";
+  }
+
   if (hasGenuinePcExeMarkers(ua, appParam)) {
     persistDetectedShell("pc");
     return "pc";
@@ -318,7 +323,10 @@ export function detectInstalledShellType(): "web" | "pc" | "android" {
   try {
     const sess = window.sessionStorage.getItem(APP_SHELL_SESSION_KEY);
     if (sess === "pc") return "pc";
-    if (sess === "android") return "android";
+    if (sess === "android") {
+      if (/Android/i.test(ua)) return "android";
+      clearAccidentalShellMarkers();
+    }
     const pers = window.localStorage.getItem(APP_SHELL_LOCAL_KEY);
     const cookieShell = readShellCookie();
     const persisted = pers || cookieShell;
@@ -329,9 +337,13 @@ export function detectInstalledShellType(): "web" | "pc" | "android" {
         return "pc";
       }
     }
-    if (persisted === "android" && !isStandalonePwa) {
-      persistDetectedShell("android");
-      return "android";
+    if (persisted === "android") {
+      if (/Android/i.test(ua) && !isStandalonePwa) {
+        persistDetectedShell("android");
+        return "android";
+      }
+      // Clear stale ?app=android marker on non-Android desktop browsers so download buttons stay visible
+      clearAccidentalShellMarkers();
     }
   } catch {
     // Ignore storage access restrictions cleanly

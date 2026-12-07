@@ -7,6 +7,18 @@ const nextConfig = {
     ignoreDuringBuilds: true,
   },
   reactStrictMode: false,
+  async rewrites() {
+    return [
+      {
+        source: "/__/auth/:path*",
+        destination: "https://visroslot.firebaseapp.com/__/auth/:path*",
+      },
+      {
+        source: "/__/firebase/:path*",
+        destination: "https://visroslot.firebaseapp.com/__/firebase/:path*",
+      },
+    ];
+  },
   compress: true,
   poweredByHeader: false,
   swcMinify: true,

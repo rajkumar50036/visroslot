@@ -459,10 +459,14 @@ export default function FlowEntryGate({
 
       const shellType = detectInstalledShellType();
 
-      // 1. Android APK: launch Chrome Custom Tabs directly into auto Google account chooser (zero extra tap)
+      // 1. Android APK: launch Chrome Custom Tabs directly into auto Google account chooser (zero intermediate card)
       if (shellType === "android" && window.VisroAndroidNative?.openExternalUrl) {
         const handoffId = generateHandoffId();
-        const handoffUrl = `${window.location.origin}/auth/app-google?handoff=${encodeURIComponent(
+        const appOrigin =
+          window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
+            ? window.location.origin
+            : "https://visroslot.com";
+        const handoffUrl = `${appOrigin}/auth/app-google?handoff=${encodeURIComponent(
           handoffId
         )}&shell=android&auto=1`;
         startExternalGooglePolling(handoffId, auth, db);

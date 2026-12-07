@@ -119,7 +119,6 @@ export async function middleware(request: NextRequest) {
     isLegacyOrWwwHost &&
     (request.method === "GET" || request.method === "HEAD") &&
     !pathname.startsWith("/api/") &&
-    !pathname.startsWith("/auth/") &&
     !pathname.startsWith("/downloads/") &&
     !/VisroSlotAndroid|Electron/i.test(ua)
   ) {

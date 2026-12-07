@@ -679,17 +679,6 @@ function SubscriptionContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {!isFounder && subscription?.razorpay_subscription_id && (
-            <button
-              type="button"
-              onClick={handleSyncMandate}
-              disabled={syncingMandate}
-              className="px-4 py-2 rounded-lg bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] text-sm font-medium hover:bg-[#FAF9F6] dark:hover:bg-[#192823] inline-flex items-center gap-2 cursor-pointer"
-            >
-              <RefreshCw className={`w-4 h-4 ${syncingMandate ? "animate-spin" : ""}`} />
-              <span>Sync AutoPay Status</span>
-            </button>
-          )}
           <Link
             href="/app/billing-history"
             className="px-4 py-2 rounded-lg bg-white dark:bg-[#14201C] border border-[#E6EBE5] dark:border-[#243630] text-sm font-medium hover:bg-[#FAF9F6] dark:hover:bg-[#192823] inline-flex items-center gap-2"

@@ -53,6 +53,7 @@ export async function GET() {
       updatedAt: String(active?.updatedAt || VISRO_APP_VERSION.updatedAt),
       pcDownloadUrl: `https://visroslot.com${VISRO_APP_VERSION.pcDownloadPath}`,
       macDownloadUrl: `https://visroslot.com${VISRO_APP_VERSION.macDownloadPath}`,
+      iosDownloadUrl: `https://visroslot.com${VISRO_APP_VERSION.iosDownloadPath}`,
       androidDownloadUrl: `https://visroslot.com${VISRO_APP_VERSION.androidDownloadPath}`,
     },
     {

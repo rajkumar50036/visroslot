@@ -47,22 +47,29 @@ export const NATIVE_EXE_NUM_KEY = "visroslot_native_exe_num";
 export const AUTO_NOTIFY_UPDATES_KEY = "visroslot_auto_notify_updates";
 export const DOWNLOADED_PC_KEY = "visroslot_downloaded_pc";
 export const DOWNLOADED_MAC_KEY = "visroslot_downloaded_mac";
+export const DOWNLOADED_IOS_KEY = "visroslot_downloaded_ios";
 export const DOWNLOADED_ANDROID_KEY = "visroslot_downloaded_android";
 
-export function readDownloadedPlatforms(): { pc: boolean; mac: boolean; android: boolean } {
-  if (typeof window === "undefined") return { pc: false, mac: false, android: false };
+export function readDownloadedPlatforms(): {
+  pc: boolean;
+  mac: boolean;
+  ios: boolean;
+  android: boolean;
+} {
+  if (typeof window === "undefined") return { pc: false, mac: false, ios: false, android: false };
   try {
     return {
       pc: window.localStorage.getItem(DOWNLOADED_PC_KEY) === "1",
       mac: window.localStorage.getItem(DOWNLOADED_MAC_KEY) === "1",
+      ios: window.localStorage.getItem(DOWNLOADED_IOS_KEY) === "1",
       android: window.localStorage.getItem(DOWNLOADED_ANDROID_KEY) === "1",
     };
   } catch {
-    return { pc: false, mac: false, android: false };
+    return { pc: false, mac: false, ios: false, android: false };
   }
 }
 
-export function markPlatformDownloaded(platform: "pc" | "mac" | "android") {
+export function markPlatformDownloaded(platform: "pc" | "mac" | "ios" | "android") {
   if (typeof window === "undefined") return;
   try {
     const key =
@@ -70,6 +77,8 @@ export function markPlatformDownloaded(platform: "pc" | "mac" | "android") {
         ? DOWNLOADED_PC_KEY
         : platform === "mac"
         ? DOWNLOADED_MAC_KEY
+        : platform === "ios"
+        ? DOWNLOADED_IOS_KEY
         : DOWNLOADED_ANDROID_KEY;
     window.localStorage.setItem(key, "1");
     window.dispatchEvent(new CustomEvent("visroslot-app-downloaded", { detail: { platform } }));

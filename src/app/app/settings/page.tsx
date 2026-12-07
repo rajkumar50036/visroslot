@@ -1866,6 +1866,15 @@ export default function SettingsPage() {
                     <Download className="w-3.5 h-3.5" />
                     Download for Android
                   </a>
+                  <a
+                    href={liveVersionInfo?.iosDownloadUrl || "/api/download?platform=ios"}
+                    download="VISRO-iOS.mobileconfig"
+                    onClick={() => markPlatformDownloaded("ios")}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download for iOS
+                  </a>
                 </div>
               )}
             </div>

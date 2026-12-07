@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Download, Monitor, X, Copy, Check, ExternalLink } from "lucide-react";
+import { Download, Monitor, Smartphone, X, Copy, Check, ExternalLink } from "lucide-react";
 import {
   detectInstalledAppContext,
   markPlatformDownloaded,
@@ -9,7 +9,7 @@ import {
 } from "./PwaRegistrar";
 import { VISRO_APP_VERSION } from "@/lib/appVersion";
 
-type TargetPlatform = "pc" | "mac" | "android";
+type TargetPlatform = "pc" | "mac" | "ios" | "android";
 
 interface AppDownloadButtonsProps {
   tone?: "light" | "emerald";
@@ -179,6 +179,19 @@ export function AppDownloadButtons({
         >
           <AndroidIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
           <span>Download for Android</span>
+          <Download className="w-3.5 h-3.5 opacity-70" />
+        </a>
+
+        <a
+          href="/api/download?platform=ios"
+          download="VISRO-iOS.mobileconfig"
+          onClick={() => markPlatformDownloaded("ios")}
+          className={buttonClass}
+          data-testid="download-ios-btn"
+          title="Download VISROSLOT for iOS (iPhone / iPad)"
+        >
+          <Smartphone className={`w-4 h-4 shrink-0 ${iconAccent}`} />
+          <span>Download for iOS</span>
           <Download className="w-3.5 h-3.5 opacity-70" />
         </a>
       </div>

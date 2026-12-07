@@ -74,6 +74,9 @@ export default function ForgotPasswordPage() {
               <p className="text-xs text-slate-600 dark:text-navy-300 leading-relaxed">
                 If an account exists for <span className="font-semibold text-slate-900 dark:text-white">{email}</span>, a password reset link has been dispatched.
               </p>
+              <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 rounded-xl px-3 py-2">
+                Note: If you don&apos;t see the email within 1 minute, please check your <strong>Spam / Junk</strong> folder.
+              </p>
               <div className="pt-4">
                 <Link
                   href="/login"

@@ -187,6 +187,44 @@ export default function FounderProfilePage() {
                 Built as an Indian SaaS startup and appointment booking platform in India, VISROSLOT combines online appointment scheduling software, an appointment management system, staff schedule coordination, and customer management into one accessible workspace for salons, clinics, spas, fitness studios, and consultants.
               </p>
             </div>
+
+            <div className="pt-4 border-t border-[#E8EDE9] dark:border-[#22322D] space-y-4">
+              <h3 className="font-display text-lg font-semibold text-[#202923] dark:text-[#F2F4F2]">
+                Key Responsibilities
+              </h3>
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-[#3D4741] dark:text-[#D5DFD9]">
+                <li className="p-3.5 rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#E8EDE9] dark:border-[#22322D]">
+                  <strong className="text-[#202923] dark:text-[#F2F4F2]">Vision &amp; Strategy:</strong> Leads the company&apos;s vision, business strategy and long-term growth.
+                </li>
+                <li className="p-3.5 rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#E8EDE9] dark:border-[#22322D]">
+                  <strong className="text-[#202923] dark:text-[#F2F4F2]">Product Development:</strong> Oversees product planning, features and platform improvements.
+                </li>
+                <li className="p-3.5 rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#E8EDE9] dark:border-[#22322D]">
+                  <strong className="text-[#202923] dark:text-[#F2F4F2]">Technology &amp; Innovation:</strong> Drives technology initiatives and digital automation.
+                </li>
+                <li className="p-3.5 rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#E8EDE9] dark:border-[#22322D]">
+                  <strong className="text-[#202923] dark:text-[#F2F4F2]">Business Operations:</strong> Manages overall business operations and strategic decisions.
+                </li>
+                <li className="p-3.5 rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#E8EDE9] dark:border-[#22322D]">
+                  <strong className="text-[#202923] dark:text-[#F2F4F2]">Customer Experience:</strong> Focuses on improving appointment booking and simplifying business management.
+                </li>
+                <li className="p-3.5 rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#E8EDE9] dark:border-[#22322D]">
+                  <strong className="text-[#202923] dark:text-[#F2F4F2]">Growth &amp; Partnerships:</strong> Develops business opportunities, partnerships and market expansion strategies.
+                </li>
+                <li className="p-3.5 rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#E8EDE9] dark:border-[#22322D] sm:col-span-2">
+                  <strong className="text-[#202923] dark:text-[#F2F4F2]">Product Security:</strong> Prioritizes platform security, customer data protection and service reliability.
+                </li>
+              </ul>
+
+              <div className="p-4 rounded-xl bg-[#046A38]/5 dark:bg-[#C6A15B]/10 border border-[#046A38]/20 dark:border-[#C6A15B]/25">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#046A38] dark:text-[#C6A15B]">
+                  Mission
+                </p>
+                <p className="mt-1 text-sm text-[#202923] dark:text-[#F2F4F2]">
+                  To simplify appointment management and business operations through accessible, reliable and innovative SaaS technology.
+                </p>
+              </div>
+            </div>
           </section>
 
           {/* Product Focus */}

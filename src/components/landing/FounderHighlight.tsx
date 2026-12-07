@@ -29,10 +29,10 @@ export default function FounderHighlight() {
 
           <div className="shrink-0">
             <Link
-              href="/about#meet-the-founder"
+              href="/founder/naitik-sharma"
               className="inline-flex items-center gap-2 px-5 py-3 rounded-[10px] bg-[#046A38] hover:bg-[#034D2B] text-white text-sm font-medium transition-colors duration-150"
             >
-              <span>About Us &amp; Founder</span>
+              <span>Founder Profile</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>

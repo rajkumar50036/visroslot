@@ -144,6 +144,14 @@ export default function Footer() {
               </li>
               <li>
                 <Link
+                  href="/founder/naitik-sharma"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
+                >
+                  Founder &amp; CEO: Naitik Sharma
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/contact"
                   className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >

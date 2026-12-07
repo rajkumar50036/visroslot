@@ -54,7 +54,7 @@ public class MainActivity extends BridgeActivity {
             settings.setDomStorageEnabled(true);
             String currentUa = settings.getUserAgentString();
             if (currentUa != null && !currentUa.contains("VisroSlotAndroid")) {
-                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.19");
+                settings.setUserAgentString(currentUa + " VisroSlotAndroid/2.3.20");
             }
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface
@@ -447,13 +447,19 @@ public class MainActivity extends BridgeActivity {
                         startActivity(installIntent);
                     } catch (Exception ex) {
                         emitNativeUpdateStatus("fallback");
-                        launchSystemAuthBrowser(targetUrl);
+                        if (getBridge() != null && getBridge().getWebView() != null) {
+                            getBridge().getWebView().clearCache(true);
+                            getBridge().getWebView().reload();
+                        }
                     }
                 });
             } catch (Exception ex) {
                 runOnUiThread(() -> {
                     emitNativeUpdateStatus("fallback");
-                    launchSystemAuthBrowser(targetUrl);
+                    if (getBridge() != null && getBridge().getWebView() != null) {
+                        getBridge().getWebView().clearCache(true);
+                        getBridge().getWebView().reload();
+                    }
                 });
             } finally {
                 if (conn != null) conn.disconnect();

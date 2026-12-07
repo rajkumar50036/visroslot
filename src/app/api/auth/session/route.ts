@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import {
+  USER_SIG_COOKIE,
   clearUserSessionCookies,
   resolveAuthenticatedUser,
   setSignedUserSessionCookies,
   verifyFirebaseIdToken,
 } from "@/lib/auth/serverAuth";
+import { verifySignedTokenPayload } from "@/lib/privacy/dpdpEngine";
+import { verifyTurnstileToken } from "@/lib/security/turnstile";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +52,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => null);
     const idToken = typeof body?.idToken === "string" ? body.idToken.trim() : "";
     const profile = body?.profile && typeof body.profile === "object" ? body.profile : null;
+    const turnstileToken =
+      typeof body?.turnstileToken === "string" ? body.turnstileToken.trim() : "";
 
     const verified = await verifyFirebaseIdToken(idToken);
     if (!verified) {
@@ -56,6 +61,29 @@ export async function POST(req: NextRequest) {
         { error: "INVALID_ID_TOKEN", message: "Valid Firebase authentication token is required." },
         { status: 401 }
       );
+    }
+
+    // Require Cloudflare Turnstile on fresh logins unless the caller already holds a valid
+    // HMAC-signed HttpOnly session cookie for this exact verified user UID.
+    const existingSignedCookie = req.cookies.get(USER_SIG_COOKIE)?.value;
+    const existingCheck = existingSignedCookie
+      ? verifySignedTokenPayload(existingSignedCookie)
+      : null;
+    const hasExistingSessionForUid = Boolean(
+      existingCheck?.valid && existingCheck.subject === verified.uid
+    );
+
+    if (!hasExistingSessionForUid) {
+      const turnstileCheck = await verifyTurnstileToken(req, turnstileToken, "login");
+      if (!turnstileCheck.ok) {
+        return NextResponse.json(
+          {
+            error: "CAPTCHA_REQUIRED",
+            message: "Please complete the Cloudflare security check and try again.",
+          },
+          { status: 403 }
+        );
+      }
     }
 
     const { db } = getFirebaseAdmin();

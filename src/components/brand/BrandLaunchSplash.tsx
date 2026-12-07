@@ -2,13 +2,15 @@
 
 import React, { useEffect, useState } from "react";
 import { PLATFORM_LOGO_ASSETS } from "./PlatformLogo";
+import { detectInstalledShellType } from "@/components/pwa/PwaRegistrar";
 
 const INTRO_SESSION_KEY = "visroslot_circle_intro_shown_v2";
 let introHandledInRuntime = false;
 
 /**
- * Displays a smooth circular brand emblem entrance animation once per app/browser open
- * across Web, Windows PC (.exe), and Android (.apk), without replaying on internal page navigation.
+ * Displays a smooth circular brand emblem entrance animation once per app open
+ * inside installed Windows PC (.exe) and Android (.apk) shells, while letting
+ * website visitors on visroslot.com render immediately with zero splash delay.
  */
 export function BrandLaunchSplash() {
   const [phase, setPhase] = useState<"idle" | "showing" | "fading" | "done">("idle");
@@ -23,12 +25,14 @@ export function BrandLaunchSplash() {
     const pathname = window.location?.pathname || "/";
     const skipRoute =
       pathname.startsWith("/super-admin") || pathname.startsWith("/auth/app-google");
+    const shellType = detectInstalledShellType();
 
     try {
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
       const shownInSession = window.sessionStorage.getItem(INTRO_SESSION_KEY) === "1";
 
-      if (reduced || skipRoute || shownInSession) {
+      // Skip blocking splash on normal web visits so LCP and page paint happen immediately
+      if (shellType === "web" || reduced || skipRoute || shownInSession) {
         introHandledInRuntime = true;
         setPhase("done");
         return;
@@ -41,8 +45,8 @@ export function BrandLaunchSplash() {
     }
 
     setPhase("showing");
-    const fadeTimer = window.setTimeout(() => setPhase("fading"), 1150);
-    const doneTimer = window.setTimeout(() => setPhase("done"), 1550);
+    const fadeTimer = window.setTimeout(() => setPhase("fading"), 320);
+    const doneTimer = window.setTimeout(() => setPhase("done"), 560);
 
     return () => {
       window.clearTimeout(fadeTimer);

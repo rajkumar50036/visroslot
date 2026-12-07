@@ -147,33 +147,100 @@ export function detectNativeExeVersionNum(): number | null {
   return null;
 }
 
-export async function installNativeAppUpdateInPlace(
-  rawUrl: string,
-  platform: "pc" | "android"
-): Promise<"in-app" | "native-bridge" | "direct-download"> {
-  if (typeof window === "undefined") return "direct-download";
-  let absUrl = rawUrl;
+export async function applyInPlaceAppUpdate(
+  targetVersion?: string,
+  targetReleaseId?: string
+): Promise<boolean> {
+  if (typeof window === "undefined") return false;
   try {
-    absUrl = new URL(rawUrl, window.location.origin).toString();
+    window.VisroAndroidNative?.clearWebCache?.();
   } catch {
-    absUrl = `${window.location.origin}/api/download?platform=${platform}`;
+    // Ignore bridge errors cleanly
   }
 
-  if (platform === "android" && window.VisroAndroidNative?.installAppUpdate) {
-    const ok = window.VisroAndroidNative.installAppUpdate(absUrl);
-    if (ok) return "in-app";
+  try {
+    if ("caches" in window) {
+      const keys = await window.caches.keys().catch(() => []);
+      await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => false)));
+    }
+  } catch {
+    // Proceed even if CacheStorage is restricted
   }
 
-  if (platform === "pc" && window.visroDesktop?.installAppUpdate) {
+  try {
+    if ("serviceWorker" in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
+      await Promise.all(
+        regs.map(async (r) => {
+          try {
+            await r.update();
+            r.waiting?.postMessage?.({ type: "SKIP_WAITING" });
+          } catch {
+            // Ignore single SW update failure
+          }
+        })
+      );
+    }
+  } catch {
+    // Proceed cleanly
+  }
+
+  const ver = String(targetVersion || "").trim();
+  const rel = String(targetReleaseId || ver).trim();
+  try {
+    if (ver) {
+      window.localStorage.setItem(STORED_WEB_VERSION_KEY, ver);
+      window.sessionStorage.setItem(RELOADED_WEB_VERSION_KEY, ver);
+    }
+    if (rel) {
+      window.localStorage.setItem(STORED_RELEASE_ID_KEY, rel);
+      window.localStorage.setItem(DISMISSED_MAJOR_UPDATE_KEY, rel);
+    }
+    window.dispatchEvent(
+      new CustomEvent("visroslot-update-synced", {
+        detail: { webVersion: ver, releaseId: rel, inPlace: true },
+      })
+    );
+  } catch {
+    // Proceed cleanly
+  }
+
+  return true;
+}
+
+export async function installNativeAppUpdateInPlace(
+  _rawUrl: string,
+  platform: "pc" | "android",
+  options?: { webVersion?: string; releaseId?: string; requiresNativeBinary?: boolean }
+): Promise<"in-app" | "reloaded"> {
+  if (typeof window === "undefined") return "reloaded";
+
+  // Only invoke native APK/EXE package installer when an explicit breaking native binary update is required
+  if (options?.requiresNativeBinary) {
+    let absUrl = _rawUrl;
     try {
-      const ok = await window.visroDesktop.installAppUpdate(absUrl);
-      if (ok) return "in-app";
+      absUrl = new URL(_rawUrl, window.location.origin).toString();
     } catch {
-      // Fall back below
+      absUrl = `${window.location.origin}/api/download?platform=${platform}`;
+    }
+
+    if (platform === "android" && window.VisroAndroidNative?.installAppUpdate) {
+      const ok = window.VisroAndroidNative.installAppUpdate(absUrl);
+      if (ok) return "in-app";
+    }
+
+    if (platform === "pc" && window.visroDesktop?.installAppUpdate) {
+      try {
+        const ok = await window.visroDesktop.installAppUpdate(absUrl);
+        if (ok) return "in-app";
+      } catch {
+        // Fall through to in-place live web update without redirecting browser
+      }
     }
   }
 
-  return triggerNativeAppDownload(absUrl, platform);
+  await applyInPlaceAppUpdate(options?.webVersion, options?.releaseId);
+  return "reloaded";
 }
 
 function hasGenuineAndroidApkMarkers(ua: string, appParam: string): boolean {
@@ -575,18 +642,18 @@ export function PwaRegistrar() {
   if (!updatePrompt) return null;
 
   const handlePopupUpdateClick = async () => {
+    if (!updatePrompt) return;
     setUpdatingNative(true);
     setNativeStatusText("Updating...");
     try {
-      const mode = await installNativeAppUpdateInPlace(updatePrompt.downloadUrl, updatePrompt.shellType);
-      window.localStorage.setItem(DISMISSED_MAJOR_UPDATE_KEY, updatePrompt.releaseId);
-      if (mode !== "in-app") {
-        window.setTimeout(() => {
-          setUpdatingNative(false);
-          setNativeStatusText(null);
-          setUpdatePrompt(null);
-        }, 1800);
-      }
+      await applyInPlaceAppUpdate(updatePrompt.webVersion, updatePrompt.releaseId);
+      setNativeStatusText("Updated!");
+      window.setTimeout(() => {
+        setUpdatePrompt(null);
+        setNativeStatusText(null);
+        setUpdatingNative(false);
+        window.location.reload();
+      }, 350);
     } catch {
       setUpdatingNative(false);
       setNativeStatusText(null);

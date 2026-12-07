@@ -35,13 +35,13 @@ import {
   STORED_WEB_VERSION_KEY,
   STORED_RELEASE_ID_KEY,
   AUTO_NOTIFY_UPDATES_KEY,
+  applyInPlaceAppUpdate,
   compareSemver,
   detectInstalledAppContext,
   detectInstalledShellType,
   detectNativeExeVersionNum,
   detectNativeShellVersion,
   detectNeedsNativeShellUpgrade,
-  installNativeAppUpdateInPlace,
   markPlatformDownloaded,
   triggerNativeAppDownload,
 } from "@/components/pwa/PwaRegistrar";
@@ -1685,59 +1685,21 @@ export default function SettingsPage() {
 
         const applyClientUpdateNow = async () => {
           setApplyingUpdate(true);
-          const nativeVer = detectNativeShellVersion();
-          const nativeExeNum = detectNativeExeVersionNum();
-          const serverExeNum = Number(liveVersionInfo?.exeVersionNum || 0);
-          const nativeCurrent = Boolean(
-            (nativeVer && latestWeb && compareSemver(nativeVer, latestWeb) >= 0) ||
-              (clientShellType === "pc" && nativeExeNum && serverExeNum > 0 && nativeExeNum >= serverExeNum)
+          setUpdateCheckMessage(`Updating directly inside the app to v${latestWeb}...`);
+          await applyInPlaceAppUpdate(
+            liveVersionInfo?.webVersion ? String(liveVersionInfo.webVersion) : undefined,
+            liveVersionInfo?.releaseId ? String(liveVersionInfo.releaseId) : undefined
           );
-          const shouldDownloadNative = Boolean(
-            (clientShellType === "android" || clientShellType === "pc") &&
-              (!nativeCurrent || needsNativeShellUpgrade || Boolean(liveVersionInfo?.requiresNativeUpdate))
-          );
-
-          if (shouldDownloadNative) {
-            const targetPlatform: "android" | "pc" = clientShellType === "android" ? "android" : "pc";
-            const upgradeUrl =
-              targetPlatform === "android"
-                ? liveVersionInfo?.androidDownloadUrl || "/api/download?platform=android"
-                : liveVersionInfo?.pcDownloadUrl || "/api/download?platform=pc";
-            await installNativeAppUpdateInPlace(upgradeUrl, targetPlatform);
-            setUpdateCheckMessage(
-              targetPlatform === "android"
-                ? `Installing VISROSLOT v${latestWeb} APK update in-place (no website reinstall needed).`
-                : `Installing VISROSLOT v${latestWeb} PC update in-place (no website reinstall needed).`
-            );
-          } else {
-            setUpdateCheckMessage(`Updating directly to v${latestWeb} (no reinstall required)...`);
+          if (liveVersionInfo?.webVersion) {
+            setInstalledWebVersion(String(liveVersionInfo.webVersion));
           }
-
-          try {
-            if (liveVersionInfo?.webVersion) {
-              localStorage.setItem(STORED_WEB_VERSION_KEY, String(liveVersionInfo.webVersion));
-            }
-            if (liveVersionInfo?.releaseId) {
-              localStorage.setItem(STORED_RELEASE_ID_KEY, String(liveVersionInfo.releaseId));
-            }
-            if ("caches" in window) {
-              const keys = await window.caches.keys().catch(() => []);
-              await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => undefined)));
-            }
-            if ("serviceWorker" in navigator) {
-              const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
-              await Promise.all(regs.map((r) => r.update().catch(() => undefined)));
-            }
-          } catch {
-            // Proceed cleanly
+          if (liveVersionInfo?.releaseId) {
+            setInstalledReleaseId(String(liveVersionInfo.releaseId));
           }
-
-          if (shouldDownloadNative) {
-            window.setTimeout(() => setApplyingUpdate(false), 2000);
-            return;
-          }
-
-          window.location.reload();
+          setUpdateCheckMessage(`Updated to v${latestWeb}! Reloading cleanly...`);
+          window.setTimeout(() => {
+            window.location.reload();
+          }, 300);
         };
 
         return (

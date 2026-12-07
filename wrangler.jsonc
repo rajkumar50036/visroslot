@@ -34,6 +34,8 @@
     "RAZORPAY_PRO_MONTHLY_PLAN_ID": "plan_Twc9lFpxSRFc23",
     "RAZORPAY_PRO_YEARLY_PLAN_ID": "plan_Twc9vMU8YEJwiz",
     "RAZORPAY_BUSINESS_MONTHLY_PLAN_ID": "plan_TwcA6JbcglDJ9F",
-    "RAZORPAY_BUSINESS_YEARLY_PLAN_ID": "plan_TwcAFFJynRRG8t"
+    "RAZORPAY_BUSINESS_YEARLY_PLAN_ID": "plan_TwcAFFJynRRG8t",
+    "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAGjwhuZKDxHstnY-",
+    "TURNSTILE_HOSTNAMES": "visroslot.com,www.visroslot.com,visroslot.pages.dev,app.visroslot.workers.dev"
   }
 }

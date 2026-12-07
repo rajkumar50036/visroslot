@@ -37,6 +37,7 @@ import { resolveFlowDestination } from "@/lib/auth/resolveFlowDestination";
 import { VisroSlotLogo } from "@/components/brand/VisroSlotLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useRandomExample } from "@/lib/examplePlaceholders";
+import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 
 interface FlowEntryGateProps {
   initialMode?: "signin" | "signup";
@@ -72,8 +73,16 @@ export default function FlowEntryGate({
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
+  const turnstileTokenRef = useRef("");
   const manualAuthInFlightRef = useRef(false);
   const externalPollAbortRef = useRef<(() => void) | null>(null);
+
+  const handleTurnstileTokenChange = (token: string) => {
+    turnstileTokenRef.current = token;
+    setTurnstileToken(token);
+  };
 
   useEffect(() => {
     try {
@@ -210,14 +219,23 @@ export default function FlowEntryGate({
     const isOwnerEmail = cleanEmail === OWNER_EMAIL;
     markPrivacyAcceptedOnce();
     setSessionCookies(user.uid);
-    await syncServerSessionCookie(user, true, {
-      fullName:
-        user.displayName || (accountType === "owner" ? "Business Owner" : "Customer"),
-      photoURL: user.photoURL || "",
-      accountType,
-      authProvider: "google",
-      dpdpConsent: true,
-    });
+    const synced = await syncServerSessionCookie(
+      user,
+      true,
+      {
+        fullName:
+          user.displayName || (accountType === "owner" ? "Business Owner" : "Customer"),
+        photoURL: user.photoURL || "",
+        accountType,
+        authProvider: "google",
+        dpdpConsent: true,
+      },
+      turnstileTokenRef.current || undefined
+    );
+    if (!synced) {
+      setTurnstileResetNonce((n) => n + 1);
+      throw new Error("Security verification expired or failed. Please complete the Cloudflare check and try again.");
+    }
 
     if (!privacyAlreadyAccepted) {
       fetch("/api/legal/accept", {
@@ -410,6 +428,13 @@ export default function FlowEntryGate({
       return;
     }
 
+    if (!turnstileTokenRef.current) {
+      setErrorMessage(
+        "Please complete the Cloudflare security check below before continuing with Google."
+      );
+      return;
+    }
+
     const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
     if (/Instagram|FBAN|FBAV|Twitter|Line|BytedanceWebview/i.test(ua)) {
       setErrorMessage(
@@ -507,6 +532,13 @@ export default function FlowEntryGate({
       }
     }
 
+    if (!turnstileTokenRef.current) {
+      setErrorMessage(
+        "Please complete the Cloudflare security check before signing in."
+      );
+      return;
+    }
+
     manualAuthInFlightRef.current = true;
     setLoading(true);
     try {
@@ -521,7 +553,15 @@ export default function FlowEntryGate({
         const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
         markPrivacyAcceptedOnce();
         setSessionCookies(cred.user.uid);
-        await syncServerSessionCookie(cred.user, true);
+        const synced = await syncServerSessionCookie(
+          cred.user,
+          true,
+          undefined,
+          turnstileTokenRef.current || undefined
+        );
+        if (!synced) {
+          throw new Error("Security verification expired or failed. Please complete the Cloudflare check and try again.");
+        }
         if (!privacyAlreadyAccepted) {
           fetch("/api/legal/accept", {
             method: "POST",
@@ -552,13 +592,21 @@ export default function FlowEntryGate({
         await sendEmailVerification(cred.user).catch(() => {});
         markPrivacyAcceptedOnce();
         setSessionCookies(cred.user.uid);
-        await syncServerSessionCookie(cred.user, true, {
-          fullName: fullName.trim(),
-          phone: cleanDigits,
-          accountType,
-          authProvider: "email",
-          dpdpConsent: true,
-        });
+        const synced = await syncServerSessionCookie(
+          cred.user,
+          true,
+          {
+            fullName: fullName.trim(),
+            phone: cleanDigits,
+            accountType,
+            authProvider: "email",
+            dpdpConsent: true,
+          },
+          turnstileTokenRef.current || undefined
+        );
+        if (!synced) {
+          throw new Error("Security verification expired or failed. Please complete the Cloudflare check and try again.");
+        }
 
         fetch("/api/legal/accept", {
           method: "POST",
@@ -613,6 +661,7 @@ export default function FlowEntryGate({
         msg = err.message;
       }
       setErrorMessage(msg);
+      setTurnstileResetNonce((n) => n + 1);
     } finally {
       manualAuthInFlightRef.current = false;
       setLoading(false);
@@ -676,12 +725,19 @@ export default function FlowEntryGate({
             </div>
           )}
 
+          {/* Cloudflare Turnstile CAPTCHA */}
+          <TurnstileWidget
+            action="login"
+            resetNonce={turnstileResetNonce}
+            onTokenChange={handleTurnstileTokenChange}
+          />
+
           {/* Auth Actions */}
           <div className="space-y-3">
             <button
               type="button"
               onClick={handleGoogleAuth}
-              disabled={googleLoading || loading}
+              disabled={googleLoading || loading || !turnstileToken}
               className="w-full py-3 px-4 rounded-[10px] bg-[#FFFFFF] dark:bg-[#141F1C] hover:bg-[#FAF9F6] dark:hover:bg-[#1B2A26] border border-[#E6EBE5] dark:border-[#22322D] text-[#161B18] dark:text-[#F2F4F2] text-sm font-medium transition-colors duration-150 flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
             >
               {googleLoading ? (
@@ -827,7 +883,7 @@ export default function FlowEntryGate({
 
                 <button
                   type="submit"
-                  disabled={loading || googleLoading}
+                  disabled={loading || googleLoading || !turnstileToken}
                   className="w-full py-2.5 rounded-lg bg-[#123C30] hover:bg-[#0D2E25] dark:bg-[#FFFFFF] dark:hover:bg-[#FAF9F6] text-[#FFFFFF] dark:text-[#161B18] text-sm font-medium transition-colors duration-150 flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
                 >
                   {loading ? (

@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 
 export default function FAQ() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
-  const faqs = [
+  const faqs: { question: string; answer: React.ReactNode }[] = [
     {
       question: "What is VISROSLOT?",
       answer:
@@ -14,8 +15,17 @@ export default function FAQ() {
     },
     {
       question: "Who is the founder of VISROSLOT?",
-      answer:
-        "VISROSLOT was founded by Naitik Sharma to help Indian salons, clinics, spas, fitness centres, and independent professionals accept online bookings without technical complexity.",
+      answer: (
+        <>
+          VISROSLOT was founded by Naitik Sharma to help Indian salons, clinics, spas, fitness centres, and independent professionals accept online bookings without technical complexity.{" "}
+          <Link
+            href="/about#meet-the-founder"
+            className="text-[#046A38] dark:text-[#C6A15B] font-medium hover:underline"
+          >
+            Meet the Founder
+          </Link>
+        </>
+      ),
     },
     {
       question: "How quickly does my booking link go live?",

@@ -134,17 +134,8 @@ export default function RootLayout({
                   url: APP_URL,
                   logo: `${APP_URL}/assets/visroslot-circle-logo.png`,
                   founder: {
-                    "@type": "Person",
-                    name: "Naitik Sharma",
-                    jobTitle: "Founder",
+                    "@id": `${APP_URL}/#founder`,
                   },
-                  founders: [
-                    {
-                      "@type": "Person",
-                      name: "Naitik Sharma",
-                      jobTitle: "Founder",
-                    },
-                  ],
                   sameAs: ["https://www.instagram.com/visroslot"],
                   contactPoint: {
                     "@type": "ContactPoint",
@@ -157,7 +148,8 @@ export default function RootLayout({
                   "@type": "Person",
                   "@id": `${APP_URL}/#founder`,
                   name: "Naitik Sharma",
-                  jobTitle: "Founder of VisroSlot",
+                  jobTitle: "Founder of VISRO SLOT",
+                  url: `${APP_URL}/about`,
                   worksFor: {
                     "@id": `${APP_URL}/#organization`,
                   },

@@ -199,6 +199,7 @@ export default function Navbar() {
     { label: "Features", href: "/#features" },
     { label: "Pricing", href: "/#pricing" },
     { label: "FAQ", href: "/#faq" },
+    { label: "About", href: "/about" },
     { label: "Contact", href: "/contact" },
   ];
 

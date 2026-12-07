@@ -131,7 +131,15 @@ export default function Footer() {
                   href="/about"
                   className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
                 >
-                  About VISROSLOT
+                  About Us
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/about#meet-the-founder"
+                  className="hover:text-[#202923] dark:hover:text-[#F2F4F2] transition-colors"
+                >
+                  Meet the Founder
                 </Link>
               </li>
               <li>

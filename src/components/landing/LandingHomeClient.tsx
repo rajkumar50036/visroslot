@@ -16,6 +16,12 @@ const Pricing = dynamic(() => import("@/components/landing/Pricing"), {
 const FAQ = dynamic(() => import("@/components/landing/FAQ"), {
   ssr: true,
 });
+const FounderHighlight = dynamic(
+  () => import("@/components/landing/FounderHighlight"),
+  {
+    ssr: true,
+  }
+);
 const FinalCTA = dynamic(() => import("@/components/landing/FinalCTA"), {
   ssr: true,
 });
@@ -137,6 +143,7 @@ export default function LandingHomeClient() {
         <Features />
         <Pricing />
         <FAQ />
+        <FounderHighlight />
         <FinalCTA isSignedIn={isSignedInUnpaid} />
       </main>
 

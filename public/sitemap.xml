@@ -55,7 +55,7 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://visroslot.com/privacy</loc>
+    <loc>https://visroslot.com/privacy-policy</loc>
     <lastmod>2026-12-07</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
@@ -68,6 +68,24 @@
   </url>
   <url>
     <loc>https://visroslot.com/cancellation-policy</loc>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://visroslot.com/cookie-policy</loc>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://visroslot.com/data-deletion</loc>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://visroslot.com/grievance-redressal</loc>
     <lastmod>2026-12-07</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>

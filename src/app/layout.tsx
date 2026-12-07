@@ -34,15 +34,12 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://visroslot.com";
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
-  alternates: {
-    canonical: "/",
-  },
   title: {
-    default: "VISROSLOT — Online Appointment Scheduling & CRM",
-    template: "%s | VISROSLOT",
+    default: "VISRO SLOT – Online Appointment Booking & Business Management",
+    template: "%s | VISRO SLOT",
   },
   description:
-    "VISROSLOT provides online appointment scheduling, store QR booking links, staff schedule management, and customer CRM for salons, clinics, spas, studios, and consultants in India.",
+    "Simplify appointment scheduling with VISRO SLOT. Manage bookings, customers, staff, and business operations with an easy online appointment booking platform.",
   authors: [{ name: "Naitik Sharma" }],
   robots: {
     index: true,
@@ -58,24 +55,24 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_IN",
     url: APP_URL,
-    siteName: "VISROSLOT",
-    title: "VISROSLOT — Online Appointment Scheduling & CRM",
+    siteName: "VISRO SLOT",
+    title: "VISRO SLOT – Online Appointment Booking & Business Management",
     description:
-      "Let your customers book online while you manage appointments, staff schedules, and customer records in one place.",
+      "Simplify appointment scheduling with VISRO SLOT. Manage bookings, customers, staff, and business operations with an easy online appointment booking platform.",
     images: [
       {
         url: "/assets/visroslot-logo-full.png",
         width: 1200,
         height: 630,
-        alt: "VISROSLOT Platform Banner",
+        alt: "VISRO SLOT Platform Banner",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "VISROSLOT — Online Appointment Scheduling & CRM",
+    title: "VISRO SLOT – Online Appointment Booking & Business Management",
     description:
-      "Online appointment booking, store QR codes, and staff management built for Indian service businesses.",
+      "Simplify appointment scheduling with VISRO SLOT. Manage bookings, customers, staff, and business operations with an easy online appointment booking platform.",
     images: ["/assets/visroslot-logo-full.png"],
   },
   verification: {
@@ -122,8 +119,8 @@ export default function RootLayout({
                 {
                   "@type": "WebSite",
                   "@id": `${APP_URL}/#website`,
-                  name: "VISROSLOT",
-                  alternateName: ["VisroSlot", "Visro Slot"],
+                  name: "VISRO SLOT",
+                  alternateName: ["VISROSLOT", "VisroSlot", "Visro Slot"],
                   url: `${APP_URL}/`,
                   publisher: {
                     "@id": `${APP_URL}/#organization`,
@@ -132,8 +129,8 @@ export default function RootLayout({
                 {
                   "@type": "Organization",
                   "@id": `${APP_URL}/#organization`,
-                  name: "VisroSlot",
-                  alternateName: ["VISROSLOT", "Visro Slot"],
+                  name: "VISRO SLOT",
+                  alternateName: ["VISROSLOT", "VisroSlot", "Visro Slot"],
                   url: APP_URL,
                   logo: `${APP_URL}/assets/visroslot-circle-logo.png`,
                   founder: {
@@ -167,25 +164,18 @@ export default function RootLayout({
                 },
                 {
                   "@type": "SoftwareApplication",
-                  name: "VisroSlot",
-                  alternateName: "Visro Slot",
+                  name: "VISRO SLOT",
+                  alternateName: ["VISROSLOT", "VisroSlot", "Visro Slot"],
                   applicationCategory: "BusinessApplication",
-                  operatingSystem: "Web",
+                  operatingSystem: "Web, Windows, Android",
                   url: APP_URL,
                   description:
-                    "VisroSlot, founded by Naitik Sharma, provides online appointment scheduling, QR booking links, staff management, and customer CRM for salons, clinics, spas, studios, and consultants in India.",
+                    "Simplify appointment scheduling with VISRO SLOT. Manage bookings, customers, staff, and business operations with an easy online appointment booking platform.",
                   author: {
                     "@id": `${APP_URL}/#founder`,
                   },
                   creator: {
                     "@id": `${APP_URL}/#founder`,
-                  },
-                  offers: {
-                    "@type": "AggregateOffer",
-                    priceCurrency: "INR",
-                    lowPrice: "499",
-                    highPrice: "999",
-                    offerCount: "2",
                   },
                   publisher: {
                     "@id": `${APP_URL}/#organization`,

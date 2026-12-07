@@ -67,6 +67,43 @@ async function verifyEdgeSignedToken(token?: string | null): Promise<boolean> {
   }
 }
 
+const PRIVATE_NOINDEX_PREFIXES = [
+  "/app",
+  "/admin",
+  "/super-admin",
+  "/platform",
+  "/dashboard",
+  "/auth",
+  "/login",
+  "/register",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+  "/checkout",
+  "/onboarding",
+  "/profile",
+  "/create-business-profile",
+  "/book/manage",
+  "/review",
+  "/r/",
+  "/test",
+];
+
+function isPrivateNoIndexRoute(pathname: string): boolean {
+  if (PRIVATE_NOINDEX_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/") || (prefix.endsWith("/") && pathname.startsWith(prefix)))) {
+    return true;
+  }
+  return /^\/book\/[^/]+\/(service|date-time|details|confirmation)(\/|$)/.test(pathname);
+}
+
+function finalizeResponse(pathname: string, res: NextResponse): NextResponse {
+  if (isPrivateNoIndexRoute(pathname)) {
+    res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  }
+  return res;
+}
+
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const host = (request.headers.get("host") || request.nextUrl.host || "").split(":")[0].toLowerCase();
@@ -77,7 +114,7 @@ export async function middleware(request: NextRequest) {
     host === "app.visroslot.workers.dev";
 
   // Redirect web visitors & search bots cleanly from www / pages.dev / workers.dev -> https://visroslot.com
-  // Preserves /api/*, /auth/*, /downloads/*, and native Android/Electron WebView shells.
+  // Preserves Cloudflare Pages preview deployments (*.visroslot.pages.dev), /api/*, /auth/*, /downloads/*, and native WebView shells.
   if (
     isLegacyOrWwwHost &&
     (request.method === "GET" || request.method === "HEAD") &&
@@ -100,29 +137,21 @@ export async function middleware(request: NextRequest) {
     if (!hasSession) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("next", pathname + request.nextUrl.search);
-      return NextResponse.redirect(loginUrl);
+      return finalizeResponse(pathname, NextResponse.redirect(loginUrl));
     }
     if (pathname === "/dashboard" || pathname === "/dashboard/") {
-      return NextResponse.redirect(new URL("/app/overview", request.url));
+      return finalizeResponse(pathname, NextResponse.redirect(new URL("/app/overview", request.url)));
     }
     const subpath = pathname.replace(/^\/dashboard\//, "");
-    const mapped =
-      subpath === "customers" ||
-      subpath === "services" ||
-      subpath === "staff" ||
-      subpath === "availability" ||
-      subpath === "analytics" ||
-      subpath === "settings"
-        ? `/app/${subpath}`
-        : `/app/${subpath}`;
-    return NextResponse.redirect(new URL(mapped, request.url));
+    const mapped = `/app/${subpath}`;
+    return finalizeResponse(pathname, NextResponse.redirect(new URL(mapped, request.url)));
   }
 
   // 2. Redirect legacy /signup to /register
   if (pathname === "/signup" || pathname === "/signup/") {
     const url = new URL("/register", request.url);
     url.search = request.nextUrl.search;
-    return NextResponse.redirect(url);
+    return finalizeResponse(pathname, NextResponse.redirect(url));
   }
 
   // 3. Protected route check for /super-admin, /platform, and /admin/legal (strictly require valid HMAC-signed cookie)
@@ -137,9 +166,9 @@ export async function middleware(request: NextRequest) {
 
     if (pathname === "/super-admin/login") {
       if (hasValidAdminSig) {
-        return NextResponse.redirect(new URL("/super-admin", request.url));
+        return finalizeResponse(pathname, NextResponse.redirect(new URL("/super-admin", request.url)));
       }
-      return NextResponse.next();
+      return finalizeResponse(pathname, NextResponse.next());
     }
 
     if (!hasValidAdminSig) {
@@ -150,9 +179,9 @@ export async function middleware(request: NextRequest) {
         res.cookies.delete("visroslot_admin_sig");
         res.cookies.delete("visroslot_admin_session");
       }
-      return res;
+      return finalizeResponse(pathname, res);
     }
-    return NextResponse.next();
+    return finalizeResponse(pathname, NextResponse.next());
   }
 
   // 4. Protected route check for /app, /onboarding, /create-business-profile
@@ -171,7 +200,7 @@ export async function middleware(request: NextRequest) {
       res.cookies.delete("visroslot_user_sig");
       res.cookies.delete("visroslot_session");
       res.cookies.delete("slotora_session");
-      return res;
+      return finalizeResponse(pathname, res);
     }
   }
 
@@ -188,10 +217,10 @@ export async function middleware(request: NextRequest) {
   if (isFirebaseActive && isProtectedRoute && !sessionToken) {
     const redirectUrl = new URL("/login", request.url);
     redirectUrl.searchParams.set("next", pathname + request.nextUrl.search);
-    return NextResponse.redirect(redirectUrl);
+    return finalizeResponse(pathname, NextResponse.redirect(redirectUrl));
   }
 
-  return NextResponse.next();
+  return finalizeResponse(pathname, NextResponse.next());
 }
 
 export const config = {

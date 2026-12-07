@@ -101,6 +101,10 @@ const nextConfig = {
             key: "Pragma",
             value: "no-cache",
           },
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow, noarchive",
+          },
         ],
       },
       {

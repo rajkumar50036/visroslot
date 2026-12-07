@@ -6,9 +6,14 @@ Disallow: /app/
 Disallow: /dashboard/
 Disallow: /platform/
 Disallow: /admin/
+Disallow: /auth/
 Disallow: /checkout
 Disallow: /onboarding
 Disallow: /profile
+Disallow: /create-business-profile
+Disallow: /book/manage/
+Disallow: /review/
+Disallow: /r/
 Disallow: /reset-password
 Disallow: /forgot-password
 Disallow: /verify-email

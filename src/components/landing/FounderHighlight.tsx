@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { VisroArrowRight } from "@/components/brand/CustomIcons";
 
 export default function FounderHighlight() {
   return (
@@ -33,7 +33,7 @@ export default function FounderHighlight() {
               className="inline-flex items-center gap-2 px-5 py-3 rounded-[10px] bg-[#046A38] hover:bg-[#034D2B] text-white text-sm font-medium transition-colors duration-150"
             >
               <span>Founder Profile</span>
-              <ArrowRight className="w-4 h-4" />
+              <VisroArrowRight className="w-4 h-4" />
             </Link>
           </div>
         </div>

@@ -1,0 +1,19 @@
+/downloads/VISRO-iOS.mobileconfig
+  Content-Type: application/x-apple-aspen-config; charset=utf-8
+  Content-Disposition: attachment; filename="VISRO-iOS.mobileconfig"
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/downloads/VISRO-Mac.zip
+  Content-Type: application/zip
+  Content-Disposition: attachment; filename="VISRO-Mac.zip"
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/downloads/visroslot.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment; filename="visroslot.apk"
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/downloads/visroslot.exe
+  Content-Type: application/vnd.microsoft.portable-executable
+  Content-Disposition: attachment; filename="visroslot.exe"
+  Cache-Control: no-store, no-cache, must-revalidate

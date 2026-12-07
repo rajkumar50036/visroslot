@@ -54,6 +54,7 @@ export async function POST(req: NextRequest) {
     const profile = body?.profile && typeof body.profile === "object" ? body.profile : null;
     const turnstileToken =
       typeof body?.turnstileToken === "string" ? body.turnstileToken.trim() : "";
+    const handoffId = typeof body?.handoffId === "string" ? body.handoffId.trim() : "";
 
     const verified = await verifyFirebaseIdToken(idToken);
     if (!verified) {
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Require Cloudflare Turnstile on fresh logins unless the caller already holds a valid
-    // HMAC-signed HttpOnly session cookie for this exact verified user UID.
+    // HMAC-signed HttpOnly session cookie for this UID OR a valid short-lived native-handoff Turnstile proof.
     const existingSignedCookie = req.cookies.get(USER_SIG_COOKIE)?.value;
     const existingCheck = existingSignedCookie
       ? verifySignedTokenPayload(existingSignedCookie)
@@ -73,7 +74,13 @@ export async function POST(req: NextRequest) {
       existingCheck?.valid && existingCheck.subject === verified.uid
     );
 
-    if (!hasExistingSessionForUid) {
+    const tsHandoffCookie = req.cookies.get("visroslot_ts_handoff")?.value;
+    const tsHandoffCheck = tsHandoffCookie ? verifySignedTokenPayload(tsHandoffCookie) : null;
+    const hasValidHandoffProof = Boolean(
+      handoffId && tsHandoffCheck?.valid && tsHandoffCheck.subject === `ts:${handoffId}`
+    );
+
+    if (!hasExistingSessionForUid && !hasValidHandoffProof) {
       const turnstileCheck = await verifyTurnstileToken(req, turnstileToken, "login");
       if (!turnstileCheck.ok) {
         return NextResponse.json(

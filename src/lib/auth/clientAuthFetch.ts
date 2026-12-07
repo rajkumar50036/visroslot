@@ -23,7 +23,8 @@ export async function syncServerSessionCookie(
   user?: { uid: string; getIdToken: (forceRefresh?: boolean) => Promise<string> } | null,
   forceRefresh = false,
   profile?: SessionProfilePayload,
-  turnstileToken?: string
+  turnstileToken?: string,
+  handoffId?: string
 ): Promise<boolean> {
   if (typeof window === "undefined") return false;
   const activeUser = user || getFirebaseClient().auth?.currentUser || null;
@@ -42,6 +43,7 @@ export async function syncServerSessionCookie(
       const payload: Record<string, any> = { idToken };
       if (profile) payload.profile = profile;
       if (turnstileToken) payload.turnstileToken = turnstileToken;
+      if (handoffId) payload.handoffId = handoffId;
       const res = await fetch("/api/auth/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

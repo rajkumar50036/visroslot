@@ -76,6 +76,8 @@ export default function FlowEntryGate({
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
   const turnstileTokenRef = useRef("");
+  const activeHandoffIdRef = useRef("");
+  const turnstileWrapperRef = useRef<HTMLDivElement>(null);
   const manualAuthInFlightRef = useRef(false);
   const externalPollAbortRef = useRef<(() => void) | null>(null);
 
@@ -233,7 +235,8 @@ export default function FlowEntryGate({
         authProvider: "google",
         dpdpConsent: true,
       },
-      turnstileTokenRef.current || undefined
+      turnstileTokenRef.current || undefined,
+      activeHandoffIdRef.current || undefined
     );
     if (!synced) {
       setTurnstileResetNonce((n) => n + 1);
@@ -329,6 +332,16 @@ export default function FlowEntryGate({
         }
         if (res.ok) {
           const data = await res.json();
+          if (data?.fallback) {
+            cleanup();
+            manualAuthInFlightRef.current = false;
+            setGoogleLoading(false);
+            setEmailFormOpen(true);
+            setErrorMessage(
+              "Google redirect was blocked by browser cookie settings on this device. Please sign in with your Email below."
+            );
+            return;
+          }
           if (data?.ready && (data.googleIdToken || data.googleAccessToken)) {
             cleanup();
             window.visroDesktop?.focusWindow?.().catch(() => {});
@@ -433,8 +446,9 @@ export default function FlowEntryGate({
 
     if (!turnstileTokenRef.current) {
       setErrorMessage(
-        "Please complete the Cloudflare security check below before continuing with Google."
+        "Please complete the 'Verify you are human' security check below before continuing with Google."
       );
+      turnstileWrapperRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
 
@@ -459,9 +473,19 @@ export default function FlowEntryGate({
 
       const shellType = detectInstalledShellType();
 
-      // 1. Android APK: launch Chrome Custom Tabs directly into auto Google account chooser (zero intermediate card)
+      // 1. Android APK: verify Turnstile handoff first and launch direct Google redirect
       if (shellType === "android" && window.VisroAndroidNative?.openExternalUrl) {
         const handoffId = generateHandoffId();
+        activeHandoffIdRef.current = handoffId;
+        await fetch("/api/auth/native-handoff", {
+          method: "PUT",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            handoffId,
+            turnstileToken: turnstileTokenRef.current,
+          }),
+        }).catch(() => {});
         const appOrigin =
           window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
             ? window.location.origin
@@ -541,8 +565,9 @@ export default function FlowEntryGate({
 
     if (!turnstileTokenRef.current) {
       setErrorMessage(
-        "Please complete the Cloudflare security check before signing in."
+        "Please complete the 'Verify you are human' security check below before signing in."
       );
+      turnstileWrapperRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
 
@@ -737,7 +762,7 @@ export default function FlowEntryGate({
             <button
               type="button"
               onClick={handleGoogleAuth}
-              disabled={googleLoading || loading || !turnstileToken}
+              disabled={googleLoading || loading}
               className="w-full py-3 px-4 rounded-[10px] bg-[#FFFFFF] dark:bg-[#141F1C] hover:bg-[#FAF9F6] dark:hover:bg-[#1B2A26] border border-[#E6EBE5] dark:border-[#22322D] text-[#161B18] dark:text-[#F2F4F2] text-sm font-medium transition-colors duration-150 flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
             >
               {googleLoading ? (
@@ -883,7 +908,7 @@ export default function FlowEntryGate({
 
                 <button
                   type="submit"
-                  disabled={loading || googleLoading || !turnstileToken}
+                  disabled={loading || googleLoading}
                   className="w-full py-2.5 rounded-lg bg-[#123C30] hover:bg-[#0D2E25] dark:bg-[#FFFFFF] dark:hover:bg-[#FAF9F6] text-[#FFFFFF] dark:text-[#161B18] text-sm font-medium transition-colors duration-150 flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
                 >
                   {loading ? (
@@ -936,11 +961,13 @@ export default function FlowEntryGate({
           </div>
 
           {/* Cloudflare Turnstile CAPTCHA (positioned below Create Account) */}
-          <TurnstileWidget
-            action="login"
-            resetNonce={turnstileResetNonce}
-            onTokenChange={handleTurnstileTokenChange}
-          />
+          <div ref={turnstileWrapperRef}>
+            <TurnstileWidget
+              action="login"
+              resetNonce={turnstileResetNonce}
+              onTokenChange={handleTurnstileTokenChange}
+            />
+          </div>
 
           {!privacyAlreadyAccepted && (
             <label

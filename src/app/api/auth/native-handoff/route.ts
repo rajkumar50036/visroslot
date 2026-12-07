@@ -2,12 +2,85 @@ import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { verifyFirebaseIdToken } from "@/lib/auth/serverAuth";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
+import { signTokenPayload } from "@/lib/privacy/dpdpEngine";
+import { verifyTurnstileToken } from "@/lib/security/turnstile";
 
 export const dynamic = "force-dynamic";
 
 const HANDOFF_COLLECTION = "native_auth_handoffs";
 const HANDOFF_ID_RE = /^[a-zA-Z0-9_-]{24,96}$/;
 const HANDOFF_TTL_MS = 3 * 60 * 1000;
+
+/**
+ * Verifies Cloudflare Turnstile before Android APK opens Chrome Custom Tabs,
+ * minting a short-lived HttpOnly signed cookie (`visroslot_ts_handoff`) bound to `handoffId`.
+ */
+export async function PUT(req: NextRequest) {
+  try {
+    const body = await req.json().catch(() => null);
+    const handoffId = typeof body?.handoffId === "string" ? body.handoffId.trim() : "";
+    const turnstileToken =
+      typeof body?.turnstileToken === "string" ? body.turnstileToken.trim() : "";
+
+    if (!HANDOFF_ID_RE.test(handoffId)) {
+      return NextResponse.json({ error: "INVALID_HANDOFF_ID" }, { status: 400 });
+    }
+
+    const tsCheck = await verifyTurnstileToken(req, turnstileToken, "login");
+    if (!tsCheck.ok) {
+      return NextResponse.json(
+        {
+          error: "CAPTCHA_REQUIRED",
+          message: "Please complete the Cloudflare security check first.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const res = NextResponse.json(
+      { success: true },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+    res.cookies.set("visroslot_ts_handoff", signTokenPayload(`ts:${handoffId}`, 600), {
+      path: "/",
+      maxAge: 600,
+      sameSite: "lax",
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+    });
+    return res;
+  } catch {
+    return NextResponse.json({ error: "SERVER_ERROR" }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const body = await req.json().catch(() => null);
+    const handoffId = typeof body?.handoffId === "string" ? body.handoffId.trim() : "";
+    if (!HANDOFF_ID_RE.test(handoffId)) {
+      return NextResponse.json({ error: "INVALID_HANDOFF_ID" }, { status: 400 });
+    }
+    const { db } = getFirebaseAdmin();
+    if (!db) {
+      return NextResponse.json({ error: "DB_UNAVAILABLE" }, { status: 503 });
+    }
+    const nowMs = Date.now();
+    await db
+      .collection(HANDOFF_COLLECTION)
+      .doc(handoffId)
+      .set({
+        id: handoffId,
+        fallbackReason: "redirect_blocked",
+        consumed: false,
+        createdAtMs: nowMs,
+        expiresAtMs: nowMs + HANDOFF_TTL_MS,
+      });
+    return NextResponse.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return NextResponse.json({ error: "SERVER_ERROR" }, { status: 500 });
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -116,6 +189,14 @@ export async function GET(req: NextRequest) {
     }
 
     const data = snap.data() || {};
+    if (data.fallbackReason) {
+      await docRef.delete().catch(() => {});
+      return NextResponse.json(
+        { ready: false, fallback: String(data.fallbackReason) },
+        { headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
     if (data.consumed) {
       return NextResponse.json(
         { error: "CONSUMED", message: "Sign-in code already used." },

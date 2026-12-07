@@ -124,76 +124,87 @@ function AppGoogleHandoffContent() {
           await completeNativeHandoff(redirResult);
           return;
         }
-        setStatus("ready");
+
+        // Do not strand users on an intermediate "Continue with Google" page when browser storage blocks redirect results
+        await fetch("/api/auth/native-handoff", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ handoffId }),
+        }).catch(() => {});
+
+        if (shell === "android" && typeof window !== "undefined") {
+          window.location.href = deepLinkUrl;
+          return;
+        }
+        if (shell === "pc" && typeof window !== "undefined") {
+          window.close();
+          return;
+        }
+        setStatus("error");
+        setErrorMessage("Returning you to VISROSLOT to sign in with email.");
       } catch (err: any) {
         if (cancelled) return;
+        await fetch("/api/auth/native-handoff", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ handoffId }),
+        }).catch(() => {});
+        if (shell === "android" && typeof window !== "undefined") {
+          window.location.href = deepLinkUrl;
+          return;
+        }
         setStatus("error");
-        setErrorMessage(err?.message || "Google sign-in could not complete. Tap below to retry.");
+        setErrorMessage(err?.message || "Please return to VISROSLOT and sign in with email.");
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [handoffId, autoStart]);
+  }, [handoffId, autoStart, deepLinkUrl, shell]);
 
-  // Direct handoff view: no intermediate "Sign in with Google for VISROSLOT" card while redirecting straight to Google
-  if (status === "signing_in" && !errorMessage) {
+  if (status === "success") {
     return (
-      <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center p-6">
-        <Loader2 className="w-7 h-7 animate-spin text-[#123C30] dark:text-[#C6A15B]" aria-label="Redirecting to Google" />
+      <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] text-[#161B18] dark:text-[#F2F4F2] flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
+          <CheckCircle2 className="w-7 h-7" />
+        </div>
+        <h1 className="font-display text-lg font-bold">Signed in</h1>
+        <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
+          {signedInEmail ? `${signedInEmail} — ` : ""}Returning to VISROSLOT...
+        </p>
+        {shell === "android" && (
+          <a
+            href={deepLinkUrl}
+            className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#03542C] text-white text-sm font-semibold inline-flex items-center gap-2"
+          >
+            <span>Open VISROSLOT</span>
+            <ArrowRight className="w-4 h-4" />
+          </a>
+        )}
+      </div>
+    );
+  }
+
+  if (status === "error") {
+    return (
+      <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] text-[#161B18] dark:text-[#F2F4F2] flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <VisroSlotLogo variant="full" size="xs" href="/login" priority />
+        <p className="text-xs text-[#66736A] dark:text-[#A6B5AD] max-w-xs">{errorMessage}</p>
+        <a
+          href={shell === "android" ? deepLinkUrl : "/login"}
+          className="px-5 py-2.5 rounded-xl bg-[#123C30] text-white text-sm font-semibold inline-flex items-center gap-2"
+        >
+          <span>Return to VISROSLOT</span>
+          <ArrowRight className="w-4 h-4" />
+        </a>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] text-[#161B18] dark:text-[#F2F4F2] flex flex-col items-center justify-center p-6">
-      <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#243630] shadow-lg p-6 space-y-5 text-center">
-        <div className="flex justify-center">
-          <VisroSlotLogo variant="full" size="xs" href="/" priority />
-        </div>
-
-        {status === "success" ? (
-          <div className="space-y-4">
-            <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-              <CheckCircle2 className="w-7 h-7" />
-            </div>
-            <div className="space-y-1.5">
-              <h1 className="font-display text-lg font-bold">Signed in</h1>
-              <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
-                {signedInEmail ? `${signedInEmail} — ` : ""}
-                Returning to VISROSLOT...
-              </p>
-            </div>
-            {shell === "android" && (
-              <a
-                href={deepLinkUrl}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#046A38] hover:bg-[#03542C] text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
-              >
-                <span>Open VISROSLOT</span>
-                <ArrowRight className="w-4 h-4" />
-              </a>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {errorMessage && (
-              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs flex items-start gap-2 text-left">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{errorMessage}</span>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={startGoogleSignIn}
-              className="w-full py-3 px-4 rounded-xl bg-[#123C30] hover:bg-[#0D2E25] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <span>Continue with Google</span>
-            </button>
-          </div>
-        )}
-      </div>
+    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center p-6">
+      <Loader2 className="w-7 h-7 animate-spin text-[#123C30] dark:text-[#C6A15B]" aria-label="Redirecting to Google" />
     </div>
   );
 }

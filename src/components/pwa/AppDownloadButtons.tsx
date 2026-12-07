@@ -156,35 +156,18 @@ export function AppDownloadButtons({
           <Download className="w-3.5 h-3.5 opacity-70" />
         </a>
 
-        {VISRO_APP_VERSION.macDmgAvailable ? (
-          <a
-            href="/api/download?platform=mac"
-            download="VISRO.dmg"
-            onClick={() => markPlatformDownloaded("mac")}
-            className={buttonClass}
-            data-testid="download-mac-btn"
-            title="Download VISROSLOT for Mac (.dmg)"
-          >
-            <AppleIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
-            <span>Download for Mac</span>
-            <Download className="w-3.5 h-3.5 opacity-70" />
-          </a>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              markPlatformDownloaded("mac");
-              void handleInstallClick("mac");
-            }}
-            className={buttonClass}
-            data-testid="download-mac-btn"
-            title="Install VISROSLOT on Mac (macOS)"
-          >
-            <AppleIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
-            <span>Download for Mac</span>
-            <Download className="w-3.5 h-3.5 opacity-70" />
-          </button>
-        )}
+        <a
+          href="/api/download?platform=mac"
+          download={VISRO_APP_VERSION.macDmgAvailable ? "VISRO.dmg" : "VISRO-Mac.zip"}
+          onClick={() => markPlatformDownloaded("mac")}
+          className={buttonClass}
+          data-testid="download-mac-btn"
+          title="Download VISROSLOT for Mac (macOS)"
+        >
+          <AppleIcon className={`w-4 h-4 shrink-0 ${iconAccent}`} />
+          <span>Download for Mac</span>
+          <Download className="w-3.5 h-3.5 opacity-70" />
+        </a>
 
         <a
           href="/api/download?platform=android"

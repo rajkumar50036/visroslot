@@ -10,28 +10,13 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  if (platformParam === "mac" && !VISRO_APP_VERSION.macDmgAvailable) {
-    return NextResponse.json(
-      {
-        available: false,
-        platform: "mac",
-        message:
-          "macOS .dmg installer must be built on a macOS host. On Mac, open https://visroslot.com in Safari and click File -> Add to Dock (or Chrome -> Install App).",
-      },
-      {
-        status: 503,
-        headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate",
-        },
-      }
-    );
-  }
-
   const targetPath =
     platformParam === "pc"
       ? `/downloads/visroslot.exe?v=${encodeURIComponent(VISRO_APP_VERSION.exeVersion)}`
       : platformParam === "mac"
-      ? `/downloads/VISRO.dmg?v=${encodeURIComponent(VISRO_APP_VERSION.webVersion)}`
+      ? VISRO_APP_VERSION.macDmgAvailable
+        ? `/downloads/VISRO.dmg?v=${encodeURIComponent(VISRO_APP_VERSION.webVersion)}`
+        : `/downloads/VISRO-Mac.zip?v=${encodeURIComponent(VISRO_APP_VERSION.webVersion)}`
       : `/downloads/visroslot.apk?v=${encodeURIComponent(VISRO_APP_VERSION.apkVersionName)}`;
 
   return NextResponse.redirect(new URL(targetPath, request.url), {

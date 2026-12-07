@@ -1848,23 +1848,15 @@ export default function SettingsPage() {
                     <Download className="w-3.5 h-3.5" />
                     Download for PC
                   </a>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      markPlatformDownloaded("mac");
-                      if (liveVersionInfo?.macDmgAvailable) {
-                        window.location.href = liveVersionInfo?.macDownloadUrl || "/api/download?platform=mac";
-                      } else {
-                        setUpdateCheckMessage(
-                          "On Mac, open https://visroslot.com in Safari and choose File -> Add to Dock (or Chrome -> Install App). Direct .dmg installer requires macOS build."
-                        );
-                      }
-                    }}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 transition-colors cursor-pointer"
+                  <a
+                    href={liveVersionInfo?.macDownloadUrl || "/api/download?platform=mac"}
+                    download={liveVersionInfo?.macDmgAvailable ? "VISRO.dmg" : "VISRO-Mac.zip"}
+                    onClick={() => markPlatformDownloaded("mac")}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 transition-colors"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download for Mac
-                  </button>
+                  </a>
                   <a
                     href={liveVersionInfo?.androidDownloadUrl || "/downloads/visroslot.apk"}
                     download="visroslot.apk"

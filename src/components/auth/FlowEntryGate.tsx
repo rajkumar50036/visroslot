@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { GoogleOneTap } from "@/components/auth/GoogleOneTap";
 import {
   ArrowRight,
   AlertCircle,
@@ -727,6 +728,14 @@ export default function FlowEntryGate({
 
       {/* RIGHT PANEL: Auth Stack on Warm Ivory (Light) / Charcoal Forest (Dark) */}
       <div className="relative flex flex-col justify-center items-center px-6 py-10 sm:px-10 lg:px-14 bg-[#FAF9F6] dark:bg-[#0E1513]">
+        <GoogleOneTap
+          disabled={googleLoading || loading}
+          onSuccess={async (user) => {
+            const { getFirebaseClient } = await import("@/lib/firebase/client");
+            const { db } = getFirebaseClient();
+            await finalizeGoogleUserSignIn(db, user);
+          }}
+        />
         <div className="hidden md:block absolute top-6 right-6">
           <ThemeToggle variant="compact" size="sm" />
         </div>

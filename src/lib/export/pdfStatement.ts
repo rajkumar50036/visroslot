@@ -5,26 +5,36 @@
  * store logo in header, and "Powered by VISROSLOT" + logo at the bottom.
  */
 
-export function triggerMobileSafeDownload(
+export async function triggerMobileSafeDownload(
   bytes: Uint8Array,
   filename: string,
   mimeType: string
 ) {
   if (typeof window === "undefined") return;
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  const base64 = btoa(binary);
-  const dataUrl = `data:${mimeType};base64,${base64}`;
 
+  const blob = new Blob([bytes as BlobPart], { type: mimeType });
+
+  // Mobile native share/save sheet (works reliably on Android & iOS)
+  try {
+    const file = new File([blob], filename, { type: mimeType });
+    const nav = navigator as any;
+    if (nav?.share && nav?.canShare && nav.canShare({ files: [file] })) {
+      await nav.share({ files: [file], title: filename });
+      return;
+    }
+  } catch {
+    // User cancelled or share not supported -> fall through to browser download
+  }
+
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.href = dataUrl;
+  link.href = url;
   link.download = filename;
   link.rel = "noopener";
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 15000);
 }
 
 export interface StatementRow {

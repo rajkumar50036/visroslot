@@ -108,6 +108,9 @@ export default function OverviewPage() {
       }
 
       try {
+        if (auth && !auth.currentUser && typeof (auth as any).authStateReady === "function") {
+          await (auth as any).authStateReady().catch(() => {});
+        }
         const uid =
           auth?.currentUser?.uid ||
           (typeof document !== "undefined" &&

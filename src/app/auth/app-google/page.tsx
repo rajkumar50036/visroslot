@@ -164,15 +164,10 @@ function AppGoogleHandoffContent() {
   }, [handoffId, autoStart, deepLinkUrl, shell]);
 
   if (status === "success") {
-    return (
-      <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center p-6">
-        <img
-          src="/assets/visroslot-circle-logo.png"
-          alt="VISROSLOT"
-          className="w-28 h-28 rounded-full object-contain animate-pulse shadow-lg"
-        />
-      </div>
-    );
+    if (typeof window !== "undefined") {
+      window.location.replace(shell === "android" && deepLinkUrl ? deepLinkUrl : "/app/overview");
+    }
+    return null;
   }
 
   if (status === "error") {

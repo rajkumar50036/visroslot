@@ -166,7 +166,11 @@ function AppGoogleHandoffContent() {
   if (status === "success") {
     return (
       <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center p-6">
-        <VisroSlotLogo variant="full" size="lg" href={null} priority />
+        <img
+          src="/assets/visroslot-circle-logo.png"
+          alt="VISROSLOT"
+          className="w-28 h-28 rounded-full object-contain animate-pulse shadow-lg"
+        />
       </div>
     );
   }

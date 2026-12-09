@@ -105,6 +105,9 @@ export default function RootLayout({
       className={`light scroll-smooth ${inter.variable} ${manrope.variable}`}
     >
       <head>
+        <link rel="preconnect" href="https://firestore.googleapis.com" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://checkout.razorpay.com" />
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){if(typeof window==="undefined")return;var key="visro_chunk_recover";function recover(){try{if(sessionStorage.getItem(key)==="1")return;sessionStorage.setItem(key,"1");var p=[];if("caches"in window){p.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}));}Promise.all(p).finally(function(){window.location.reload();});}catch(e){}}window.addEventListener("error",function(e){var t=e&&e.target;if(t&&(t.tagName==="SCRIPT"||t.tagName==="LINK")){var u=t.src||t.href||"";if(u.indexOf("/_next/static/")!==-1)recover();}},true);window.addEventListener("unhandledrejection",function(e){var m=String((e&&e.reason&&e.reason.message)||e&&e.reason||"");if(m.indexOf("ChunkLoadError")!==-1||m.indexOf("Loading chunk")!==-1)recover();});})();`,

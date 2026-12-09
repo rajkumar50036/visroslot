@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
+import { downloadMonthlyStatementPdf } from "@/lib/export/pdfStatement";
 import {
   CalendarCheck2,
   Users,
@@ -95,6 +96,11 @@ export default function OverviewPage() {
       if (timeoutId !== null) window.clearTimeout(timeoutId);
     };
   }, [business?.timezone]);
+
+  const [reportMonth, setReportMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  });
 
   useEffect(() => {
     async function loadOverview() {
@@ -286,7 +292,7 @@ export default function OverviewPage() {
 
   const todayAppointments = appointments.filter((a) => a.appointment_date === todayStr);
   const todayCompletedRevenue = todayAppointments
-    .filter((a) => a.status === "COMPLETED")
+    .filter((a) => a.status === "CONFIRMED" || a.status === "COMPLETED")
     .reduce((sum, a) => sum + (Number(a.service_price) || 0), 0);
   const todayBookedRevenue = todayAppointments
     .filter((a) => a.status !== "CANCELLED")
@@ -305,10 +311,9 @@ export default function OverviewPage() {
     .filter((a) => a.status !== "CANCELLED")
     .reduce((sum, a) => sum + (Number(a.service_price) || 0), 0);
 
-  const collectedRevenue = completedAppointments.reduce(
-    (sum, a) => sum + (Number(a.service_price) || 0),
-    0
-  );
+  const collectedRevenue = appointments
+    .filter((a) => a.status === "CONFIRMED" || a.status === "COMPLETED")
+    .reduce((sum, a) => sum + (Number(a.service_price) || 0), 0);
 
   const pendingRevenue = appointments
     .filter((a) => a.status === "CONFIRMED" || a.status === "PENDING")
@@ -1224,16 +1229,100 @@ export default function OverviewPage() {
 
       {/* Section 8: Complete Dashboard Analytics Matrix */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Activity className="w-4 h-4 text-[#C49A46]" />
             <h2 className="font-display text-lg font-black uppercase text-slate-900 dark:text-white">
               {isBusiness ? "Appointment & Revenue Analytics" : "Appointments Overview"}
             </h2>
           </div>
-          <span className="text-xs font-mono text-slate-400 dark:text-navy-400">
-            Live Business Records
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="month"
+              value={reportMonth}
+              onChange={(e) => setReportMonth(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-navy-700 bg-white dark:bg-navy-900 text-xs font-mono text-slate-700 dark:text-slate-200"
+              aria-label="Select statement month"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const monthAppts = appointments.filter((a) =>
+                  String(a.appointment_date || "").startsWith(reportMonth)
+                );
+                const totalRev = monthAppts
+                  .filter((a) => a.status === "CONFIRMED" || a.status === "COMPLETED")
+                  .reduce((s, a) => s + (Number(a.service_price) || 0), 0);
+                const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+                const rows = [
+                  ["Date", "Time", "Customer", "Phone", "Service", "Status", "Amount (INR)"],
+                  ...monthAppts.map((a) => [
+                    a.appointment_date || "",
+                    a.start_time || "",
+                    a.customer_name || "",
+                    a.customer_phone || "",
+                    a.service_name || "",
+                    a.status || "",
+                    String(Number(a.service_price) || 0),
+                  ]),
+                  [],
+                  ["Monthly Summary", reportMonth, `Appointments: ${monthAppts.length}`, "", "", "Total Revenue (INR)", String(totalRev)],
+                ];
+                const csv = "\uFEFF" + rows.map((r) => r.map(esc).join(",")).join("\r\n");
+                const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = `${(business?.slug || "visroslot")}-statement-${reportMonth}.csv`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+              }}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#046A38] hover:bg-[#03542d] text-white text-xs font-semibold cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Excel (.csv)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const monthAppts = appointments.filter((a) =>
+                  String(a.appointment_date || "").startsWith(reportMonth)
+                );
+                const completedAppts = monthAppts.filter(
+                  (a) => a.status === "CONFIRMED" || a.status === "COMPLETED"
+                );
+                const totalRev = completedAppts.reduce(
+                  (s, a) => s + (Number(a.service_price) || 0),
+                  0
+                );
+                downloadMonthlyStatementPdf({
+                  businessName: business?.name || "VISROSLOT",
+                  month: reportMonth,
+                  rows: monthAppts.map((a) => ({
+                    date: String(a.appointment_date || ""),
+                    time: String(a.start_time || ""),
+                    customer: String(a.customer_name || ""),
+                    phone: String(a.customer_phone || ""),
+                    service: String(a.service_name || ""),
+                    status: String(a.status || ""),
+                    amount: Number(a.service_price) || 0,
+                  })),
+                  totalRevenue: totalRev,
+                  completedCount: completedAppts.length,
+                  logoUrl: business?.logo_url || undefined,
+                });
+              }}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-navy-700 bg-white dark:bg-navy-900 hover:bg-slate-50 dark:hover:bg-navy-800 text-slate-800 dark:text-slate-100 text-xs font-semibold cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              PDF Statement
+            </button>
+            <span className="sm:hidden text-xs font-medium text-slate-600 dark:text-slate-300">
+              Download statement from website (visroslot.com)
+            </span>
+          </div>
         </div>
 
         {/* 8 Metric Cards Grid */}

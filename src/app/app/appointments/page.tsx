@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
-import { downloadMonthlyStatementPdf } from "@/lib/export/pdfStatement";
+import { downloadMonthlyStatementPdf, buildFullMonthStatementRows } from "@/lib/export/pdfStatement";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { Appointment, Business, Staff, Service } from "@/types/database";
 import { BookingAlarmManager } from "@/components/dashboard/BookingAlarmManager";
@@ -54,6 +54,7 @@ export default function AppointmentsPage() {
   // Filters
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [statementMonth, setStatementMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [dateFilter, setDateFilter] = useState<"ALL" | "TODAY" | "UPCOMING" | "PAST">("ALL");
   const [staffFilter, setStaffFilter] = useState("ALL");
   const [serviceFilter, setServiceFilter] = useState("ALL");
@@ -520,42 +521,44 @@ export default function AppointmentsPage() {
             <ExternalLink className="w-3.5 h-3.5" />
           </Link>
 
+          <input
+            type="month"
+            value={statementMonth}
+            onChange={(e) => e.target.value && setStatementMonth(e.target.value)}
+            aria-label="Statement Month"
+            className="px-3 py-2 rounded-2xl bg-white border border-slate-200 text-slate-900 text-xs font-mono font-bold shadow-xs"
+          />
+
           <button
             type="button"
             onClick={() => {
-              const nowMonth = new Date().toISOString().slice(0, 7);
-              const monthly = appointments.filter((a) =>
-                (a.appointment_date || "").startsWith(nowMonth)
+              const { rows: fullRows, completedCount, totalRevenue } = buildFullMonthStatementRows(
+                statementMonth,
+                appointments
               );
-              const completedMonthly = monthly.filter((a) => a.status === "COMPLETED");
-              const totalRev = completedMonthly.reduce(
-                (s, a) => s + (Number((a as any).price ?? (a as any).service_price) || 0),
-                0
-              );
-              const rows = [
-                ["VISROSLOT MONTHLY STATEMENT", business?.name || "Store", `Month: ${nowMonth}`],
-                ["Total Appointments", String(monthly.length), "Completed", String(completedMonthly.length), "Total Completed Revenue (INR)", String(totalRev)],
+              const csvRows = [
+                ["VISROSLOT MONTHLY STATEMENT", business?.name || "Store", `Month: ${statementMonth}`],
+                ["Total Days/Rows", String(fullRows.length), "Completed", String(completedCount), "Total Completed Revenue (INR)", String(totalRevenue)],
                 [],
-                ["Date", "Time", "Customer", "Phone", "Email", "Service", "Status", "Price (INR)"],
-                ...monthly.map((a) => [
-                  a.appointment_date || "",
-                  a.start_time || "",
-                  (a.customer_name || "").replace(/,/g, " "),
-                  a.customer_phone || "",
-                  (a.customer_email || "").replace(/,/g, " "),
-                  (a.service_name || "").replace(/,/g, " "),
-                  a.status || "",
-                  String(Number((a as any).price ?? (a as any).service_price) || 0),
+                ["Date", "Time", "Customer", "Phone", "Service", "Status", "Price (INR)"],
+                ...fullRows.map((r) => [
+                  r.date,
+                  r.time,
+                  r.customer.replace(/,/g, " "),
+                  r.phone,
+                  r.service.replace(/,/g, " "),
+                  r.status,
+                  String(r.amount),
                 ]),
                 [],
-                ["", "", "", "", "", "TOTAL COMPLETED REVENUE", "", String(totalRev)],
+                ["", "", "", "", "TOTAL COMPLETED REVENUE", "", String(totalRevenue)],
               ];
-              const csv = rows.map((r) => r.join(",")).join("\n");
+              const csv = csvRows.map((r) => r.join(",")).join("\n");
               const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
               const url = URL.createObjectURL(blob);
               const link = document.createElement("a");
               link.href = url;
-              link.download = `visroslot-monthly-statement-${nowMonth}.csv`;
+              link.download = `visroslot-monthly-statement-${statementMonth}.csv`;
               link.click();
               URL.revokeObjectURL(url);
             }}
@@ -567,29 +570,16 @@ export default function AppointmentsPage() {
           <button
             type="button"
             onClick={() => {
-              const nowMonth = new Date().toISOString().slice(0, 7);
-              const monthly = appointments.filter((a) =>
-                (a.appointment_date || "").startsWith(nowMonth)
-              );
-              const completedMonthly = monthly.filter((a) => a.status === "COMPLETED");
-              const totalRev = completedMonthly.reduce(
-                (s, a) => s + (Number((a as any).price ?? (a as any).service_price) || 0),
-                0
+              const { rows: fullRows, completedCount, totalRevenue } = buildFullMonthStatementRows(
+                statementMonth,
+                appointments
               );
               downloadMonthlyStatementPdf({
                 businessName: business?.name || "VISROSLOT",
-                month: nowMonth,
-                rows: monthly.map((a) => ({
-                  date: a.appointment_date || "",
-                  time: a.start_time || "",
-                  customer: a.customer_name || "",
-                  phone: a.customer_phone || "",
-                  service: a.service_name || "",
-                  status: a.status || "",
-                  amount: Number((a as any).price ?? (a as any).service_price) || 0,
-                })),
-                totalRevenue: totalRev,
-                completedCount: completedMonthly.length,
+                month: statementMonth,
+                rows: fullRows,
+                totalRevenue,
+                completedCount,
                 logoUrl: business?.logo_url || undefined,
               });
             }}

@@ -1,7 +1,8 @@
 /**
  * Pure-JS A4 Landscape PDF generator for VISROSLOT Monthly Statements.
  * Downloads a real .pdf file directly without relying on browser Print dialogs.
- * Embeds the store logo (if uploaded) in the header and "Powered by VISROSLOT" + logo at the bottom.
+ * Supports full-month (01 to 28/30/31) day-by-day rows with multi-page pagination,
+ * store logo in header, and "Powered by VISROSLOT" + logo at the bottom.
  */
 
 export interface StatementRow {
@@ -12,6 +13,65 @@ export interface StatementRow {
   service: string;
   status: string;
   amount: number;
+}
+
+export function buildFullMonthStatementRows(
+  month: string,
+  appointments: any[]
+): { rows: StatementRow[]; completedCount: number; totalRevenue: number } {
+  const [yStr, mStr] = (month || new Date().toISOString().slice(0, 7)).split("-");
+  const year = Number(yStr) || new Date().getFullYear();
+  const mon = Number(mStr) || new Date().getMonth() + 1;
+  const daysInMonth = new Date(year, mon, 0).getDate();
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  const byDate = new Map<string, any[]>();
+  let completedCount = 0;
+  let totalRevenue = 0;
+
+  for (const a of appointments) {
+    const d = String(a?.appointment_date || "").slice(0, 10);
+    if (!d.startsWith(`${yStr}-${mStr}`)) continue;
+    if (!byDate.has(d)) byDate.set(d, []);
+    byDate.get(d)!.push(a);
+    if (a?.status === "COMPLETED") {
+      completedCount += 1;
+      totalRevenue += Number(a?.price ?? a?.service_price) || 0;
+    }
+  }
+
+  const rows: StatementRow[] = [];
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dd = String(day).padStart(2, "0");
+    const dateStr = `${yStr}-${mStr}-${dd}`;
+    const dayAppts = byDate.get(dateStr) || [];
+    if (dayAppts.length > 0) {
+      for (const a of dayAppts) {
+        rows.push({
+          date: dateStr,
+          time: String(a?.start_time || "-"),
+          customer: String(a?.customer_name || "-"),
+          phone: String(a?.customer_phone || "-"),
+          service: String(a?.service_name || "-"),
+          status: String(a?.status || "-"),
+          amount: Number(a?.price ?? a?.service_price) || 0,
+        });
+      }
+    } else {
+      const isFuture = dateStr > todayStr;
+      rows.push({
+        date: dateStr,
+        time: "-",
+        customer: isFuture ? "-" : "No Record",
+        phone: "-",
+        service: "-",
+        status: isFuture ? "-" : "NO RECORD",
+        amount: 0,
+      });
+    }
+  }
+
+  return { rows, completedCount, totalRevenue };
 }
 
 function pdfEscape(text: string): string {
@@ -70,96 +130,104 @@ export async function downloadMonthlyStatementPdf(params: {
   const pageHeight = 595;
   const margin = 36;
   const lineHeight = 16;
+  const rowsPerPage = 24;
 
   const [storeImg, visroImg] = await Promise.all([
     logoUrl ? loadImageAsJpegBytes(logoUrl, 128) : Promise.resolve(null),
     loadImageAsJpegBytes("/assets/visroslot-circle-logo.png", 96),
   ]);
 
-  const lines: string[] = [];
-  const addText = (x: number, y: number, size: number, text: string, bold = false) => {
-    lines.push(
-      `BT /${bold ? "F2" : "F1"} ${size} Tf ${x} ${y} Td (${pdfEscape(text)}) Tj ET`
+  const totalPages = Math.max(1, Math.ceil(rows.length / rowsPerPage));
+  const pageStreams: string[] = [];
+
+  for (let p = 0; p < totalPages; p++) {
+    const lines: string[] = [];
+    const addText = (x: number, y: number, size: number, text: string, bold = false) => {
+      lines.push(
+        `BT /${bold ? "F2" : "F1"} ${size} Tf ${x} ${y} Td (${pdfEscape(text)}) Tj ET`
+      );
+    };
+
+    let headerX = margin;
+    if (storeImg) {
+      lines.push(`q 36 0 0 36 ${margin} ${pageHeight - 58} cm /ImStore Do Q`);
+      headerX = margin + 46;
+    }
+
+    let y = pageHeight - 38;
+    addText(
+      headerX,
+      y,
+      16,
+      `${businessName || "VISROSLOT"} - Monthly Statement (${month})${totalPages > 1 ? ` (Page ${p + 1}/${totalPages})` : ""}`,
+      true
     );
-  };
+    y -= 18;
+    addText(
+      headerX,
+      y,
+      10,
+      `Rows: ${rows.length}   |   Completed: ${completedCount}   |   Total Completed Revenue: Rs. ${totalRevenue.toLocaleString("en-IN")}`
+    );
+    y -= 14;
+    lines.push(`0.8 w ${margin} ${y} m ${pageWidth - margin} ${y} l S`);
+    y -= 18;
 
-  let headerX = margin;
-  if (storeImg) {
-    lines.push(`q 36 0 0 36 ${margin} ${pageHeight - 58} cm /ImStore Do Q`);
-    headerX = margin + 46;
+    addText(margin, y, 9, "Date", true);
+    addText(margin + 78, y, 9, "Time", true);
+    addText(margin + 142, y, 9, "Customer", true);
+    addText(margin + 290, y, 9, "Phone", true);
+    addText(margin + 390, y, 9, "Service", true);
+    addText(margin + 560, y, 9, "Status", true);
+    addText(margin + 665, y, 9, "Amount (Rs.)", true);
+    y -= 8;
+    lines.push(`0.5 w ${margin} ${y} m ${pageWidth - margin} ${y} l S`);
+    y -= 14;
+
+    const slice = rows.slice(p * rowsPerPage, (p + 1) * rowsPerPage);
+    for (const r of slice) {
+      addText(margin, y, 9, (r.date || "").slice(0, 10));
+      addText(margin + 78, y, 9, (r.time || "").slice(0, 8));
+      addText(margin + 142, y, 9, (r.customer || "").slice(0, 24));
+      addText(margin + 290, y, 9, (r.phone || "").slice(0, 15));
+      addText(margin + 390, y, 9, (r.service || "").slice(0, 28));
+      addText(margin + 560, y, 9, (r.status || "").slice(0, 12));
+      addText(margin + 665, y, 9, `Rs. ${(Number(r.amount) || 0).toLocaleString("en-IN")}`);
+      y -= lineHeight;
+    }
+
+    if (p === totalPages - 1) {
+      y -= 6;
+      lines.push(`0.8 w ${margin} ${y} m ${pageWidth - margin} ${y} l S`);
+      y -= 18;
+      addText(
+        margin,
+        y,
+        11,
+        `TOTAL COMPLETED REVENUE: Rs. ${totalRevenue.toLocaleString("en-IN")}`,
+        true
+      );
+    }
+
+    const footerY = 24;
+    if (visroImg) {
+      lines.push(`q 18 0 0 18 ${margin} ${footerY - 4} cm /ImVisro Do Q`);
+      addText(margin + 24, footerY, 9, "Powered by VISROSLOT (visroslot.com)", true);
+    } else {
+      addText(margin, footerY, 9, "Powered by VISROSLOT (visroslot.com)", true);
+    }
+
+    pageStreams.push(lines.join("\n"));
   }
 
-  let y = pageHeight - 38;
-  addText(headerX, y, 16, `${businessName || "VISROSLOT"} - Monthly Statement (${month})`, true);
-  y -= 18;
-  addText(
-    headerX,
-    y,
-    10,
-    `Total Bookings: ${rows.length}   |   Completed: ${completedCount}   |   Total Completed Revenue: Rs. ${totalRevenue.toLocaleString("en-IN")}`
-  );
-  y -= 14;
-  lines.push(`0.8 w ${margin} ${y} m ${pageWidth - margin} ${y} l S`);
-  y -= 18;
-
-  // Table header
-  addText(margin, y, 9, "Date", true);
-  addText(margin + 78, y, 9, "Time", true);
-  addText(margin + 142, y, 9, "Customer", true);
-  addText(margin + 290, y, 9, "Phone", true);
-  addText(margin + 390, y, 9, "Service", true);
-  addText(margin + 560, y, 9, "Status", true);
-  addText(margin + 665, y, 9, "Amount (Rs.)", true);
-  y -= 8;
-  lines.push(`0.5 w ${margin} ${y} m ${pageWidth - margin} ${y} l S`);
-  y -= 14;
-
-  const maxRows = 24;
-  const visibleRows = rows.slice(0, maxRows);
-  for (const r of visibleRows) {
-    addText(margin, y, 9, (r.date || "").slice(0, 10));
-    addText(margin + 78, y, 9, (r.time || "").slice(0, 8));
-    addText(margin + 142, y, 9, (r.customer || "").slice(0, 24));
-    addText(margin + 290, y, 9, (r.phone || "").slice(0, 15));
-    addText(margin + 390, y, 9, (r.service || "").slice(0, 28));
-    addText(margin + 560, y, 9, (r.status || "").slice(0, 12));
-    addText(margin + 665, y, 9, `Rs. ${(Number(r.amount) || 0).toLocaleString("en-IN")}`);
-    y -= lineHeight;
-  }
-
-  if (rows.length > maxRows) {
-    addText(margin, y, 9, `...and ${rows.length - maxRows} more appointments (see Excel/CSV for full list)`);
-    y -= lineHeight;
-  }
-
-  y -= 6;
-  lines.push(`0.8 w ${margin} ${y} m ${pageWidth - margin} ${y} l S`);
-  y -= 18;
-  addText(
-    margin,
-    y,
-    11,
-    `TOTAL COMPLETED REVENUE: Rs. ${totalRevenue.toLocaleString("en-IN")}`,
-    true
-  );
-
-  // Footer: Powered by VISROSLOT + logo
-  const footerY = 24;
-  if (visroImg) {
-    lines.push(`q 18 0 0 18 ${margin} ${footerY - 4} cm /ImVisro Do Q`);
-    addText(margin + 24, footerY, 9, "Powered by VISROSLOT (visroslot.com)", true);
-  } else {
-    addText(margin, footerY, 9, "Powered by VISROSLOT (visroslot.com)", true);
-  }
-
-  const streamContent = lines.join("\n");
-
-  const xObjects: string[] = [];
+  // Build multi-page PDF
+  // Obj 1: Catalog, Obj 2: Pages, Obj 3: Font F1, Obj 4: Font F2, Obj 5+: Images, then Page + Content pairs
   const binaryParts: { header: string; bytes: Uint8Array; footer: string }[] = [];
-  let nextObjId = 7;
+  const xObjects: string[] = [];
+  let nextId = 5;
 
   if (storeImg) {
-    const id = nextObjId++;
+    const id = nextId++;
     xObjects.push(`/ImStore ${id} 0 R`);
     binaryParts.push({
       header: `${id} 0 obj << /Type /XObject /Subtype /Image /Width ${storeImg.width} /Height ${storeImg.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${storeImg.bytes.length} >> stream\n`,
@@ -168,7 +236,7 @@ export async function downloadMonthlyStatementPdf(params: {
     });
   }
   if (visroImg) {
-    const id = nextObjId++;
+    const id = nextId++;
     xObjects.push(`/ImVisro ${id} 0 R`);
     binaryParts.push({
       header: `${id} 0 obj << /Type /XObject /Subtype /Image /Width ${visroImg.width} /Height ${visroImg.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${visroImg.bytes.length} >> stream\n`,
@@ -178,14 +246,26 @@ export async function downloadMonthlyStatementPdf(params: {
   }
 
   const xObjDict = xObjects.length > 0 ? ` /XObject << ${xObjects.join(" ")} >>` : "";
+  const pageIds: number[] = [];
+  const pageObjects: string[] = [];
 
-  const textObjects: string[] = [
+  for (const streamContent of pageStreams) {
+    const pageId = nextId++;
+    const contentId = nextId++;
+    pageIds.push(pageId);
+    pageObjects.push(
+      `${pageId} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents ${contentId} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xObjDict} >> >> endobj\n`
+    );
+    pageObjects.push(
+      `${contentId} 0 obj << /Length ${streamContent.length} >> stream\n${streamContent}\nendstream endobj\n`
+    );
+  }
+
+  const baseObjects: string[] = [
     "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
-    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
-    `3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >>${xObjDict} >> >> endobj\n`,
-    `4 0 obj << /Length ${streamContent.length} >> stream\n${streamContent}\nendstream endobj\n`,
-    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
-    "6 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj\n",
+    `2 0 obj << /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >> endobj\n`,
+    "3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+    "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj\n",
   ];
 
   const enc = new TextEncoder();
@@ -200,7 +280,7 @@ export async function downloadMonthlyStatementPdf(params: {
   };
 
   pushStr("%PDF-1.4\n");
-  for (const obj of textObjects) {
+  for (const obj of baseObjects) {
     offsets.push(byteLen);
     pushStr(obj);
   }
@@ -211,9 +291,13 @@ export async function downloadMonthlyStatementPdf(params: {
     byteLen += part.bytes.length;
     pushStr(part.footer);
   }
+  for (const obj of pageObjects) {
+    offsets.push(byteLen);
+    pushStr(obj);
+  }
 
   const xrefOffset = byteLen;
-  const totalObjs = textObjects.length + binaryParts.length;
+  const totalObjs = baseObjects.length + binaryParts.length + pageObjects.length;
   let xref = `xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`;
   for (let i = 1; i <= totalObjs; i++) {
     xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";

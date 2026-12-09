@@ -560,7 +560,7 @@ export default function AppointmentsPage() {
                 "text/csv;charset=utf-8"
               );
             }}
-            className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 text-xs font-mono font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
+            className="hidden sm:flex px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 text-xs font-mono font-bold shadow-xs items-center gap-1.5 cursor-pointer"
           >
             <span>Excel / CSV</span>
           </button>
@@ -581,10 +581,18 @@ export default function AppointmentsPage() {
                 logoUrl: business?.logo_url || undefined,
               });
             }}
-            className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 text-xs font-mono font-bold shadow-xs flex items-center gap-1.5 cursor-pointer print:hidden"
+            className="hidden sm:flex px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 text-xs font-mono font-bold shadow-xs items-center gap-1.5 cursor-pointer print:hidden"
           >
             <span>PDF Statement</span>
           </button>
+
+          <span className="sm:hidden text-xs font-medium text-slate-600 dark:text-slate-300">
+            Download statement from website (visroslot.com)
+          </span>
+
+          <span className="text-[11px] text-slate-500 font-medium">
+            Download statement from website (visroslot.com)
+          </span>
         </div>
       </div>
 

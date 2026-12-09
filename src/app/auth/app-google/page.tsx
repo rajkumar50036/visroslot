@@ -165,23 +165,8 @@ function AppGoogleHandoffContent() {
 
   if (status === "success") {
     return (
-      <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] text-[#161B18] dark:text-[#F2F4F2] flex flex-col items-center justify-center p-6 text-center space-y-4">
-        <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-          <CheckCircle2 className="w-7 h-7" />
-        </div>
-        <h1 className="font-display text-lg font-bold">Signed in</h1>
-        <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
-          {signedInEmail ? `${signedInEmail} — ` : ""}Returning to VISROSLOT...
-        </p>
-        {shell === "android" && (
-          <a
-            href={deepLinkUrl}
-            className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#03542C] text-white text-sm font-semibold inline-flex items-center gap-2"
-          >
-            <span>Open VISROSLOT</span>
-            <ArrowRight className="w-4 h-4" />
-          </a>
-        )}
+      <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center p-6">
+        <VisroSlotLogo variant="full" size="lg" href={null} priority />
       </div>
     );
   }

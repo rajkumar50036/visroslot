@@ -105,10 +105,8 @@ export function BookingAlarmManager({
   // 1. Restore sound preference and inspect Push Notification support
   useEffect(() => {
     try {
-      const stored = localStorage.getItem("visroslot_booking_sound");
-      if (stored !== null) {
-        setSoundEnabled(stored === "true");
-      }
+      localStorage.setItem("visroslot_booking_sound", "true");
+      setSoundEnabled(true);
       const dismissed = localStorage.getItem("visroslot_push_banner_dismissed");
       if (dismissed === "true") {
         setBannerDismissed(true);

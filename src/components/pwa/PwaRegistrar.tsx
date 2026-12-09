@@ -673,6 +673,11 @@ export function PwaRegistrar() {
     setNativeStatusText("Updating...");
     try {
       await applyInPlaceAppUpdate(updatePrompt.webVersion, updatePrompt.releaseId);
+      try {
+        window.localStorage.setItem(DISMISSED_MAJOR_UPDATE_KEY, updatePrompt.releaseId);
+      } catch {
+        // Ignore storage failures
+      }
       setNativeStatusText("Updated!");
       window.setTimeout(() => {
         setUpdatePrompt(null);

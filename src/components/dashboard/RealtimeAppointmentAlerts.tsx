@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { collection, query, where, onSnapshot } from "firebase/firestore";
-import { playBookingChime, synthesizeChime } from "@/lib/sound/soundEffects";
+import { playBookingChime, synthesizeChime, unlockNotificationAudio } from "@/lib/sound/soundEffects";
 import { BellRing, Volume2, VolumeX, X } from "lucide-react";
 import Link from "next/link";
 
@@ -46,14 +46,7 @@ export function RealtimeAppointmentAlerts({ businessId }: RealtimeAlertProps) {
     setActiveAlarm(null);
   }, [stopAlarmLoop]);
 
-  const isSoundEnabled = () => {
-    if (typeof window === "undefined") return true;
-    try {
-      return localStorage.getItem("visroslot_booking_sound") !== "false";
-    } catch {
-      return true;
-    }
-  };
+  const isSoundEnabled = () => true;
 
   const playSingleRing = useCallback(() => {
     if (!isSoundEnabled()) return;
@@ -128,21 +121,17 @@ export function RealtimeAppointmentAlerts({ businessId }: RealtimeAlertProps) {
     [startAlarmLoop]
   );
 
-  // Pre-unlock browser AudioContext on first user interaction anywhere in dashboard
+  // Pre-unlock shared Web AudioContext on user interaction anywhere in dashboard
   useEffect(() => {
     if (typeof window === "undefined") return;
+    try {
+      localStorage.setItem("visroslot_booking_sound", "true");
+    } catch {}
     const unlock = () => {
-      try {
-        const Ctx = window.AudioContext || (window as any).webkitAudioContext;
-        if (Ctx) {
-          const ctx = new Ctx();
-          if (ctx.state === "suspended") ctx.resume().catch(() => {});
-          ctx.close().catch(() => {});
-        }
-      } catch {}
+      unlockNotificationAudio().catch(() => {});
     };
-    window.addEventListener("pointerdown", unlock, { once: true, passive: true });
-    window.addEventListener("keydown", unlock, { once: true, passive: true });
+    window.addEventListener("pointerdown", unlock, { passive: true });
+    window.addEventListener("keydown", unlock, { passive: true });
     return () => {
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);

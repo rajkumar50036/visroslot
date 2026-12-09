@@ -32,6 +32,7 @@ const Footer = dynamic(() => import("@/components/landing/Footer"), {
 export default function LandingHomeClient() {
   const router = useRouter();
   const [isSignedInUnpaid, setIsSignedInUnpaid] = useState(false);
+  const [checkingRedirect, setCheckingRedirect] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -70,6 +71,7 @@ export default function LandingHomeClient() {
       (window.navigator as { standalone?: boolean }).standalone === true;
 
     if (!hasCookie && !hasRememberedAuth) return;
+    setCheckingRedirect(true);
 
     let isMounted = true;
     let unsubscribe = () => {};
@@ -87,6 +89,7 @@ export default function LandingHomeClient() {
           if (!isMounted) return;
           if (!user) {
             setIsSignedInUnpaid(false);
+            setCheckingRedirect(false);
             return;
           }
 
@@ -118,11 +121,15 @@ export default function LandingHomeClient() {
 
             if (!res.hasPlan && res.role === "OWNER") {
               setIsSignedInUnpaid(true);
+              setCheckingRedirect(false);
             } else {
               router.replace(res.destination);
             }
           } catch {
-            if (isMounted) setIsSignedInUnpaid(true);
+            if (isMounted) {
+              setIsSignedInUnpaid(true);
+              setCheckingRedirect(false);
+            }
           }
         });
       })
@@ -133,6 +140,19 @@ export default function LandingHomeClient() {
       unsubscribe();
     };
   }, [router]);
+
+  if (checkingRedirect) {
+    return (
+      <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center px-6">
+        <div className="text-center space-y-2">
+          <div className="w-7 h-7 mx-auto rounded-full border-2 border-[#046A38] border-t-transparent animate-spin" />
+          <p className="text-sm font-medium text-[#202923] dark:text-[#F2F4F2]">
+            Opening your VISROSLOT workspace...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#161B18] dark:bg-[#0E1513] dark:text-[#F2F4F2] font-sans transition-colors duration-200 selection:bg-[#123C30] selection:text-white">

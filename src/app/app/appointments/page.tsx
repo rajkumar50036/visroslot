@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
+import { downloadMonthlyStatementPdf } from "@/lib/export/pdfStatement";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { Appointment, Business, Staff, Service } from "@/types/database";
 import { BookingAlarmManager } from "@/components/dashboard/BookingAlarmManager";
@@ -566,7 +567,6 @@ export default function AppointmentsPage() {
           <button
             type="button"
             onClick={() => {
-              if (typeof window === "undefined") return;
               const nowMonth = new Date().toISOString().slice(0, 7);
               const monthly = appointments.filter((a) =>
                 (a.appointment_date || "").startsWith(nowMonth)
@@ -576,55 +576,21 @@ export default function AppointmentsPage() {
                 (s, a) => s + (Number((a as any).price ?? (a as any).service_price) || 0),
                 0
               );
-              const win = window.open("", "_blank", "width=1024,height=768");
-              if (!win) {
-                window.print();
-                return;
-              }
-              const rowsHtml = monthly
-                .map(
-                  (a) => `<tr>
-                    <td>${a.appointment_date || ""}</td>
-                    <td>${a.start_time || ""}</td>
-                    <td>${a.customer_name || ""}</td>
-                    <td>${a.customer_phone || ""}</td>
-                    <td>${a.service_name || ""}</td>
-                    <td>${a.status || ""}</td>
-                    <td style="text-align:right">₹${(Number((a as any).price ?? (a as any).service_price) || 0).toLocaleString("en-IN")}</td>
-                  </tr>`
-                )
-                .join("");
-              win.document.write(`<!DOCTYPE html><html><head><title>VISROSLOT Statement - ${nowMonth}</title>
-                <style>
-                  @page { size: A4 landscape; margin: 12mm; }
-                  body { font-family: Arial, sans-serif; color: #0f172a; margin: 0; padding: 16px; width: 100%; box-sizing: border-box; }
-                  .hdr { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #043D2E; padding-bottom: 10px; margin-bottom: 14px; }
-                  .title { font-size: 20px; font-weight: 800; color: #043D2E; }
-                  .meta { font-size: 12px; color: #475569; }
-                  .summary { display: flex; gap: 24px; margin-bottom: 14px; font-size: 13px; background: #f8fafc; padding: 10px 14px; border-radius: 8px; border: 1px solid #e2e8f0; }
-                  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-                  th, td { border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; }
-                  th { background: #043D2E; color: #fff; font-weight: 700; }
-                  tr:nth-child(even) { background: #f8fafc; }
-                  .tot { margin-top: 12px; text-align: right; font-size: 15px; font-weight: 800; color: #046A38; }
-                </style></head><body>
-                <div class="hdr">
-                  <div><div class="title">${business?.name || "VISROSLOT"} — Monthly Statement</div><div class="meta">Period: ${nowMonth}</div></div>
-                  <div class="meta">Generated: ${new Date().toLocaleDateString("en-IN")}</div>
-                </div>
-                <div class="summary">
-                  <div><strong>Total Bookings:</strong> ${monthly.length}</div>
-                  <div><strong>Completed:</strong> ${completedMonthly.length}</div>
-                  <div><strong>Total Completed Revenue:</strong> ₹${totalRev.toLocaleString("en-IN")}</div>
-                </div>
-                <table>
-                  <thead><tr><th>Date</th><th>Time</th><th>Customer</th><th>Phone</th><th>Service</th><th>Status</th><th style="text-align:right">Amount</th></tr></thead>
-                  <tbody>${rowsHtml || '<tr><td colspan="7" style="text-align:center">No appointments for this month</td></tr>'}</tbody>
-                </table>
-                <div class="tot">Total Completed Revenue: ₹${totalRev.toLocaleString("en-IN")}</div>
-                <script>window.onload = function() { window.print(); };</script>
-              </body></html>`);
-              win.document.close();
+              downloadMonthlyStatementPdf({
+                businessName: business?.name || "VISROSLOT",
+                month: nowMonth,
+                rows: monthly.map((a) => ({
+                  date: a.appointment_date || "",
+                  time: a.start_time || "",
+                  customer: a.customer_name || "",
+                  phone: a.customer_phone || "",
+                  service: a.service_name || "",
+                  status: a.status || "",
+                  amount: Number((a as any).price ?? (a as any).service_price) || 0,
+                })),
+                totalRevenue: totalRev,
+                completedCount: completedMonthly.length,
+              });
             }}
             className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 text-xs font-mono font-bold shadow-xs flex items-center gap-1.5 cursor-pointer print:hidden"
           >

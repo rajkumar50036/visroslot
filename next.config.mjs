@@ -10,6 +10,10 @@ const nextConfig = {
   async rewrites() {
     return [
       {
+        source: "/__/firebase/init.json",
+        destination: "/api/firebase-init",
+      },
+      {
         source: "/__/auth/:path*",
         destination: "https://visroslot.firebaseapp.com/__/auth/:path*",
       },

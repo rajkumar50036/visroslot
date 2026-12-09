@@ -13,10 +13,6 @@ const nextConfig = {
         source: "/__/auth/:path*",
         destination: "https://visroslot.firebaseapp.com/__/auth/:path*",
       },
-      {
-        source: "/__/firebase/:path*",
-        destination: "https://visroslot.firebaseapp.com/__/firebase/:path*",
-      },
     ];
   },
   compress: true,

@@ -524,7 +524,9 @@ export default function FlowEntryGate({
         code !== "auth/cancelled-popup-request"
       ) {
         setErrorMessage(
-          msg || "Google sign-in failed. Please try Continue with email."
+          msg.toLowerCase().includes("failed to fetch")
+            ? "Network connection interrupted. Please tap Continue with Google again."
+            : msg || "Google sign-in failed. Please try Continue with email."
         );
       }
     }
@@ -800,6 +802,18 @@ export default function FlowEntryGate({
                 {googleLoading ? "Connecting Google..." : "Continue with Google"}
               </span>
             </button>
+
+            <p className="text-[11px] text-center text-[#616C65] dark:text-[#96A29B] leading-relaxed px-1">
+              By continuing with Google, you agree to VISROSLOT&apos;s{" "}
+              <Link href="/terms" className="underline hover:text-[#123C30] dark:hover:text-white">
+                Terms &amp; Conditions
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" className="underline hover:text-[#123C30] dark:hover:text-white">
+                Privacy Policy
+              </Link>
+              , and Google&apos;s Terms of Service.
+            </p>
 
             {!emailFormOpen ? (
               <button

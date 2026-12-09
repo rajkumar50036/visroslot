@@ -180,7 +180,6 @@ export function RealtimeAppointmentAlerts({ businessId }: RealtimeAlertProps) {
     }
 
     const pollLatestAppointments = async () => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       try {
         const res = await fetch(
           `/api/appointment?businessId=${encodeURIComponent(businessId)}`,

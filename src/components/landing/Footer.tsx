@@ -244,6 +244,9 @@ export default function Footer() {
             <Link href="/cancellation-policy" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">
               Cancellation
             </Link>
+            <Link href="/refund-policy" className="hover:text-[#202923] dark:hover:text-[#F2F4F2]">
+              Refund Policy
+            </Link>
             <button
               type="button"
               onClick={scrollToTop}

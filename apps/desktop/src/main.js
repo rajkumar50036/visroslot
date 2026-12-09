@@ -303,7 +303,22 @@ if (!gotLock) {
             host === "accounts.google.com" ||
             host === "visroslot.firebaseapp.com");
         if (!allowed) return false;
-        await shell.openExternal(parsed.toString());
+        const target = parsed.toString();
+        if (process.platform === "win32") {
+          const fs = require("fs");
+          const { spawn } = require("child_process");
+          const chromeCandidates = [
+            "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+            "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+            path.join(process.env.LOCALAPPDATA || "", "Google\\Chrome\\Application\\chrome.exe"),
+          ];
+          const chromeExe = chromeCandidates.find((p) => p && fs.existsSync(p));
+          if (chromeExe) {
+            spawn(chromeExe, [target], { detached: true, stdio: "ignore" }).unref();
+            return true;
+          }
+        }
+        await shell.openExternal(target);
         return true;
       } catch {
         return false;

@@ -360,27 +360,23 @@ export default function AnalyticsPage() {
 
         {/* Date Range Selector & Export */}
         <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-          {isBusinessPlan && (
-            <>
-              <button
-                type="button"
-                onClick={handleDownloadCsvReport}
-                disabled={exportingCsv}
-                className="px-3.5 py-2 rounded-xl bg-white border border-navy-200 text-xs font-mono font-bold text-navy-900 hover:bg-navy-50 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Download className="w-3.5 h-3.5 text-[#046A38]" />
-                <span>{exportingCsv ? "Exporting..." : "Export CSV / Excel"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => typeof window !== "undefined" && window.print()}
-                className="px-3.5 py-2 rounded-xl bg-white border border-navy-200 text-xs font-mono font-bold text-navy-900 hover:bg-navy-50 inline-flex items-center gap-1.5 cursor-pointer print:hidden"
-              >
-                <Printer className="w-3.5 h-3.5 text-[#C49A46]" />
-                <span>Save PDF</span>
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            onClick={handleDownloadCsvReport}
+            disabled={exportingCsv}
+            className="px-3.5 py-2 rounded-xl bg-white border border-navy-200 text-xs font-mono font-bold text-navy-900 hover:bg-navy-50 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5 text-[#046A38]" />
+            <span>{exportingCsv ? "Exporting..." : "Export CSV / Excel"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => typeof window !== "undefined" && window.print()}
+            className="px-3.5 py-2 rounded-xl bg-white border border-navy-200 text-xs font-mono font-bold text-navy-900 hover:bg-navy-50 inline-flex items-center gap-1.5 cursor-pointer print:hidden"
+          >
+            <Printer className="w-3.5 h-3.5 text-[#C49A46]" />
+            <span>Save PDF</span>
+          </button>
           <div className="inline-flex items-center p-1 rounded-2xl bg-white border border-navy-200 shadow-sm">
             {(["THIS_WEEK", "THIS_MONTH", "ALL_TIME"] as const).map((cycle) => (
               <button

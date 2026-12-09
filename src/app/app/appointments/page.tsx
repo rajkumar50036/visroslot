@@ -191,9 +191,24 @@ export default function AppointmentsPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || "Failed to update status");
 
-      setAppointments((prev) =>
-        prev.map((a) => (a.id === id ? { ...a, status: newStatus as any } : a))
+      const updatedList = appointments.map((a) =>
+        a.id === id ? { ...a, status: newStatus as any } : a
       );
+      setAppointments(updatedList);
+
+      if (newStatus === "COMPLETED") {
+        const completedRev = updatedList
+          .filter((a) => a.status === "COMPLETED")
+          .reduce((sum, a) => sum + (Number((a as any).price ?? (a as any).service_price) || 0), 0);
+        const reviewUrl = business?.slug
+          ? `${window.location.origin}/book/${business.slug}#reviews`
+          : "";
+        setReminderNotice(
+          `Appointment completed! Total Completed Revenue: ₹${completedRev.toLocaleString("en-IN")}${
+            reviewUrl ? ` • Store Review Link: ${reviewUrl}` : ""
+          }`
+        );
+      }
 
       if (viewingAppt && viewingAppt.id === id) {
         setViewingAppt({ ...viewingAppt, status: newStatus as any });
@@ -503,14 +518,105 @@ export default function AppointmentsPage() {
             <span>Public Booking Link</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </Link>
+
+          <button
+            type="button"
+            onClick={() => {
+              const nowMonth = new Date().toISOString().slice(0, 7);
+              const monthly = appointments.filter((a) =>
+                (a.appointment_date || "").startsWith(nowMonth)
+              );
+              const totalRev = monthly
+                .filter((a) => a.status === "COMPLETED")
+                .reduce((s, a) => s + (Number((a as any).price ?? (a as any).service_price) || 0), 0);
+              const rows = [
+                ["Date", "Time", "Customer", "Phone", "Service", "Status", "Price (INR)"],
+                ...monthly.map((a) => [
+                  a.appointment_date || "",
+                  a.start_time || "",
+                  (a.customer_name || "").replace(/,/g, " "),
+                  a.customer_phone || "",
+                  (a.service_name || "").replace(/,/g, " "),
+                  a.status || "",
+                  String(Number((a as any).price ?? (a as any).service_price) || 0),
+                ]),
+                ["", "", "", "", "TOTAL COMPLETED REVENUE", "", String(totalRev)],
+              ];
+              const csv = rows.map((r) => r.join(",")).join("\n");
+              const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = url;
+              link.download = `visroslot-monthly-statement-${nowMonth}.csv`;
+              link.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 text-xs font-mono font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
+          >
+            <span>Excel / CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => typeof window !== "undefined" && window.print()}
+            className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 text-xs font-mono font-bold shadow-xs flex items-center gap-1.5 cursor-pointer print:hidden"
+          >
+            <span>PDF Statement</span>
+          </button>
         </div>
       </div>
 
       {reminderNotice && (
-        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium">
-          {reminderNotice}
+        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium flex flex-wrap items-center justify-between gap-2">
+          <span>{reminderNotice}</span>
+          {business?.slug && (
+            <button
+              type="button"
+              onClick={() => {
+                const url = `${window.location.origin}/book/${business.slug}#reviews`;
+                navigator.clipboard?.writeText(url).catch(() => {});
+              }}
+              className="px-3 py-1.5 rounded-xl bg-emerald-700 text-white font-mono font-bold text-[11px] hover:bg-emerald-800 cursor-pointer"
+            >
+              Copy Store Review Link
+            </button>
+          )}
         </div>
       )}
+
+      {/* Total Completed Revenue Summary */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-xs">
+          <div className="text-[11px] font-mono uppercase text-slate-500">Total Completed Revenue</div>
+          <div className="text-xl font-black text-emerald-700 mt-0.5">
+            ₹
+            {appointments
+              .filter((a) => a.status === "COMPLETED")
+              .reduce((sum, a) => sum + (Number((a as any).price ?? (a as any).service_price) || 0), 0)
+              .toLocaleString("en-IN")}
+          </div>
+        </div>
+        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-xs">
+          <div className="text-[11px] font-mono uppercase text-slate-500">Completed Appointments</div>
+          <div className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
+            {appointments.filter((a) => a.status === "COMPLETED").length}
+          </div>
+        </div>
+        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-xs col-span-2 sm:col-span-1">
+          <div className="text-[11px] font-mono uppercase text-slate-500">This Month Revenue</div>
+          <div className="text-xl font-black text-[#046A38] mt-0.5">
+            ₹
+            {appointments
+              .filter(
+                (a) =>
+                  a.status === "COMPLETED" &&
+                  (a.appointment_date || "").startsWith(new Date().toISOString().slice(0, 7))
+              )
+              .reduce((sum, a) => sum + (Number((a as any).price ?? (a as any).service_price) || 0), 0)
+              .toLocaleString("en-IN")}
+          </div>
+        </div>
+      </div>
 
       {is300LimitReached && (
         <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

@@ -597,7 +597,11 @@ export async function POST(request: Request) {
   } catch (err: any) {
     if (err instanceof z.ZodError) {
       return NextResponse.json(
-        { error: "VALIDATION_FAILED", details: err.errors },
+        {
+          error: "VALIDATION_FAILED",
+          message: err.errors?.[0]?.message || "Please check your booking details and try again.",
+          details: err.errors,
+        },
         { status: 400 }
       );
     }

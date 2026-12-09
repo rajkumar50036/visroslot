@@ -666,6 +666,9 @@ export function PwaRegistrar() {
   }, []);
 
   if (!updatePrompt) return null;
+  if (typeof window !== "undefined" && /^\/book(\/|$)/.test(window.location.pathname)) {
+    return null;
+  }
 
   const handlePopupUpdateClick = async () => {
     if (!updatePrompt) return;

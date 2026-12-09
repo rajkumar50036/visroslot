@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
-import { downloadMonthlyStatementPdf, buildFullMonthStatementRows } from "@/lib/export/pdfStatement";
+import { downloadMonthlyStatementPdf, buildFullMonthStatementRows, triggerMobileSafeDownload } from "@/lib/export/pdfStatement";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { Appointment, Business, Staff, Service } from "@/types/database";
 import { BookingAlarmManager } from "@/components/dashboard/BookingAlarmManager";
@@ -554,16 +554,11 @@ export default function AppointmentsPage() {
                 ["", "", "", "", "TOTAL COMPLETED REVENUE", "", String(totalRevenue)],
               ];
               const csv = csvRows.map((r) => r.join(",")).join("\n");
-              const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-              const url = URL.createObjectURL(blob);
-              const link = document.createElement("a");
-              link.href = url;
-              link.download = `visroslot-monthly-statement-${statementMonth}.csv`;
-              link.rel = "noopener";
-              document.body.appendChild(link);
-              link.click();
-              document.body.removeChild(link);
-              window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+              triggerMobileSafeDownload(
+                new TextEncoder().encode(csv),
+                `visroslot-monthly-statement-${statementMonth}.csv`,
+                "text/csv;charset=utf-8"
+              );
             }}
             className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 text-xs font-mono font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
           >

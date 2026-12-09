@@ -5,6 +5,39 @@
  * store logo in header, and "Powered by VISROSLOT" + logo at the bottom.
  */
 
+export function triggerMobileSafeDownload(
+  bytes: Uint8Array,
+  filename: string,
+  mimeType: string
+) {
+  if (typeof window === "undefined") return;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  const base64 = btoa(binary);
+
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = "/api/export/download";
+  form.style.display = "none";
+
+  const addField = (name: string, value: string) => {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  };
+  addField("filename", filename);
+  addField("mimeType", mimeType);
+  addField("base64", base64);
+
+  document.body.appendChild(form);
+  form.submit();
+  document.body.removeChild(form);
+}
+
 export interface StatementRow {
   date: string;
   time: string;
@@ -305,14 +338,15 @@ export async function downloadMonthlyStatementPdf(params: {
   xref += `trailer << /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
   pushStr(xref);
 
-  const blob = new Blob(chunks as BlobPart[], { type: "application/pdf" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `visroslot-monthly-statement-${month}.pdf`;
-  link.rel = "noopener";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+  const totalBytes = new Uint8Array(byteLen);
+  let pos = 0;
+  for (const c of chunks) {
+    totalBytes.set(c, pos);
+    pos += c.length;
+  }
+  triggerMobileSafeDownload(
+    totalBytes,
+    `visroslot-monthly-statement-${month}.pdf`,
+    "application/pdf"
+  );
 }

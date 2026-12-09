@@ -109,25 +109,13 @@ function AppGoogleHandoffContent() {
         const alreadyRedirected =
           typeof window !== "undefined" && Boolean(window.sessionStorage.getItem(autoKey));
 
-        // On first entry with auto=1, try signInWithPopup first (avoids third-party cookie blocking on mobile Chrome)
+        // On first entry with auto=1, redirect directly to Google immediately without triggering popup blockers
         if (autoStart && !alreadyRedirected && typeof window !== "undefined") {
           window.sessionStorage.setItem(autoKey, "1");
           const provider = new GoogleAuthProvider();
           provider.setCustomParameters({ prompt: "select_account" });
-          try {
-            const popupRes = await signInWithPopup(auth, provider);
-            if (!cancelled && popupRes?.user) {
-              await completeNativeHandoff(popupRes);
-              return;
-            }
-          } catch (popupErr: any) {
-            const pCode = String(popupErr?.code || "");
-            if (pCode === "auth/popup-blocked") {
-              await signInWithRedirect(auth, provider);
-              return;
-            }
-            throw popupErr;
-          }
+          await signInWithRedirect(auth, provider);
+          return;
         }
 
         const redirResult = await getRedirectResult(auth);

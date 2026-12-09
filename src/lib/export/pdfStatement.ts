@@ -310,8 +310,9 @@ export async function downloadMonthlyStatementPdf(params: {
   const link = document.createElement("a");
   link.href = url;
   link.download = `visroslot-monthly-statement-${month}.pdf`;
+  link.rel = "noopener";
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
 }

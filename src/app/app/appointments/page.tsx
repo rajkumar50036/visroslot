@@ -559,8 +559,11 @@ export default function AppointmentsPage() {
               const link = document.createElement("a");
               link.href = url;
               link.download = `visroslot-monthly-statement-${statementMonth}.csv`;
+              link.rel = "noopener";
+              document.body.appendChild(link);
               link.click();
-              URL.revokeObjectURL(url);
+              document.body.removeChild(link);
+              window.setTimeout(() => URL.revokeObjectURL(url), 10000);
             }}
             className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 text-xs font-mono font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
           >

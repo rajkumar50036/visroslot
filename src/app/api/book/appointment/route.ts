@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import crypto from "crypto";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { triggerBookingConfirmationSms } from "@/lib/sms/appointmentSmsTriggers";
 import { checkBusinessBookingQuota } from "@/lib/subscription/quota";
 import { verifyPostTrialDeductionAndEnforcePause } from "@/lib/subscription/autopayLifecycle";
 import { sendBookingPushNotification } from "@/lib/push/webPushServer";
@@ -443,6 +444,22 @@ export async function POST(request: Request) {
           transaction.set(apptRef, apptPayload);
         }
       });
+
+      // Fire-and-forget automatic SMS confirmation + owner alert (never blocks booking response)
+      void triggerBookingConfirmationSms({
+        businessId: validated.businessId,
+        businessName: "VISROSLOT",
+        ownerPhone: null,
+        smsSettings: undefined,
+        appointmentId: `${validated.businessId}_${bookingReference}`,
+        bookingReference,
+        managementToken,
+        customerName: customerFullName,
+        customerPhone: cleanPhone,
+        serviceName,
+        appointmentDate: validated.appointmentDate,
+        appointmentTime: startTimeClean,
+      }).catch((smsErr) => console.warn("[Booking SMS Trigger Error]:", smsErr));
     } catch (txErr: any) {
       if (txErr.message === "TRIAL_LIMIT_REACHED") {
         return NextResponse.json(

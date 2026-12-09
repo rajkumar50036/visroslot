@@ -5,6 +5,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
+import { OwnerSmsSettingsPanel } from "@/components/dashboard/OwnerSmsSettingsPanel";
 import {
   Building2,
   Save,
@@ -1919,6 +1920,8 @@ export default function SettingsPage() {
           </button>
         </div>
       </div>
+
+      <OwnerSmsSettingsPanel />
 
       <CircleLogoCropModal
         file={pendingCropLogoFile}

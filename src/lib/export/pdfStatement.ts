@@ -16,26 +16,15 @@ export function triggerMobileSafeDownload(
     binary += String.fromCharCode(bytes[i]);
   }
   const base64 = btoa(binary);
+  const dataUrl = `data:${mimeType};base64,${base64}`;
 
-  const form = document.createElement("form");
-  form.method = "POST";
-  form.action = "/api/export/download";
-  form.style.display = "none";
-
-  const addField = (name: string, value: string) => {
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = name;
-    input.value = value;
-    form.appendChild(input);
-  };
-  addField("filename", filename);
-  addField("mimeType", mimeType);
-  addField("base64", base64);
-
-  document.body.appendChild(form);
-  form.submit();
-  document.body.removeChild(form);
+  const link = document.createElement("a");
+  link.href = dataUrl;
+  link.download = filename;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 }
 
 export interface StatementRow {

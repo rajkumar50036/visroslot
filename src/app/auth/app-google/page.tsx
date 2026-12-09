@@ -165,9 +165,19 @@ function AppGoogleHandoffContent() {
 
   if (status === "success") {
     if (typeof window !== "undefined") {
-      window.location.replace(shell === "android" && deepLinkUrl ? deepLinkUrl : "/app/overview");
+      window.setTimeout(() => {
+        window.location.replace(shell === "android" && deepLinkUrl ? deepLinkUrl : "/app/overview");
+      }, 350);
     }
-    return null;
+    return (
+      <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center p-6">
+        <img
+          src="/assets/visroslot-circle-logo.png"
+          alt="VISROSLOT"
+          className="w-28 h-28 rounded-full object-contain animate-pulse shadow-lg"
+        />
+      </div>
+    );
   }
 
   if (status === "error") {

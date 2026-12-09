@@ -1,6 +1,7 @@
 /**
  * Pure-JS A4 Landscape PDF generator for VISROSLOT Monthly Statements.
  * Downloads a real .pdf file directly without relying on browser Print dialogs.
+ * Embeds the store logo (if uploaded) in the header and "Powered by VISROSLOT" + logo at the bottom.
  */
 
 export interface StatementRow {
@@ -21,21 +22,59 @@ function pdfEscape(text: string): string {
     .replace(/\)/g, "\\)");
 }
 
-export function downloadMonthlyStatementPdf(params: {
+async function loadImageAsJpegBytes(
+  url: string,
+  size = 128
+): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
+  try {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("Image load failed"));
+      img.src = url;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(img, 0, 0, size, size);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+    const base64 = dataUrl.split(",")[1];
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return { bytes, width: size, height: size };
+  } catch {
+    return null;
+  }
+}
+
+export async function downloadMonthlyStatementPdf(params: {
   businessName: string;
   month: string;
   rows: StatementRow[];
   totalRevenue: number;
   completedCount: number;
+  logoUrl?: string;
 }) {
   if (typeof window === "undefined") return;
 
-  const { businessName, month, rows, totalRevenue, completedCount } = params;
-  // A4 Landscape: 842 x 595 pt
+  const { businessName, month, rows, totalRevenue, completedCount, logoUrl } = params;
   const pageWidth = 842;
   const pageHeight = 595;
   const margin = 36;
   const lineHeight = 16;
+
+  const [storeImg, visroImg] = await Promise.all([
+    logoUrl ? loadImageAsJpegBytes(logoUrl, 128) : Promise.resolve(null),
+    loadImageAsJpegBytes("/assets/visroslot-circle-logo.png", 96),
+  ]);
 
   const lines: string[] = [];
   const addText = (x: number, y: number, size: number, text: string, bold = false) => {
@@ -44,11 +83,17 @@ export function downloadMonthlyStatementPdf(params: {
     );
   };
 
-  let y = pageHeight - 42;
-  addText(margin, y, 16, `${businessName || "VISROSLOT"} - Monthly Statement (${month})`, true);
-  y -= 20;
+  let headerX = margin;
+  if (storeImg) {
+    lines.push(`q 36 0 0 36 ${margin} ${pageHeight - 58} cm /ImStore Do Q`);
+    headerX = margin + 46;
+  }
+
+  let y = pageHeight - 38;
+  addText(headerX, y, 16, `${businessName || "VISROSLOT"} - Monthly Statement (${month})`, true);
+  y -= 18;
   addText(
-    margin,
+    headerX,
     y,
     10,
     `Total Bookings: ${rows.length}   |   Completed: ${completedCount}   |   Total Completed Revenue: Rs. ${totalRevenue.toLocaleString("en-IN")}`
@@ -69,7 +114,7 @@ export function downloadMonthlyStatementPdf(params: {
   lines.push(`0.5 w ${margin} ${y} m ${pageWidth - margin} ${y} l S`);
   y -= 14;
 
-  const maxRows = 26;
+  const maxRows = 24;
   const visibleRows = rows.slice(0, maxRows);
   for (const r of visibleRows) {
     addText(margin, y, 9, (r.date || "").slice(0, 10));
@@ -98,30 +143,85 @@ export function downloadMonthlyStatementPdf(params: {
     true
   );
 
+  // Footer: Powered by VISROSLOT + logo
+  const footerY = 24;
+  if (visroImg) {
+    lines.push(`q 18 0 0 18 ${margin} ${footerY - 4} cm /ImVisro Do Q`);
+    addText(margin + 24, footerY, 9, "Powered by VISROSLOT (visroslot.com)", true);
+  } else {
+    addText(margin, footerY, 9, "Powered by VISROSLOT (visroslot.com)", true);
+  }
+
   const streamContent = lines.join("\n");
-  const objects: string[] = [
-    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
-    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
-    `3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >> endobj`,
-    `4 0 obj << /Length ${streamContent.length} >> stream\n${streamContent}\nendstream endobj`,
-    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
-    "6 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj",
+
+  const xObjects: string[] = [];
+  const binaryParts: { header: string; bytes: Uint8Array; footer: string }[] = [];
+  let nextObjId = 7;
+
+  if (storeImg) {
+    const id = nextObjId++;
+    xObjects.push(`/ImStore ${id} 0 R`);
+    binaryParts.push({
+      header: `${id} 0 obj << /Type /XObject /Subtype /Image /Width ${storeImg.width} /Height ${storeImg.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${storeImg.bytes.length} >> stream\n`,
+      bytes: storeImg.bytes,
+      footer: `\nendstream endobj\n`,
+    });
+  }
+  if (visroImg) {
+    const id = nextObjId++;
+    xObjects.push(`/ImVisro ${id} 0 R`);
+    binaryParts.push({
+      header: `${id} 0 obj << /Type /XObject /Subtype /Image /Width ${visroImg.width} /Height ${visroImg.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${visroImg.bytes.length} >> stream\n`,
+      bytes: visroImg.bytes,
+      footer: `\nendstream endobj\n`,
+    });
+  }
+
+  const xObjDict = xObjects.length > 0 ? ` /XObject << ${xObjects.join(" ")} >>` : "";
+
+  const textObjects: string[] = [
+    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+    `3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >>${xObjDict} >> >> endobj\n`,
+    `4 0 obj << /Length ${streamContent.length} >> stream\n${streamContent}\nendstream endobj\n`,
+    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+    "6 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj\n",
   ];
 
-  let pdf = "%PDF-1.4\n";
+  const enc = new TextEncoder();
+  const chunks: Uint8Array[] = [];
   const offsets: number[] = [0];
-  for (const obj of objects) {
-    offsets.push(pdf.length);
-    pdf += obj + "\n";
-  }
-  const xrefOffset = pdf.length;
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (let i = 1; i <= objects.length; i++) {
-    pdf += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
-  }
-  pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  let byteLen = 0;
 
-  const blob = new Blob([pdf], { type: "application/pdf" });
+  const pushStr = (s: string) => {
+    const b = enc.encode(s);
+    chunks.push(b);
+    byteLen += b.length;
+  };
+
+  pushStr("%PDF-1.4\n");
+  for (const obj of textObjects) {
+    offsets.push(byteLen);
+    pushStr(obj);
+  }
+  for (const part of binaryParts) {
+    offsets.push(byteLen);
+    pushStr(part.header);
+    chunks.push(part.bytes);
+    byteLen += part.bytes.length;
+    pushStr(part.footer);
+  }
+
+  const xrefOffset = byteLen;
+  const totalObjs = textObjects.length + binaryParts.length;
+  let xref = `xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= totalObjs; i++) {
+    xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+  }
+  xref += `trailer << /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  pushStr(xref);
+
+  const blob = new Blob(chunks as BlobPart[], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

@@ -590,6 +590,7 @@ export default function AppointmentsPage() {
                 })),
                 totalRevenue: totalRev,
                 completedCount: completedMonthly.length,
+                logoUrl: business?.logo_url || undefined,
               });
             }}
             className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 text-xs font-mono font-bold shadow-xs flex items-center gap-1.5 cursor-pointer print:hidden"

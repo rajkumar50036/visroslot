@@ -36,6 +36,7 @@ import {
 } from "recharts";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
+import { downloadMonthlyStatementPdf } from "@/lib/export/pdfStatement";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { Appointment, Business } from "@/types/database";
 import { getUserPersonalBusiness, OWNER_EMAIL } from "@/lib/auth/userBusiness";
@@ -371,7 +372,15 @@ export default function AnalyticsPage() {
           </button>
           <button
             type="button"
-            onClick={() => typeof window !== "undefined" && window.print()}
+            onClick={() =>
+              downloadMonthlyStatementPdf({
+                businessName: "VISROSLOT",
+                month: new Date().toISOString().slice(0, 7),
+                rows: [],
+                totalRevenue: 0,
+                completedCount: completedCount || 0,
+              })
+            }
             className="px-3.5 py-2 rounded-xl bg-white border border-navy-200 text-xs font-mono font-bold text-navy-900 hover:bg-navy-50 inline-flex items-center gap-1.5 cursor-pointer print:hidden"
           >
             <Printer className="w-3.5 h-3.5 text-[#C49A46]" />

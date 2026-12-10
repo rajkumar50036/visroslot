@@ -461,7 +461,7 @@ export async function checkBusinessBookingQuota(
         daysRemaining: 0,
         totalCycleDays: 7,
         upgradeMessage:
-          "Your 7-day free trial has ended and your public booking link is paused. Please renew or choose a plan to continue accepting appointments.",
+          "Online booking is currently unavailable. Please contact the store directly.",
       };
     }
   }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { CompletedAppointmentReviewModal } from "@/components/booking/CompletedAppointmentReviewModal";
 import Link from "next/link";
 import {
   CalendarCheck2,
@@ -435,6 +436,15 @@ export default function ManageAppointmentPage({ params }: { params: { token: str
           </div>
 
           {/* Reschedule & Cancellation Options (Only permitted before completion or cancellation) */}
+          {isCompleted && appointment.business_id && (
+            <CompletedAppointmentReviewModal
+              businessId={appointment.business_id}
+              businessName={appointment.business_name || "this store"}
+              bookingReference={appointment.booking_reference || ""}
+              customerName={appointment.customer_name || "Verified Customer"}
+              serviceName={appointment.service_name || "Appointment"}
+            />
+          )}
           {!isCancelled && !isCompleted && (
             <div className="space-y-4 pt-2">
               <div className="flex flex-col sm:flex-row gap-3">

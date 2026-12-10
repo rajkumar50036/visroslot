@@ -981,9 +981,26 @@ export default function AppointmentsPage() {
               </div>
               <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-navy-800">
                 <span className="text-slate-400">Client Phone</span>
-                <a href={`tel:${viewingAppt.customer_phone}`} className="font-semibold text-[#C49A46] hover:underline flex items-center gap-1">
-                  <Phone className="w-3 h-3" /> {viewingAppt.customer_phone}
-                </a>
+                <div className="flex items-center gap-2">
+                  <a href={`tel:${viewingAppt.customer_phone}`} className="font-semibold text-[#C49A46] hover:underline flex items-center gap-1">
+                    <Phone className="w-3 h-3" /> {viewingAppt.customer_phone}
+                  </a>
+                  {viewingAppt.customer_phone && (
+                    <a
+                      href={`https://wa.me/${(() => {
+                        const d = String(viewingAppt.customer_phone).replace(/\D/g, "");
+                        return d.length === 10 ? `91${d}` : d;
+                      })()}?text=${encodeURIComponent(
+                        `Hello ${viewingAppt.customer_name || ""}, regarding your appointment (${viewingAppt.booking_reference || ""}) at ${business?.name || "VISROSLOT"} on ${viewingAppt.appointment_date || ""} at ${viewingAppt.start_time || ""}.`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-1 rounded-lg bg-[#25D366] hover:bg-[#1ebe5d] text-white text-[11px] font-bold inline-flex items-center gap-1"
+                    >
+                      WhatsApp
+                    </a>
+                  )}
+                </div>
               </div>
               {viewingAppt.customer_email && (
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-navy-800">

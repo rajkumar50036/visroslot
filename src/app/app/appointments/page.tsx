@@ -991,7 +991,7 @@ export default function AppointmentsPage() {
                         const d = String(viewingAppt.customer_phone).replace(/\D/g, "");
                         return d.length === 10 ? `91${d}` : d;
                       })()}?text=${encodeURIComponent(
-                        `Hello ${viewingAppt.customer_name || ""}, regarding your appointment (${viewingAppt.booking_reference || ""}) at ${business?.name || "VISROSLOT"} on ${viewingAppt.appointment_date || ""} at ${viewingAppt.start_time || ""}.`
+                        `Hello ${viewingAppt.customer_name || ""}, regarding your appointment at ${business?.name || "VISROSLOT"} on ${viewingAppt.appointment_date || ""} at ${viewingAppt.start_time || ""}.`
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"

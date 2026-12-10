@@ -128,6 +128,11 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
   const [confirmationData, setConfirmationData] = useState<any | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [copiedLink, setCopiedLink] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewFeedback, setReviewFeedback] = useState("");
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   // Initialize today's date in YYYY-MM-DD (Asia/Kolkata) & enforce clean Light Theme by default on booking page
   useEffect(() => {
@@ -1672,6 +1677,13 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     </span>
                   </div>
 
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-slate-800">
+                    <span className="text-slate-500 font-semibold">Total</span>
+                    <span className="font-bold text-sm text-[#046A38] dark:text-emerald-400">
+                      ₹{Number(selectedService?.price || 0).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+
                   {/* QR Voucher */}
                   {qrDataUrl && (
                     <div className="pt-3 text-center space-y-2 border-t border-slate-200/60 dark:border-slate-800">
@@ -1700,6 +1712,110 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                       >
                         Reschedule or cancel this booking
                       </Link>
+                    </div>
+                  )}
+                </div>
+
+                {/* Store Review After Booking Completed */}
+                <div className="max-w-md mx-auto rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-5 text-left space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Rate {business.name}
+                    </h3>
+                    {reviewsData && (
+                      <span className="text-[11px] font-mono text-slate-500">
+                        Total: {reviewsData.totalReviews} reviews ({reviewsData.averageRating.toFixed(1)}★)
+                      </span>
+                    )}
+                  </div>
+                  {reviewSubmitted ? (
+                    <div className="text-xs text-[#046A38] dark:text-emerald-400 font-medium flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4" />
+                      Thank you! Your store review has been published.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-1.5">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setReviewRating(star)}
+                            className="p-1 cursor-pointer"
+                            aria-label={`Rate ${star} stars`}
+                          >
+                            <Star
+                              className={`w-5 h-5 ${
+                                star <= reviewRating
+                                  ? "fill-[#046A38] text-[#046A38]"
+                                  : "text-slate-300 dark:text-slate-700"
+                              }`}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                      <textarea
+                        value={reviewFeedback}
+                        onChange={(e) => setReviewFeedback(e.target.value)}
+                        rows={2}
+                        placeholder="Share your experience with this store (optional)..."
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                      />
+                      {reviewError && (
+                        <p className="text-xs text-red-600">{reviewError}</p>
+                      )}
+                      <button
+                        type="button"
+                        disabled={reviewSubmitting}
+                        onClick={async () => {
+                          setReviewError(null);
+                          setReviewSubmitting(true);
+                          try {
+                            const res = await fetch("/api/book/store-review", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                businessId: business.id,
+                                bookingReference: confirmationData.bookingReference,
+                                customerName: customer.fullName,
+                                serviceName: selectedService?.name || "Appointment",
+                                rating: reviewRating,
+                                feedback: reviewFeedback,
+                              }),
+                            });
+                            const data = await res.json();
+                            if (!res.ok) {
+                              setReviewError(data?.message || "Could not submit review.");
+                            } else {
+                              setReviewSubmitted(true);
+                              setReviewsData((prev: any) => ({
+                                averageRating: data.averageRating ?? prev?.averageRating ?? reviewRating,
+                                totalReviews: data.totalReviews ?? (prev?.totalReviews || 0) + 1,
+                                ratingBreakdown: data.ratingBreakdown ?? prev?.ratingBreakdown,
+                                reviews: [
+                                  {
+                                    id: data.reviewId || String(Date.now()),
+                                    customerName: customer.fullName,
+                                    serviceName: selectedService?.name || "Appointment",
+                                    rating: reviewRating,
+                                    feedback: reviewFeedback,
+                                    verifiedBooking: true,
+                                    createdAt: new Date().toISOString(),
+                                  },
+                                  ...(prev?.reviews || []),
+                                ],
+                              }));
+                            }
+                          } catch {
+                            setReviewError("Network error while submitting review.");
+                          } finally {
+                            setReviewSubmitting(false);
+                          }
+                        }}
+                        className="w-full py-2 rounded-lg bg-[#046A38] hover:bg-[#043D2E] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                      >
+                        {reviewSubmitting ? "Submitting..." : "Submit Store Review"}
+                      </button>
                     </div>
                   )}
                 </div>

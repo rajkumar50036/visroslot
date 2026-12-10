@@ -276,11 +276,11 @@ export default function AboutPage() {
                 <span>Contact Us</span>
               </Link>
               <a
-                href="tel:+919391354003"
+                href="mailto:support@visroslot.com"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[10px] bg-[#F8FAF8] dark:bg-[#0E1513] text-[#202923] dark:text-[#F2F4F2] border border-[#E8EDE9] dark:border-[#22322D] hover:border-[#046A38]/40 transition-colors text-sm font-medium tabular-nums"
               >
                 <Phone className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B]" />
-                <span>+91 93913 54003</span>
+                <span>support@visroslot.com</span>
               </a>
             </div>
           </section>

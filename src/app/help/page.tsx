@@ -236,7 +236,7 @@ const helpSections: HelpSection[] = [
       {
         title: "Phone & WhatsApp assistance",
         description:
-          "Call or WhatsApp our team at +91 93913 54003 during business hours for live onboarding assistance.",
+          "Call or WhatsApp our team at support@visroslot.com during business hours for live onboarding assistance.",
       },
       {
         title: "Direct Instagram messaging",
@@ -396,11 +396,11 @@ export default function HelpCentrePage() {
 
             <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
               <a
-                href="tel:+919391354003"
+                href="mailto:support@visroslot.com"
                 className="px-5 py-2.5 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 hover:text-[#C49A46] text-xs font-semibold flex items-center gap-2 transition-colors shadow-xs"
               >
                 <Phone className="w-4 h-4 text-[#C49A46]" />
-                <span>+91 93913 54003</span>
+                <span>support@visroslot.com</span>
               </a>
               <a
                 href="https://www.instagram.com/visroslot?rpxt=dGNmc2E4eGR5c3J0"

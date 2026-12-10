@@ -37,7 +37,7 @@ export default function HowItWorksPage() {
               <ArrowRight className="w-4 h-4" />
             </Link>
             <a
-              href="tel:+919391354003"
+              href="mailto:support@visroslot.com"
               className="px-6 py-3 rounded-md text-sm font-semibold text-[#10251D] dark:text-[#FFFFFF] bg-white dark:bg-[#043D2E] border border-[#D8DED8] dark:border-[#D8DED8]/20 hover:bg-[#F7F6F0] transition-all flex items-center gap-2"
             >
               <Phone className="w-4 h-4 text-[#046A38] dark:text-[#9EF6B6]" />

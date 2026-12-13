@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { VISRO_PLANS, calculateUpgradePrice } from "@/lib/subscription/quota";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { addCalendarMonthsIST } from "@/lib/subscription/calendarBilling";
 import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 import {
@@ -661,14 +662,9 @@ export async function POST(req: NextRequest) {
     }
 
     const now = new Date();
-    const paidThroughDate = new Date(now);
-    if (effectiveTrial) {
-      paidThroughDate.setDate(paidThroughDate.getDate() + 7);
-    } else if (isYearly) {
-      paidThroughDate.setDate(paidThroughDate.getDate() + 365);
-    } else {
-      paidThroughDate.setDate(paidThroughDate.getDate() + 30);
-    }
+    const paidThroughDate = effectiveTrial
+      ? new Date(now.getTime() + 7 * 86400_000)
+      : addCalendarMonthsIST(now, isYearly ? 12 : 1);
 
     const nowIso = now.toISOString();
     const paidThroughIso = paidThroughDate.toISOString();

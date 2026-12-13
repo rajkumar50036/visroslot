@@ -92,6 +92,7 @@ export default function FounderProfilePage() {
         name: "Naitik Sharma",
         jobTitle: "Founder & CEO of VISROSLOT",
         url: FOUNDER_CANONICAL_URL,
+        sameAs: ["https://www.instagram.com/share/_qlejTwKG"],
         description: SEO_DESCRIPTION,
         worksFor: {
           "@id": `${CANONICAL_SITE_URL}/#organization`,

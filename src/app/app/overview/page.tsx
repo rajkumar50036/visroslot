@@ -1279,7 +1279,7 @@ export default function OverviewPage() {
                 document.body.removeChild(link);
                 URL.revokeObjectURL(url);
               }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#046A38] hover:bg-[#03542d] text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#046A38] hover:bg-[#03542d] text-white text-xs font-semibold cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               Excel (.csv)
@@ -1314,13 +1314,13 @@ export default function OverviewPage() {
                   logoUrl: business?.logo_url || undefined,
                 });
               }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-navy-700 bg-white dark:bg-navy-900 hover:bg-slate-50 dark:hover:bg-navy-800 text-slate-800 dark:text-slate-100 text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-navy-700 bg-white dark:bg-navy-900 hover:bg-slate-50 dark:hover:bg-navy-800 text-slate-800 dark:text-slate-100 text-xs font-semibold cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               PDF Statement
             </button>
-            <span className="sm:hidden text-xs font-medium text-slate-600 dark:text-slate-300">
-              Download statement from website (visroslot.com)
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Note: Download statement from website (visroslot.com)
             </span>
           </div>
         </div>

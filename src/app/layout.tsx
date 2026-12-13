@@ -41,6 +41,19 @@ export const metadata: Metadata = {
   description:
     "VISROSLOT helps local service businesses manage appointments, online bookings, customer scheduling and business operations with an easy-to-use appointment booking platform.",
   authors: [{ name: "Naitik Sharma" }],
+  keywords: [
+    "Naitik Sharma",
+    "Naitik Sharma Founder",
+    "Naitik Sharma CEO",
+    "VISROSLOT Founder",
+    "Founder of VISROSLOT",
+    "VISROSLOT CEO",
+    "VISROSLOT",
+    "Appointment Booking Software",
+    "Online Appointment Scheduling Software",
+    "Business Automation Software",
+    "SaaS Founder India",
+  ],
   robots: {
     index: true,
     follow: true,

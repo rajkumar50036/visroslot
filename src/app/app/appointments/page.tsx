@@ -1018,6 +1018,54 @@ export default function AppointmentsPage() {
               </div>
             </div>
 
+            {(() => {
+              const phone = String(viewingAppt.customer_phone || "").trim();
+              const email = String(viewingAppt.customer_email || "").trim().toLowerCase();
+              const history = appointments
+                .filter((a) => {
+                  const matchPhone = phone && String(a.customer_phone || "").trim() === phone;
+                  const matchEmail = email && String(a.customer_email || "").trim().toLowerCase() === email;
+                  return matchPhone || matchEmail;
+                })
+                .sort((a, b) => String(b.appointment_date || "").localeCompare(String(a.appointment_date || "")));
+              const completedSpent = history
+                .filter((a) => a.status === "COMPLETED")
+                .reduce((s, a) => s + (Number((a as any).price ?? (a as any).service_price) || 0), 0);
+
+              return (
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200/80 dark:border-navy-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-800 dark:text-slate-200">
+                      Customer History ({history.length} visits)
+                    </span>
+                    <span className="font-mono font-bold text-emerald-700">
+                      Total Spent: ₹{completedSpent.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="max-h-36 overflow-y-auto divide-y divide-slate-200/60 dark:divide-navy-800 text-[11px]">
+                    {history.map((h) => (
+                      <div key={h.id} className="py-1.5 flex items-center justify-between gap-2">
+                        <div className="truncate">
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">
+                            {h.appointment_date}
+                          </span>{" "}
+                          <span className="text-slate-500">• {h.service_name}</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-navy-800 font-mono text-[10px]">
+                            {h.status}
+                          </span>
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">
+                            ₹{(Number((h as any).price ?? (h as any).service_price) || 0).toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             {viewingAppt.customer_notes && (
               <div className="p-3 rounded-xl bg-[#F7F5F0] dark:bg-navy-950 text-xs text-slate-600 dark:text-slate-300">
                 <strong>Client Note:</strong> {viewingAppt.customer_notes}

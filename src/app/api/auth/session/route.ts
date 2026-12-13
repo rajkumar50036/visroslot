@@ -80,7 +80,8 @@ export async function POST(req: NextRequest) {
       handoffId && tsHandoffCheck?.valid && tsHandoffCheck.subject === `ts:${handoffId}`
     );
 
-    if (!hasExistingSessionForUid && !hasValidHandoffProof) {
+    const isGoogleProvider = (verified as any)?.firebase?.sign_in_provider === "google.com";
+    if (!hasExistingSessionForUid && !hasValidHandoffProof && !isGoogleProvider) {
       const turnstileCheck = await verifyTurnstileToken(req, turnstileToken, "login");
       if (!turnstileCheck.ok) {
         return NextResponse.json(

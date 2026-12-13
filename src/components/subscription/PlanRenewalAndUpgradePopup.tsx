@@ -51,7 +51,7 @@ export function PlanRenewalAndUpgradePopup() {
         //    - If Day 8 arrived (trial ended) and AutoPay is ON: sync-mandate verifies Razorpay deduction & unlocks plan features; only show renew popup if paused/unpaid.
         //    - If AutoPay is OFF and Day 8 arrived (trial ended / paused): SHOW Day 8 renew popup to choose Starter (₹499) vs Premium (₹999) by features.
         const isTrialContext = Boolean(ent.isTrial || biz?.is_trial === true || sub?.is_trial === true);
-        if (isTrialContext && !ent.isActive) {
+        if (!ent.isActive && (isTrialContext || ent.isExpired || biz?.publicBookingStatus === "PAUSED")) {
           const expIso = ent.validThrough || biz?.trial_ends_at || biz?.subscription_expires_at || sub?.trialEndAt;
           const expMs = expIso ? new Date(expIso).getTime() : NaN;
           const remainingMs = Number.isFinite(expMs) ? expMs - Date.now() : 0;

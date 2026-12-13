@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -36,10 +37,22 @@ import { Business, Service, CustomerAppointmentSummary } from "@/types/database"
 import { VisroSlotLogo, VisroContactPhone } from "@/components/brand/VisroSlotLogo";
 import { BackNavButton } from "@/components/navigation/BackNavButton";
 import { normalizeGoogleMapsUrl, resolveBusinessDirectionsUrl } from "@/lib/location/googleMaps";
-import { CustomerAiExploreServices } from "@/components/booking/CustomerAiExploreServices";
-import { CustomerAiMyAppointments } from "@/components/booking/CustomerAiMyAppointments";
-import { CustomerAiReschedule } from "@/components/booking/CustomerAiReschedule";
-import { CustomerAiCancel } from "@/components/booking/CustomerAiCancel";
+const CustomerAiExploreServices = dynamic(
+  () => import("@/components/booking/CustomerAiExploreServices").then((m) => m.CustomerAiExploreServices),
+  { ssr: false }
+);
+const CustomerAiMyAppointments = dynamic(
+  () => import("@/components/booking/CustomerAiMyAppointments").then((m) => m.CustomerAiMyAppointments),
+  { ssr: false }
+);
+const CustomerAiReschedule = dynamic(
+  () => import("@/components/booking/CustomerAiReschedule").then((m) => m.CustomerAiReschedule),
+  { ssr: false }
+);
+const CustomerAiCancel = dynamic(
+  () => import("@/components/booking/CustomerAiCancel").then((m) => m.CustomerAiCancel),
+  { ssr: false }
+);
 import { LoadingText } from "@/components/ui/LoadingText";
 import { getZonedNowParts, resolveBusinessTimezone } from "@/lib/booking/slotCapacity";
 import { useRandomExample } from "@/lib/examplePlaceholders";

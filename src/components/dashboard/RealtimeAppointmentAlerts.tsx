@@ -121,6 +121,14 @@ export function RealtimeAppointmentAlerts({ businessId }: RealtimeAlertProps) {
     [startAlarmLoop]
   );
 
+  // Automatically request notification permission by default when owner opens dashboard
+  useEffect(() => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
+  }, []);
+
   // Pre-unlock shared Web AudioContext on user interaction anywhere in dashboard
   useEffect(() => {
     if (typeof window === "undefined") return;

@@ -81,6 +81,7 @@ const RADIUS_PRESETS = [
   { label: "Within 3 km", value: 3 },
   { label: "Within 5 km", value: 5 },
   { label: "Within 10 km", value: 10 },
+  { label: "All India", value: -1 },
 ];
 
 function readGrantedFlag(): boolean {

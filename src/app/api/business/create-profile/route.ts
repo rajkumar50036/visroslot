@@ -40,6 +40,8 @@ const CreateProfileSchema = z.object({
     }),
   email: z.string().email().optional().or(z.literal("")),
   address: z.string().max(300).optional().default(""),
+  area: z.string().max(160).optional(),
+  district: z.string().max(160).optional(),
   googleMapsUrl: z.string().max(1000).optional().nullable(),
   latitude: z.number().min(-90).max(90).optional().nullable(),
   longitude: z.number().min(-180).max(180).optional().nullable(),
@@ -48,6 +50,7 @@ const CreateProfileSchema = z.object({
   postalCode: z.string().max(12).optional(),
   postal_code: z.string().max(12).optional(),
   country: z.string().default("India"),
+  discoveryEnabled: z.boolean().optional(),
   website: z.string().optional(),
   description: z.string().min(3, "Description must be at least 3 characters").max(1000),
   logoUrl: z.string().optional().nullable(),
@@ -265,15 +268,19 @@ export async function POST(req: NextRequest) {
       : null;
     const isExplicitVerified = Boolean(finalCoords);
 
+    let areaClean = validated.area?.trim() || "";
     let cityClean = validated.city?.trim() || "";
+    let districtClean = validated.district?.trim() || "";
     let stateClean = validated.state?.trim() || "";
     let postalClean = (validated.postalCode || validated.postal_code || "").trim();
 
-    // When owner provided GPS or Google Maps link without typing full City/State/PIN, fill via reverse geocoding
-    if (finalCoords && (!cityClean || !postalClean || !stateClean || finalAddress === "View on Google Maps" || finalAddress === "India")) {
+    // When owner provided Google Maps link without full manual fields, fill via reverse geocoding
+    if (finalCoords && (!areaClean || !cityClean || !districtClean || !postalClean || !stateClean || finalAddress === "View on Google Maps" || finalAddress === "India")) {
       const rev = await reverseGeocodeCoordinatesServer(finalCoords.latitude, finalCoords.longitude).catch(() => null);
       if (rev) {
+        if (!areaClean && rev.area) areaClean = rev.area;
         if (!cityClean && rev.city) cityClean = rev.city;
+        if (!districtClean && rev.district) districtClean = rev.district;
         if (!stateClean && rev.state) stateClean = rev.state;
         if (!postalClean && rev.postalCode) postalClean = rev.postalCode;
         if ((finalAddress === "View on Google Maps" || finalAddress === "India") && (rev.area || rev.city)) {
@@ -284,12 +291,22 @@ export async function POST(req: NextRequest) {
 
     if (!finalCoords) {
       finalCoords = await resolveOrGeocodeBusinessCoordinates({
-        address: finalAddress,
+        address: [finalAddress, areaClean, districtClean].filter(Boolean).join(", "),
         city: cityClean,
         state: stateClean,
         postal_code: postalClean,
         google_maps_url: normalizedMapUrl,
       });
+      if (finalCoords && (!areaClean || !districtClean || !stateClean || !postalClean || !cityClean)) {
+        const rev = await reverseGeocodeCoordinatesServer(finalCoords.latitude, finalCoords.longitude).catch(() => null);
+        if (rev) {
+          if (!areaClean && rev.area) areaClean = rev.area;
+          if (!cityClean && rev.city) cityClean = rev.city;
+          if (!districtClean && rev.district) districtClean = rev.district;
+          if (!stateClean && rev.state) stateClean = rev.state;
+          if (!postalClean && rev.postalCode) postalClean = rev.postalCode;
+        }
+      }
     }
 
     // Check if user already has an existing business doc to update or create new
@@ -304,7 +321,9 @@ export async function POST(req: NextRequest) {
       phone: validated.phone.trim(),
       email: validated.email ? validated.email.trim() : userEmail,
       address: finalAddress,
+      area: areaClean || null,
       city: cityClean,
+      district: districtClean || null,
       state: stateClean,
       postal_code: postalClean || null,
       country: validated.country?.trim() || "India",
@@ -340,7 +359,12 @@ export async function POST(req: NextRequest) {
       subscriptionStatus: activeStatus,
       is_unlimited: isUnlimited,
       is_active: true,
-      discovery_enabled: Boolean(rawBody?.discoveryEnabled ?? rawBody?.discovery_enabled ?? true),
+      discovery_enabled:
+        validated.discoveryEnabled !== undefined
+          ? validated.discoveryEnabled
+          : rawBody?.discovery_enabled !== undefined
+          ? Boolean(rawBody.discovery_enabled)
+          : true,
       verification_status: isOwner ? "approved" : "pending",
       public_profile_status: "approved",
       searchable_service_categories: buildSearchableCategories(validated.category, []),
@@ -516,6 +540,14 @@ export async function POST(req: NextRequest) {
       slug: cleanSlug,
       bookingUrl,
       publicBookingStatus: "ACTIVE",
+      location: {
+        address: finalAddress,
+        area: areaClean,
+        city: cityClean,
+        district: districtClean,
+        state: stateClean,
+        postalCode: postalClean,
+      },
       message: "Business profile created successfully. Booking link unlocked!",
     });
   } catch (err: any) {

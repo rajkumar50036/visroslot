@@ -480,12 +480,18 @@ export async function resolveOrGeocodeBusinessCoordinates(
   if (!found && postal && business.city) {
     found = await fetchNominatimOnce([postal, business.city, business.state, "India"].filter(Boolean).join(", "), "in");
   }
+  if (!found && /^\d{6}$/.test(postal)) {
+    found = await fetchNominatimOnce(`${postal}, India`, "in");
+  }
   if (!found && (business.city || business.address)) {
     const cityFallback = [business.address, business.city, "India"]
       .map((p) => String(p || "").trim())
       .filter(Boolean)
       .join(", ");
     found = await fetchNominatimOnce(cityFallback, "in");
+  }
+  if (!found && business.city) {
+    found = await fetchNominatimOnce([business.city, business.state, "India"].filter(Boolean).join(", "), "in");
   }
 
   cache.set(cacheKey, found);
@@ -512,10 +518,12 @@ export function haversineDistanceKm(
 export function formatBusinessFullAddress(business: Record<string, any>): string {
   const parts = [
     business.address || business.location?.address,
+    business.area || business.location?.area,
     business.landmark,
     business.city || business.location?.city,
+    business.district || business.location?.district,
     business.state || business.location?.state,
-    business.postal_code || business.location?.postalCode,
+    business.postal_code || business.pincode || business.location?.postalCode,
   ]
     .map((p) => String(p || "").trim())
     .filter(Boolean);

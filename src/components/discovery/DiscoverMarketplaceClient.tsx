@@ -150,11 +150,18 @@ function DiscoverMarketplaceInner({
         sp.set("q", activeQuery.trim());
         sp.set("service", activeQuery.trim());
       }
+      if (location.postalCode) sp.set("postalCode", location.postalCode);
+      if (location.area) sp.set("area", location.area);
+      if (location.city) sp.set("city", location.city);
+      if (location.district) sp.set("district", location.district);
+      if (location.state) sp.set("state", location.state);
       if (location.lat !== null && location.lng !== null) {
         sp.set("lat", String(location.lat));
         sp.set("lng", String(location.lng));
       }
-      if (location.lat !== null && location.lng !== null && radiusKm !== null && radiusKm > 0) {
+      if (radiusKm === -1) {
+        sp.set("allIndia", "1");
+      } else if (location.lat !== null && location.lng !== null && radiusKm !== null && radiusKm > 0) {
         sp.set("radiusKm", String(radiusKm));
       } else if (location.lat !== null && location.lng !== null && radiusKm === null) {
         sp.set("autoExpand", "1");
@@ -172,6 +179,11 @@ function DiscoverMarketplaceInner({
       activeQuery,
       location.lat,
       location.lng,
+      location.postalCode,
+      location.area,
+      location.city,
+      location.district,
+      location.state,
       radiusKm,
       sort,
       verifiedOnly,
@@ -679,7 +691,7 @@ function DiscoverMarketplaceInner({
                   ) : stores.length === 0 ? (
                     <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-10 text-center space-y-4">
                       <h2 className="font-display text-lg sm:text-xl font-bold text-[#202923] dark:text-white">
-                        No matching businesses are currently available near your location.
+                        No matching businesses found near your current location.
                       </h2>
                       <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD] max-w-lg mx-auto">
                         No registered VISROSLOT businesses matching your search were found
@@ -716,13 +728,13 @@ function DiscoverMarketplaceInner({
                             setSearchInput("");
                             setActiveQuery("");
                             setMaxPrice("");
-                            setRadiusKm(null);
+                            setRadiusKm(-1);
                             setVerifiedOnly(false);
                             setAvailableOnly(false);
                           }}
                           className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold cursor-pointer"
                         >
-                          Expand Distance &amp; Reset Filters
+                          Browse All India Stores
                         </button>
                       </div>
                       {areaAlertMsg && (
@@ -737,7 +749,8 @@ function DiscoverMarketplaceInner({
                         <span>
                           Showing <strong className="text-[#202923] dark:text-white">{stores.length}</strong> of{" "}
                           <strong className="text-[#202923] dark:text-white">{totalMatching}</strong> registered VISROSLOT store
-                          {totalMatching === 1 ? "" : "s"} near {location.label}
+                          {totalMatching === 1 ? "" : "s"}{" "}
+                          {radiusKm === -1 ? "across India" : `near ${location.label}`}
                         </span>
                       </div>
 
@@ -797,10 +810,14 @@ function DiscoverMarketplaceInner({
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="font-semibold text-sm truncate">{s.name}</span>
-                                  <span className="font-mono text-xs font-bold text-[#046A38] dark:text-[#9EF6B6]">
-                                    {s.currencySymbol}
-                                    {s.matchedService.price}
-                                  </span>
+                                  {s.services.length > 0 && s.matchedService.price >= 0 ? (
+                                    <span className="font-mono text-xs font-bold text-[#046A38] dark:text-[#9EF6B6]">
+                                      {s.currencySymbol}
+                                      {s.matchedService.price}
+                                    </span>
+                                  ) : (
+                                    <span className="font-mono text-[10px] text-[#66736A]">New</span>
+                                  )}
                                 </div>
                                 <p className="text-[11px] text-[#66736A] dark:text-[#A6B5AD] truncate mt-0.5">
                                   {s.matchedService.name} • {s.address}

@@ -183,14 +183,18 @@ export default function SettingsPage() {
 
   // Tab 2: Business Location & Public Discovery
   const [locationMode, setLocationMode] = useState<"manual" | "map_link">("manual");
-  const [discoveryEnabled, setDiscoveryEnabled] = useState<boolean>(false);
+  const [discoveryEnabled, setDiscoveryEnabled] = useState<boolean>(true);
   const [verificationStatus, setVerificationStatus] = useState<string>("pending");
   const [publicProfileStatus, setPublicProfileStatus] = useState<string>("pending");
+  const [resolvedLocationPreview, setResolvedLocationPreview] = useState<string | null>(null);
+  const [verifyingLocation, setVerifyingLocation] = useState(false);
   const [locForm, setLocForm] = useState({
     google_maps_url: "",
     address: "",
+    area: "",
     landmark: "",
     city: "",
+    district: "",
     state: "",
     postal_code: "",
     country: "India",
@@ -299,15 +303,30 @@ export default function SettingsPage() {
             setLocForm({
               google_maps_url: savedMapsUrl,
               address: bus.address || "",
+              area: (bus as any).area || "",
               landmark: (bus as any).landmark || "",
               city: bus.city || "",
+              district: (bus as any).district || "",
               state: (bus as any).state || "",
               postal_code: (bus as any).postal_code || (bus as any).pincode || "",
               country: bus.country || "India",
               latitude: (bus as any).latitude ? String((bus as any).latitude) : "",
               longitude: (bus as any).longitude ? String((bus as any).longitude) : "",
             });
-            setDiscoveryEnabled((bus as any).discovery_enabled === true);
+            const formattedLoaded = [
+              bus.address,
+              (bus as any).area,
+              bus.city,
+              (bus as any).district,
+              (bus as any).state,
+              (bus as any).postal_code || (bus as any).pincode,
+            ]
+              .filter(Boolean)
+              .join(", ");
+            if (formattedLoaded && ((bus as any).coordinate_verified === true || savedMapsUrl)) {
+              setResolvedLocationPreview(formattedLoaded);
+            }
+            setDiscoveryEnabled((bus as any).discovery_enabled !== false);
             setVerificationStatus(String((bus as any).verification_status || "pending").toLowerCase());
             setPublicProfileStatus(String((bus as any).public_profile_status || "pending").toLowerCase());
 
@@ -529,10 +548,18 @@ export default function SettingsPage() {
         }
       }
 
-      if (!normalizedMapUrl && !locForm.address.trim() && !locForm.city.trim()) {
+      if (locationMode === "map_link" && !normalizedMapUrl) {
         setFeedback({
           type: "error",
-          message: "Please add a Google Maps link or enter your business address/city manually.",
+          message: "Please paste a valid Google Maps link or switch to Enter Manually.",
+        });
+        setSaving(false);
+        return;
+      }
+      if (locationMode === "manual" && !locForm.address.trim() && !locForm.city.trim()) {
+        setFeedback({
+          type: "error",
+          message: "Please enter your business street address and city.",
         });
         setSaving(false);
         return;
@@ -559,26 +586,25 @@ export default function SettingsPage() {
         logo_url: bizForm.logo_url,
         logoUrl: null,
 
-        google_maps_url: normalizedMapUrl,
-        googleMapsUrl: normalizedMapUrl,
+        google_maps_url: locationMode === "map_link" ? normalizedMapUrl : null,
+        googleMapsUrl: locationMode === "map_link" ? normalizedMapUrl : null,
         address: locForm.address.trim() || extractedHint || "",
+        area: locForm.area.trim(),
         landmark: locForm.landmark.trim(),
         city: locForm.city.trim(),
+        district: locForm.district.trim(),
         state: locForm.state.trim(),
         postal_code: locForm.postal_code.trim(),
         country: locForm.country.trim(),
-        latitude: latNum,
-        longitude: lngNum,
-        coordinate_verified: Boolean(
-          (latNum !== null && lngNum !== null) ||
-            (normalizedMapUrl && parseGoogleMapsCoords(normalizedMapUrl))
-        ),
-        coordinate_source:
-          latNum !== null && lngNum !== null
-            ? "owner_gps"
-            : normalizedMapUrl && parseGoogleMapsCoords(normalizedMapUrl)
-            ? "google_maps_pin"
-            : "missing",
+        ...(latNum !== null && lngNum !== null
+          ? {
+              latitude: latNum,
+              longitude: lngNum,
+              coordinate_verified: true,
+              coordinate_source:
+                locationMode === "map_link" ? "google_maps_pin" : "address_geocode",
+            }
+          : {}),
         discovery_enabled: discoveryEnabled,
 
         slot_interval_minutes: rulesForm.slot_interval_minutes,
@@ -623,7 +649,9 @@ export default function SettingsPage() {
           setLocForm((prev) => ({
             ...prev,
             address: patchJson.updates.address ?? prev.address,
+            area: patchJson.updates.area ?? prev.area,
             city: patchJson.updates.city ?? prev.city,
+            district: patchJson.updates.district ?? prev.district,
             state: patchJson.updates.state ?? prev.state,
             postal_code: patchJson.updates.postal_code ?? prev.postal_code,
             latitude:
@@ -635,6 +663,19 @@ export default function SettingsPage() {
                 ? String(patchJson.updates.longitude)
                 : prev.longitude,
           }));
+          const savedAddr = [
+            patchJson.updates.address ?? locForm.address,
+            patchJson.updates.area ?? locForm.area,
+            patchJson.updates.city ?? locForm.city,
+            patchJson.updates.district ?? locForm.district,
+            patchJson.updates.state ?? locForm.state,
+            patchJson.updates.postal_code ?? locForm.postal_code,
+          ]
+            .filter(Boolean)
+            .join(", ");
+          if (savedAddr && patchJson.updates.coordinate_verified) {
+            setResolvedLocationPreview(savedAddr);
+          }
         }
       } catch {
         try {
@@ -683,44 +724,100 @@ export default function SettingsPage() {
   const currentDisplayLogo = previewLogo || bizForm.logo_url;
   const currentDisplayOwnerPhoto = previewOwnerPhoto || ownerForm.photoURL;
 
+  const handleVerifyManualAddress = async () => {
+    if (verifyingLocation) return;
+    if (!locForm.address.trim() && !locForm.area.trim() && !locForm.city.trim() && !locForm.postal_code.trim()) {
+      setFeedback({ type: "error", message: "Enter street, area, PIN code, or city first." });
+      return;
+    }
+    setVerifyingLocation(true);
+    setFeedback(null);
+    try {
+      const res = await authFetch("/api/business/resolve-maps-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "manual",
+          address: locForm.address.trim(),
+          area: locForm.area.trim(),
+          postalCode: locForm.postal_code.trim(),
+          city: locForm.city.trim(),
+          district: locForm.district.trim(),
+          state: locForm.state.trim(),
+          country: locForm.country.trim() || "India",
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.verified && data?.coords) {
+        setLocForm((prev) => ({
+          ...prev,
+          latitude: String(data.coords.latitude),
+          longitude: String(data.coords.longitude),
+          area: prev.area.trim() || data.area || "",
+          city: prev.city.trim() || data.city || "",
+          district: prev.district.trim() || data.district || "",
+          state: prev.state.trim() || data.state || "",
+          postal_code: prev.postal_code.trim() || data.postalCode || "",
+        }));
+        setResolvedLocationPreview(data.formattedAddress || "Verified address confirmed");
+        setFeedback({ type: "success", message: "Address verified! Click Save Settings to apply." });
+      } else {
+        setResolvedLocationPreview(null);
+        setFeedback({
+          type: "error",
+          message:
+            data?.message || "Could not verify this address. Check street, area, PIN code, and city.",
+        });
+      }
+    } catch {
+      setFeedback({ type: "error", message: "Unable to verify address right now." });
+    } finally {
+      setVerifyingLocation(false);
+    }
+  };
+
   const handleGoogleMapsUrlChange = (rawVal: string) => {
     const parsedCoords = parseGoogleMapsCoords(rawVal);
     const placeHint = extractPlaceHintFromGoogleMapsUrl(rawVal);
+    setResolvedLocationPreview(placeHint || null);
     setLocForm((prev) => ({
       ...prev,
       google_maps_url: rawVal,
-      ...(parsedCoords
-        ? {
-            latitude: String(parsedCoords.latitude),
-            longitude: String(parsedCoords.longitude),
-          }
-        : {}),
+      latitude: parsedCoords ? String(parsedCoords.latitude) : "",
+      longitude: parsedCoords ? String(parsedCoords.longitude) : "",
       ...(placeHint && !prev.address.trim() ? { address: placeHint } : {}),
     }));
 
-    if (rawVal.trim() && isValidGoogleMapsUrl(rawVal) && !parsedCoords) {
+    if (rawVal.trim() && isValidGoogleMapsUrl(rawVal)) {
+      setVerifyingLocation(true);
       authFetch("/api/business/resolve-maps-link", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: rawVal.trim() }),
+        body: JSON.stringify({ mode: "map_link", url: rawVal.trim() }),
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
-          if (!d?.coords) return;
+          if (!d) return;
+          if (d.formattedAddress) setResolvedLocationPreview(d.formattedAddress);
+          if (!d.coords) return;
           setLocForm((prev) => {
             if (prev.google_maps_url.trim() !== rawVal.trim()) return prev;
             return {
               ...prev,
               latitude: String(d.coords.latitude),
               longitude: String(d.coords.longitude),
-              address: prev.address.trim() || d.address || "",
-              city: prev.city.trim() || d.city || "",
-              state: prev.state.trim() || d.state || "",
-              postal_code: prev.postal_code.trim() || d.postalCode || "",
+              address: d.address || prev.address,
+              area: d.area || prev.area,
+              city: d.city || prev.city,
+              district: d.district || prev.district,
+              state: d.state || prev.state,
+              postal_code: d.postalCode || prev.postal_code,
+              country: d.country || prev.country,
             };
           });
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => setVerifyingLocation(false));
     }
   };
 
@@ -1131,18 +1228,11 @@ export default function SettingsPage() {
                 <div className="inline-flex rounded-xl bg-slate-100 dark:bg-navy-950 p-1 border border-slate-200 dark:border-navy-700">
                   <button
                     type="button"
-                    onClick={() => setLocationMode("manual")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-                      locationMode === "manual"
-                        ? "bg-white dark:bg-navy-800 text-slate-900 dark:text-white shadow-xs"
-                        : "text-slate-500 dark:text-slate-400"
-                    }`}
-                  >
-                    Enter Manually
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLocationMode("map_link")}
+                    onClick={() => {
+                      setLocationMode("map_link");
+                      setResolvedLocationPreview(null);
+                      setLocForm((prev) => ({ ...prev, latitude: "", longitude: "" }));
+                    }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                       locationMode === "map_link"
                         ? "bg-white dark:bg-navy-800 text-slate-900 dark:text-white shadow-xs"
@@ -1151,189 +1241,217 @@ export default function SettingsPage() {
                   >
                     Google Maps Link
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocationMode("manual");
+                      setResolvedLocationPreview(null);
+                      setLocForm((prev) => ({
+                        ...prev,
+                        google_maps_url: "",
+                        latitude: "",
+                        longitude: "",
+                      }));
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                      locationMode === "manual"
+                        ? "bg-white dark:bg-navy-800 text-slate-900 dark:text-white shadow-xs"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    Enter Manually
+                  </button>
                 </div>
               </div>
             </div>
 
-            {locationMode === "map_link" && (
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 space-y-2">
-                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold">
-                  Google Maps Share / Place Link
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://maps.app.goo.gl/... or https://www.google.com/maps/place/..."
-                  value={locForm.google_maps_url}
-                  onChange={(e) => handleGoogleMapsUrlChange(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-xl"
-                />
-                {locForm.google_maps_url.trim() ? (
-                  isValidGoogleMapsUrl(locForm.google_maps_url) ? (
-                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {parseGoogleMapsCoords(locForm.google_maps_url)
-                          ? "Google Maps link verified and GPS coordinates extracted automatically."
-                          : "Google Maps link attached — customer 'Directions' buttons will open this exact Google Maps pin."}
-                      </span>
+            {locationMode === "map_link" ? (
+              <div className="space-y-4">
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 space-y-2.5">
+                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold">
+                    Google Maps Share / Place Link
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    placeholder="https://maps.app.goo.gl/... or https://www.google.com/maps/place/..."
+                    value={locForm.google_maps_url}
+                    onChange={(e) => handleGoogleMapsUrlChange(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-xs bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-xl"
+                  />
+                  {verifyingLocation ? (
+                    <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Resolving business location from Google Maps link...</span>
                     </p>
+                  ) : locForm.google_maps_url.trim() ? (
+                    isValidGoogleMapsUrl(locForm.google_maps_url) ? (
+                      <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {resolvedLocationPreview
+                            ? `Confirmed Location: ${resolvedLocationPreview}`
+                            : "Google Maps link verified — address will be stored automatically on save."}
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
+                        Please paste a valid Google Maps link (maps.app.goo.gl or google.com/maps/...).
+                      </p>
+                    )
                   ) : (
-                    <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
-                      Please paste a valid Google Maps link (maps.app.goo.gl or google.com/maps/...).
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Open Google Maps → tap Share → Copy Link and paste here. Coordinates are verified internally and never shown publicly.
                     </p>
-                  )
-                ) : (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Open Google Maps → tap Share → Copy Link and paste here. You can also optionally fill your street address/city below.
-                  </p>
-                )}
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
+                    Building / Shop / Street
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Building no., shop, street"
+                    value={locForm.address}
+                    onChange={(e) => {
+                      setResolvedLocationPreview(null);
+                      setLocForm({ ...locForm, address: e.target.value, latitude: "", longitude: "" });
+                    }}
+                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
+                    Area / Locality
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. H.B. Colony, Madhapur"
+                    value={locForm.area}
+                    onChange={(e) => {
+                      setResolvedLocationPreview(null);
+                      setLocForm({ ...locForm, area: e.target.value, latitude: "", longitude: "" });
+                    }}
+                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
+                    Postal Code / PIN
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="e.g. 500040"
+                    value={locForm.postal_code}
+                    onChange={(e) => {
+                      setResolvedLocationPreview(null);
+                      setLocForm({
+                        ...locForm,
+                        postal_code: e.target.value.replace(/\D/g, "").slice(0, 6),
+                        latitude: "",
+                        longitude: "",
+                      });
+                    }}
+                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
+                    City
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={locForm.city}
+                    onChange={(e) => {
+                      setResolvedLocationPreview(null);
+                      setLocForm({ ...locForm, city: e.target.value, latitude: "", longitude: "" });
+                    }}
+                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
+                    District
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Hyderabad, Medchal–Malkajgiri"
+                    value={locForm.district}
+                    onChange={(e) => {
+                      setResolvedLocationPreview(null);
+                      setLocForm({ ...locForm, district: e.target.value, latitude: "", longitude: "" });
+                    }}
+                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
+                    State / Province
+                  </label>
+                  <input
+                    type="text"
+                    value={locForm.state}
+                    onChange={(e) => {
+                      setResolvedLocationPreview(null);
+                      setLocForm({ ...locForm, state: e.target.value, latitude: "", longitude: "" });
+                    }}
+                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
+                    Country
+                  </label>
+                  <input
+                    type="text"
+                    value={locForm.country}
+                    onChange={(e) => {
+                      setResolvedLocationPreview(null);
+                      setLocForm({ ...locForm, country: e.target.value, latitude: "", longitude: "" });
+                    }}
+                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
+                  />
+                </div>
+
+                <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleVerifyManualAddress}
+                    disabled={verifyingLocation}
+                    className="px-4 py-2 rounded-xl border border-[#046A38] text-[#046A38] dark:text-[#9EF6B6] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#DDF3E5]/40 cursor-pointer disabled:opacity-60"
+                  >
+                    {verifyingLocation ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MapPin className="w-3.5 h-3.5" />}
+                    <span>{verifyingLocation ? "Verifying Address..." : "Confirm & Verify Address"}</span>
+                  </button>
+                  {resolvedLocationPreview && (
+                    <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium inline-flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Confirmed: {resolvedLocationPreview}</span>
+                    </span>
+                  )}
+                </div>
               </div>
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {locationMode === "manual" && (
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                    Google Maps Link (Optional — or enter address manually below)
-                  </label>
-                  <input
-                    type="url"
-                    placeholder="https://maps.app.goo.gl/... or https://www.google.com/maps/place/..."
-                    value={locForm.google_maps_url}
-                    onChange={(e) => handleGoogleMapsUrlChange(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
-                  />
-                </div>
-              )}
-
-              <div className="md:col-span-2">
-                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  Full Street Address {locForm.google_maps_url.trim() ? "(Optional)" : "" }
-                </label>
-                <input
-                  type="text"
-                  required={!locForm.google_maps_url.trim()}
-                  placeholder="Shop/Suite No, Street, Road"
-                  value={locForm.address}
-                  onChange={(e) => setLocForm({ ...locForm, address: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  Landmark (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="Near Metro Station / Mall"
-                  value={locForm.landmark}
-                  onChange={(e) => setLocForm({ ...locForm, landmark: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  City {locForm.google_maps_url.trim() ? "(Optional)" : "" }
-                </label>
-                <input
-                  type="text"
-                  required={!locForm.google_maps_url.trim()}
-                  value={locForm.city}
-                  onChange={(e) => setLocForm({ ...locForm, city: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  State / Province
-                </label>
-                <input
-                  type="text"
-                  value={locForm.state}
-                  onChange={(e) => setLocForm({ ...locForm, state: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  Postal Code / PIN
-                </label>
-                <input
-                  type="text"
-                  value={locForm.postal_code}
-                  onChange={(e) => setLocForm({ ...locForm, postal_code: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  Latitude (for Nearby Distance)
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  placeholder="e.g. 17.3850"
-                  value={locForm.latitude}
-                  onChange={(e) => setLocForm({ ...locForm, latitude: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                  Longitude (for Nearby Distance)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    step="any"
-                    placeholder="e.g. 78.4867"
-                    value={locForm.longitude}
-                    onChange={(e) => setLocForm({ ...locForm, longitude: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (typeof navigator !== "undefined" && navigator.geolocation) {
-                        navigator.geolocation.getCurrentPosition(
-                          (pos) => {
-                            setLocForm((prev) => ({
-                              ...prev,
-                              latitude: pos.coords.latitude.toFixed(6),
-                              longitude: pos.coords.longitude.toFixed(6),
-                            }));
-                            setFeedback({
-                              type: "success",
-                              message: "Store GPS coordinates filled. Click Save Settings to apply.",
-                            });
-                          },
-                          () => {
-                            setFeedback({
-                              type: "error",
-                              message: "Unable to access GPS. Enter latitude/longitude or paste a Google Maps link.",
-                            });
-                          }
-                        );
-                      }
-                    }}
-                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-navy-700 text-[11px] font-semibold shrink-0 hover:bg-slate-100 dark:hover:bg-navy-800 cursor-pointer"
-                  >
-                    Use GPS
-                  </button>
-                </div>
-              </div>
-
               <div className="md:col-span-2 p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-bold text-slate-900 dark:text-white">
-                      Public Discovery Marketplace (/discover)
+                      Show My Business in Nearby Discovery
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-mono uppercase font-semibold ${
@@ -1351,7 +1469,7 @@ export default function SettingsPage() {
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    When enabled (and your public profile is approved with valid coordinates), customers searching nearby stores on VISROSLOT can discover and book your services.
+                    ON: Eligible customers can discover your business when at least one active service and confirmed address exist. OFF: Hides from Discovery while keeping your direct booking link active.
                   </p>
                 </div>
 
@@ -1362,7 +1480,7 @@ export default function SettingsPage() {
                     onChange={(e) => setDiscoveryEnabled(e.target.checked)}
                     className="w-4 h-4 accent-[#046A38] rounded"
                   />
-                  <span>Enable Discovery</span>
+                  <span>{discoveryEnabled ? "ON" : "OFF"}</span>
                 </label>
               </div>
             </div>

@@ -74,6 +74,7 @@ export default function OverviewPage() {
   const [storeQrDataUrl, setStoreQrDataUrl] = useState<string>("");
   const [downloadingQr, setDownloadingQr] = useState(false);
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [savingDiscoveryToggle, setSavingDiscoveryToggle] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [liveTime, setLiveTime] = useState<Date>(() => new Date());
 
@@ -711,6 +712,37 @@ export default function OverviewPage() {
     }
   };
 
+  const handleToggleNearbyDiscovery = async () => {
+    if (!business?.id || savingDiscoveryToggle) return;
+    const currentlyEnabled = (business as any).discovery_enabled !== false;
+    const nextEnabled = !currentlyEnabled;
+    setSavingDiscoveryToggle(true);
+    try {
+      const res = await authFetch("/api/business/context", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessId: business.id,
+          updates: { discovery_enabled: nextEnabled },
+        }),
+      }).catch(() => null);
+      if (!res || !res.ok) {
+        const { db } = getFirebaseClient();
+        if (db) {
+          await updateDoc(doc(db, "businesses", business.id), {
+            discovery_enabled: nextEnabled,
+            updated_at: new Date().toISOString(),
+          });
+        }
+      }
+      setBusiness((prev) => (prev ? ({ ...prev, discovery_enabled: nextEnabled } as any) : prev));
+    } catch {
+      // Keep UI unchanged on failure
+    } finally {
+      setSavingDiscoveryToggle(false);
+    }
+  };
+
   const handleStatusUpdate = async (id: string, newStatus: string) => {
     setUpdatingId(id);
     try {
@@ -1040,6 +1072,30 @@ export default function OverviewPage() {
                 </button>
               </div>
             )}
+          </div>
+
+          {/* Show My Business in Nearby Discovery Quick Toggle */}
+          <div className="pt-3 border-t border-slate-100 dark:border-navy-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-xs font-bold text-slate-900 dark:text-white">
+                Show My Business in Nearby Discovery
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-navy-300">
+                {(business as any)?.discovery_enabled !== false
+                  ? "ON — Eligible customers searching in your area can discover and book your store."
+                  : "OFF — Hidden from Nearby Discovery. Your direct booking link remains active."}
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-white shrink-0 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={(business as any)?.discovery_enabled !== false}
+                disabled={savingDiscoveryToggle}
+                onChange={handleToggleNearbyDiscovery}
+                className="w-4 h-4 accent-[#046A38] rounded cursor-pointer"
+              />
+              <span>{(business as any)?.discovery_enabled !== false ? "ON" : "OFF"}</span>
+            </label>
           </div>
         </div>
       ) : (

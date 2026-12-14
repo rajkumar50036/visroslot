@@ -162,8 +162,10 @@ export async function PATCH(req: NextRequest) {
       "google_maps_url",
       "googleMapsUrl",
       "address",
+      "area",
       "landmark",
       "city",
+      "district",
       "state",
       "postal_code",
       "country",
@@ -171,6 +173,7 @@ export async function PATCH(req: NextRequest) {
       "longitude",
       "coordinate_verified",
       "coordinate_source",
+      "servicesCompleted",
       "slot_interval_minutes",
       "buffer_minutes",
       "min_advance_hours",
@@ -224,13 +227,15 @@ export async function PATCH(req: NextRequest) {
       updates.longitude = parsedMapCoords.longitude;
       updates.coordinate_verified = true;
       updates.coordinate_source = "google_maps_pin";
-      if (!updates.city || !updates.postal_code || !updates.state) {
+      if (!updates.area || !updates.city || !updates.district || !updates.postal_code || !updates.state) {
         const rev = await reverseGeocodeCoordinatesServer(
           parsedMapCoords.latitude,
           parsedMapCoords.longitude
         ).catch(() => null);
         if (rev) {
+          if (!updates.area && rev.area) updates.area = rev.area;
           if (!updates.city && rev.city) updates.city = rev.city;
+          if (!updates.district && rev.district) updates.district = rev.district;
           if (!updates.state && rev.state) updates.state = rev.state;
           if (!updates.postal_code && rev.postalCode) updates.postal_code = rev.postalCode;
           if (!updates.address && (rev.area || rev.city)) {
@@ -238,13 +243,24 @@ export async function PATCH(req: NextRequest) {
           }
         }
       }
-    } else if (updates.address || updates.city || updates.postal_code) {
-      const geocoded = await resolveOrGeocodeBusinessCoordinates(updates).catch(() => null);
+    } else if (updates.address || updates.area || updates.city || updates.district || updates.postal_code) {
+      const geocoded = await resolveOrGeocodeBusinessCoordinates({
+        ...updates,
+        address: [updates.address, updates.area, updates.district].filter(Boolean).join(", "),
+      }).catch(() => null);
       if (geocoded) {
         updates.latitude = geocoded.latitude;
         updates.longitude = geocoded.longitude;
-        updates.coordinate_verified = false;
+        updates.coordinate_verified = true;
         updates.coordinate_source = "address_geocode";
+        const rev = await reverseGeocodeCoordinatesServer(geocoded.latitude, geocoded.longitude).catch(() => null);
+        if (rev) {
+          if (!updates.area && rev.area) updates.area = rev.area;
+          if (!updates.city && rev.city) updates.city = rev.city;
+          if (!updates.district && rev.district) updates.district = rev.district;
+          if (!updates.state && rev.state) updates.state = rev.state;
+          if (!updates.postal_code && rev.postalCode) updates.postal_code = rev.postalCode;
+        }
       } else {
         updates.coordinate_verified = false;
         updates.coordinate_source = "unverified_address";

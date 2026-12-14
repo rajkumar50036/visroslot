@@ -28,6 +28,8 @@ import {
   deleteDoc,
 } from "firebase/firestore";
 import { Service, Business } from "@/types/database";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
+import { buildSearchableCategories } from "@/lib/discovery/geo";
 
 export default function ServicesManagementPage() {
   const [services, setServices] = useState<Service[]>([]);
@@ -124,6 +126,40 @@ export default function ServicesManagementPage() {
     setModalOpen(true);
   };
 
+  const syncBusinessServiceCatalog = async (targetBusiness: Business | null) => {
+    const { db } = getFirebaseClient();
+    if (!db || !targetBusiness?.id) return;
+    try {
+      const servSnap = await getDocs(
+        query(collection(db, "services"), where("business_id", "==", targetBusiness.id))
+      );
+      const activeServices = servSnap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as any) }))
+        .filter((s) => s.is_active !== false);
+      const searchableCategories = buildSearchableCategories(
+        String(targetBusiness.category || "Service"),
+        activeServices
+      );
+      const patchUpdates = {
+        searchable_service_categories: searchableCategories,
+        servicesCompleted: activeServices.length > 0,
+      };
+      const res = await authFetch("/api/business/context", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ businessId: targetBusiness.id, updates: patchUpdates }),
+      }).catch(() => null);
+      if (!res || !res.ok) {
+        await updateDoc(doc(db, "businesses", targetBusiness.id), {
+          ...patchUpdates,
+          updated_at: new Date().toISOString(),
+        }).catch(() => {});
+      }
+    } catch {
+      // Non-blocking sync
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formName.trim() || !business?.id) return;
@@ -160,6 +196,7 @@ export default function ServicesManagementPage() {
 
       setModalOpen(false);
       await loadServices();
+      await syncBusinessServiceCatalog(business);
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to save service.");
     } finally {
@@ -174,6 +211,7 @@ export default function ServicesManagementPage() {
     try {
       await deleteDoc(doc(db, "services", id));
       setServices((prev) => prev.filter((s) => s.id !== id));
+      await syncBusinessServiceCatalog(business);
     } catch (e) {
       console.error("Error deleting service:", e);
     }
@@ -191,6 +229,7 @@ export default function ServicesManagementPage() {
       setServices((prev) =>
         prev.map((item) => (item.id === s.id ? { ...item, is_active: nextActive } : item))
       );
+      await syncBusinessServiceCatalog(business);
     } catch (e) {
       console.error("Error toggling active:", e);
     }

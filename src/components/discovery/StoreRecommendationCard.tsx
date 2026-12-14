@@ -117,29 +117,42 @@ export function StoreRecommendationCard({
 
         {/* Matched Service & Real Price */}
         <div className="p-3 rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#E8EDE9] dark:border-[#22322D] flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[11px] uppercase tracking-wider font-mono text-[#66736A] dark:text-[#A6B5AD]">
-              Service
-            </div>
-            <div className="text-sm font-semibold text-[#202923] dark:text-[#F2F4F2] truncate">
-              {store.matchedService.name}
-            </div>
-            <div className="text-[11px] text-[#66736A] dark:text-[#A6B5AD] inline-flex items-center gap-1 mt-0.5">
-              <Clock className="w-3 h-3" />
-              <span>{store.matchedService.duration_minutes} mins</span>
-            </div>
-          </div>
-          <div className="text-right shrink-0">
-            <div className="font-display text-lg font-bold text-[#046A38] dark:text-[#9EF6B6] tabular-nums">
-              {store.currencySymbol}
-              {store.matchedService.price.toLocaleString("en-IN")}
-            </div>
-            {store.services.length > 1 && (
-              <div className="text-[10px] text-[#66736A] dark:text-[#A6B5AD]">
-                +{store.services.length - 1} more service{store.services.length - 1 === 1 ? "" : "s"}
+          {store.services.length > 0 && store.matchedService.price >= 0 ? (
+            <>
+              <div className="min-w-0">
+                <div className="text-[11px] uppercase tracking-wider font-mono text-[#66736A] dark:text-[#A6B5AD]">
+                  Service
+                </div>
+                <div className="text-sm font-semibold text-[#202923] dark:text-[#F2F4F2] truncate">
+                  {store.matchedService.name}
+                </div>
+                <div className="text-[11px] text-[#66736A] dark:text-[#A6B5AD] inline-flex items-center gap-1 mt-0.5">
+                  <Clock className="w-3 h-3" />
+                  <span>{store.matchedService.duration_minutes} mins</span>
+                </div>
               </div>
-            )}
-          </div>
+              <div className="text-right shrink-0">
+                <div className="font-display text-lg font-bold text-[#046A38] dark:text-[#9EF6B6] tabular-nums">
+                  {store.currencySymbol}
+                  {store.matchedService.price.toLocaleString("en-IN")}
+                </div>
+                {store.services.length > 1 && (
+                  <div className="text-[10px] text-[#66736A] dark:text-[#A6B5AD]">
+                    +{store.services.length - 1} more service{store.services.length - 1 === 1 ? "" : "s"}
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="min-w-0">
+              <div className="text-[11px] uppercase tracking-wider font-mono text-[#66736A] dark:text-[#A6B5AD]">
+                Newly Registered Store
+              </div>
+              <div className="text-xs font-medium text-[#202923] dark:text-[#F2F4F2] truncate">
+                {store.category} • View available offerings on booking page
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Confirmed Open/Closed & Next Available Appointment */}

@@ -75,16 +75,20 @@ function CreateBusinessContent() {
   const [slug, setSlug] = useState("");
   const [category, setCategory] = useState("Salon");
   const [phone, setPhone] = useState("");
-  const [locationMode, setLocationMode] = useState<"manual" | "map_link">("manual");
+  const [locationMode, setLocationMode] = useState<"manual" | "map_link">("map_link");
   const [googleMapsUrl, setGoogleMapsUrl] = useState("");
   const [city, setCity] = useState("");
+  const [district, setDistrict] = useState("");
+  const [areaName, setAreaName] = useState("");
   const [stateName, setStateName] = useState("");
   const [postalCode, setPostalCode] = useState("");
+  const [countryName, setCountryName] = useState("India");
   const [address, setAddress] = useState("");
   const [storeLat, setStoreLat] = useState<number | null>(null);
   const [storeLng, setStoreLng] = useState<number | null>(null);
-  const [detectingGps, setDetectingGps] = useState(false);
-  const [gpsStatusMsg, setGpsStatusMsg] = useState<string | null>(null);
+  const [verifyingLocation, setVerifyingLocation] = useState(false);
+  const [locationStatusMsg, setLocationStatusMsg] = useState<string | null>(null);
+  const [discoveryEnabled, setDiscoveryEnabled] = useState(true);
   const [slugChecking, setSlugChecking] = useState(false);
   const [slugAvailable, setSlugAvailable] = useState<boolean | null>(null);
 
@@ -244,13 +248,14 @@ function CreateBusinessContent() {
       return;
     }
 
-    const normalizedMapLink = googleMapsUrl.trim() ? normalizeGoogleMapsUrl(googleMapsUrl) : null;
+    const normalizedMapLink =
+      locationMode === "map_link" && googleMapsUrl.trim() ? normalizeGoogleMapsUrl(googleMapsUrl) : null;
     if (locationMode === "map_link" && !normalizedMapLink) {
       setErrorMsg("Please paste a valid Google Maps link (e.g. https://maps.app.goo.gl/... or https://www.google.com/maps/...).");
       return;
     }
-    if (locationMode === "manual" && !city.trim() && !normalizedMapLink) {
-      setErrorMsg("Please enter your business city or add a Google Maps link.");
+    if (locationMode === "manual" && (!address.trim() || !city.trim())) {
+      setErrorMsg("Please enter your street/building address and city.");
       return;
     }
 
@@ -259,7 +264,7 @@ function CreateBusinessContent() {
     const finalLng = storeLng ?? extractedCoords?.longitude ?? null;
     const hasVerifiedPinCoords = finalLat !== null && finalLng !== null;
     const extractedPlace = normalizedMapLink ? extractPlaceHintFromGoogleMapsUrl(normalizedMapLink) : null;
-    const resolvedAddress = address.trim() || extractedPlace || city.trim() || (normalizedMapLink ? "View on Google Maps" : "India");
+    const resolvedAddress = address.trim() || extractedPlace || areaName.trim() || city.trim() || (normalizedMapLink ? "View on Google Maps" : "India");
 
     setSaving(true);
     try {
@@ -279,13 +284,16 @@ function CreateBusinessContent() {
             phone: cleanDigits,
             email: currentUser?.email,
             address: resolvedAddress,
+            area: areaName.trim(),
             city: city.trim(),
+            district: district.trim(),
             state: stateName.trim(),
             postalCode: postalCode.trim(),
             googleMapsUrl: normalizedMapLink,
             latitude: finalLat,
             longitude: finalLng,
-            country: "India",
+            country: countryName.trim() || "India",
+            discoveryEnabled,
             description: `${name.trim()} online appointment booking via VISROSLOT.`,
             workingHours: "9:00 AM - 7:00 PM (Monday - Saturday)",
             timezone: "Asia/Kolkata",
@@ -296,6 +304,12 @@ function CreateBusinessContent() {
         if (res.ok && data.businessId) {
           resolvedBizId = data.businessId;
           resolvedUrl = data.bookingUrl || resolvedUrl;
+          if (data.location?.address && !address.trim()) setAddress(data.location.address);
+          if (data.location?.area && !areaName.trim()) setAreaName(data.location.area);
+          if (data.location?.city && !city.trim()) setCity(data.location.city);
+          if (data.location?.district && !district.trim()) setDistrict(data.location.district);
+          if (data.location?.state && !stateName.trim()) setStateName(data.location.state);
+          if (data.location?.postalCode && !postalCode.trim()) setPostalCode(data.location.postalCode);
         } else if (data.error === "SLUG_TAKEN") {
           throw new Error(data.message);
         }
@@ -305,7 +319,9 @@ function CreateBusinessContent() {
 
       const { db } = getFirebaseClient();
       const uid = currentUser?.uid;
-      if (db && uid) {
+      // Only run client Firestore write fallback if the server API didn't persist the profile,
+      // so we never overwrite server-resolved Google Maps coordinates / PIN / area fields.
+      if (!resolvedBizId && db && uid) {
         const nowIso = new Date().toISOString();
         const bizId =
           resolvedBizId ||
@@ -326,7 +342,9 @@ function CreateBusinessContent() {
             phone: cleanDigits,
             email: currentUser?.email || "",
             address: resolvedAddress,
+            area: areaName.trim() || null,
             city: city.trim(),
+            district: district.trim() || null,
             state: stateName.trim(),
             postal_code: postalCode.trim() || null,
             google_maps_url: normalizedMapLink,
@@ -336,10 +354,10 @@ function CreateBusinessContent() {
                   latitude: finalLat,
                   longitude: finalLng,
                   coordinate_verified: true,
-                  coordinate_source: storeLat !== null ? "owner_gps" : "google_maps_pin",
+                  coordinate_source: locationMode === "map_link" ? "google_maps_pin" : "address_geocode",
                 }
               : {}),
-            country: "India",
+            country: countryName.trim() || "India",
             timezone: "Asia/Kolkata",
             slug: cleanSlug,
             bookingSlug: cleanSlug,
@@ -349,7 +367,7 @@ function CreateBusinessContent() {
             onboarding_complete: true,
             sharingLinkUnlocked: true,
             publicBookingStatus: "ACTIVE",
-            discovery_enabled: true,
+            discovery_enabled: discoveryEnabled,
             public_profile_status: "approved",
             plan: selectedPlan,
             is_unlimited: selectedPlan === "business",
@@ -462,13 +480,21 @@ function CreateBusinessContent() {
               </div>
             </div>
 
-            <Link
-              href="/app/overview"
-              className="w-full py-3.5 px-5 rounded-[10px] bg-[#123C30] hover:bg-[#0D2E25] dark:bg-[#FFFFFF] dark:hover:bg-[#FAF9F6] text-[#FFFFFF] dark:text-[#161B18] text-sm font-medium flex items-center justify-center gap-2 transition-colors duration-150"
-            >
-              <span>Open Business Dashboard</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Link
+                href="/app/services"
+                className="flex-1 py-3.5 px-5 rounded-[10px] bg-[#123C30] hover:bg-[#0D2E25] dark:bg-[#FFFFFF] dark:hover:bg-[#FAF9F6] text-[#FFFFFF] dark:text-[#161B18] text-sm font-medium flex items-center justify-center gap-2 transition-colors duration-150"
+              >
+                <span>Add First Service to List in Discovery</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/app/overview"
+                className="py-3.5 px-5 rounded-[10px] border border-[#E6EBE5] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-sm font-medium flex items-center justify-center gap-2"
+              >
+                <span>Open Dashboard</span>
+              </Link>
+            </div>
           </div>
         ) : (
           <form
@@ -593,236 +619,308 @@ function CreateBusinessContent() {
               <div className="space-y-3 pt-1">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2]">
-                    Business Location
+                    Business Location (Select ONE Method)
                   </span>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg bg-[#FAF9F6] dark:bg-[#0E1513] p-1 border border-[#E6EBE5] dark:border-[#22322D]">
                     <button
                       type="button"
-                      disabled={detectingGps}
                       onClick={() => {
-                        setErrorMsg(null);
-                        setGpsStatusMsg(null);
-                        if (typeof navigator === "undefined" || !navigator.geolocation) {
-                          setGpsStatusMsg("Browser GPS is unavailable. Enter address/PIN or paste a Google Maps link.");
-                          return;
-                        }
-                        setDetectingGps(true);
-                        navigator.geolocation.getCurrentPosition(
-                          async (pos) => {
-                            const lat = Number(pos.coords.latitude.toFixed(6));
-                            const lng = Number(pos.coords.longitude.toFixed(6));
-                            setStoreLat(lat);
-                            setStoreLng(lng);
-                            try {
-                              await syncServerSessionCookie();
-                              const revRes = await authFetch("/api/discover/reverse-geocode", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ lat, lng }),
-                              });
-                              if (revRes.ok) {
-                                const revJson = await revRes.json();
-                                if (revJson?.city && !city.trim()) setCity(revJson.city);
-                                if (revJson?.state && !stateName.trim()) setStateName(revJson.state);
-                                if (revJson?.postalCode && !postalCode.trim()) setPostalCode(revJson.postalCode);
-                                if (revJson?.area && !address.trim()) setAddress(revJson.area);
-                              }
-                            } catch {
-                              // Coordinates remain saved cleanly
-                            }
-                            setDetectingGps(false);
-                            setGpsStatusMsg("Exact store GPS captured for accurate nearby customer distance.");
-                          },
-                          () => {
-                            setDetectingGps(false);
-                            setGpsStatusMsg("Could not detect store GPS. Enable location permission or enter PIN code & Google Maps link.");
-                          },
-                          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-                        );
+                        setLocationMode("map_link");
+                        setLocationStatusMsg(null);
+                        setStoreLat(null);
+                        setStoreLng(null);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#DDF3E5] dark:bg-[#046A38]/30 text-[#046A38] dark:text-[#9EF6B6] border border-[#C6E6D2] dark:border-[#046A38]/40 text-xs font-semibold hover:brightness-95 cursor-pointer disabled:opacity-60"
+                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                        locationMode === "map_link"
+                          ? "bg-[#123C30] text-white"
+                          : "text-[#161B18]/70 dark:text-[#F2F4F2]/70 hover:text-[#161B18]"
+                      }`}
                     >
-                      {detectingGps ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MapPin className="w-3.5 h-3.5" />}
-                      <span>{detectingGps ? "Detecting GPS..." : "Detect Store GPS"}</span>
+                      Google Maps Link
                     </button>
-                    <div className="inline-flex rounded-lg bg-[#FAF9F6] dark:bg-[#0E1513] p-1 border border-[#E6EBE5] dark:border-[#22322D]">
-                      <button
-                        type="button"
-                        onClick={() => setLocationMode("manual")}
-                        className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                          locationMode === "manual"
-                            ? "bg-[#123C30] text-white"
-                            : "text-[#161B18]/70 dark:text-[#F2F4F2]/70 hover:text-[#161B18]"
-                        }`}
-                      >
-                        Enter Manually
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setLocationMode("map_link")}
-                        className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                          locationMode === "map_link"
-                            ? "bg-[#123C30] text-white"
-                            : "text-[#161B18]/70 dark:text-[#F2F4F2]/70 hover:text-[#161B18]"
-                        }`}
-                      >
-                        Google Maps Link
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLocationMode("manual");
+                        setLocationStatusMsg(null);
+                        setGoogleMapsUrl("");
+                        setStoreLat(null);
+                        setStoreLng(null);
+                      }}
+                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                        locationMode === "manual"
+                          ? "bg-[#123C30] text-white"
+                          : "text-[#161B18]/70 dark:text-[#F2F4F2]/70 hover:text-[#161B18]"
+                      }`}
+                    >
+                      Manual Address
+                    </button>
                   </div>
                 </div>
-                {gpsStatusMsg && (
+                {locationStatusMsg && (
                   <p className="text-xs text-[#046A38] dark:text-[#9EF6B6] font-medium">
-                    {gpsStatusMsg}
+                    {locationStatusMsg}
                   </p>
                 )}
 
                 {locationMode === "map_link" ? (
-                  <div className="space-y-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                        Google Maps Link
-                      </label>
-                      <input
-                        type="url"
-                        required
-                        placeholder="https://maps.app.goo.gl/... or https://www.google.com/maps/..."
-                        value={googleMapsUrl}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setGoogleMapsUrl(val);
-                          const direct = parseGoogleMapsCoords(val);
-                          if (direct) {
-                            setStoreLat(direct.latitude);
-                            setStoreLng(direct.longitude);
-                            setGpsStatusMsg("Google Maps pin coordinates verified automatically.");
-                          } else if (val.trim() && isValidGoogleMapsUrl(val)) {
-                            authFetch("/api/business/resolve-maps-link", {
-                              method: "POST",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ url: val.trim() }),
-                            })
-                              .then((r) => (r.ok ? r.json() : null))
-                              .then((d) => {
-                                if (!d?.coords) return;
+                  <div className="space-y-2">
+                    <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2]">
+                      Google Maps Location Link
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      placeholder="https://maps.app.goo.gl/... or https://www.google.com/maps/place/..."
+                      value={googleMapsUrl}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setGoogleMapsUrl(val);
+                        setStoreLat(null);
+                        setStoreLng(null);
+                        const direct = parseGoogleMapsCoords(val);
+                        if (direct) {
+                          setStoreLat(direct.latitude);
+                          setStoreLng(direct.longitude);
+                        }
+                        if (val.trim() && isValidGoogleMapsUrl(val)) {
+                          setVerifyingLocation(true);
+                          syncServerSessionCookie()
+                            .then(() =>
+                              authFetch("/api/business/resolve-maps-link", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ mode: "map_link", url: val.trim() }),
+                              })
+                            )
+                            .then((r) => (r.ok ? r.json() : null))
+                            .then((d) => {
+                              if (!d) return;
+                              if (d.coords) {
                                 setStoreLat(d.coords.latitude);
                                 setStoreLng(d.coords.longitude);
-                                if (d.city && !city.trim()) setCity(d.city);
-                                if (d.state && !stateName.trim()) setStateName(d.state);
-                                if (d.postalCode && !postalCode.trim()) setPostalCode(d.postalCode);
-                                if (d.address && !address.trim()) setAddress(d.address);
-                                setGpsStatusMsg("Short Google Maps link expanded & coordinates verified.");
-                              })
-                              .catch(() => {});
-                          }
-                        }}
-                        className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
-                      />
-                      {googleMapsUrl.trim() && (
-                        <p
-                          className={`mt-1.5 text-xs flex items-center gap-1 ${
-                            isValidGoogleMapsUrl(googleMapsUrl)
-                              ? "text-[#123C30] dark:text-[#9EF6B6]"
-                              : "text-rose-600 dark:text-rose-400"
-                          }`}
-                        >
-                          {isValidGoogleMapsUrl(googleMapsUrl) ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 shrink-0" />
-                              <span>
-                                {parseGoogleMapsCoords(googleMapsUrl)
-                                  ? "Google Maps link & GPS coordinates detected."
-                                  : "Valid Google Maps link attached for customer directions."}
-                              </span>
-                            </>
-                          ) : (
-                            <span>Paste a valid Google Maps share or place URL.</span>
-                          )}
-                        </p>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                          City (Optional)
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Hyderabad"
-                          value={city}
-                          onChange={(e) => setCity(e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                          Area / Landmark (Optional)
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Shop no., street"
-                          value={address}
-                          onChange={(e) => setAddress(e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
-                        />
-                      </div>
-                    </div>
+                              }
+                              if (d.address) setAddress(d.address);
+                              if (d.area) setAreaName(d.area);
+                              if (d.city) setCity(d.city);
+                              if (d.district) setDistrict(d.district);
+                              if (d.state) setStateName(d.state);
+                              if (d.postalCode) setPostalCode(d.postalCode);
+                              if (d.country) setCountryName(d.country);
+                              if (d.formattedAddress) {
+                                setLocationStatusMsg(`Confirmed Location: ${d.formattedAddress}`);
+                              }
+                            })
+                            .catch(() => {})
+                            .finally(() => setVerifyingLocation(false));
+                        } else {
+                          setLocationStatusMsg(null);
+                        }
+                      }}
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                    />
+                    <p className="text-xs text-[#4B5751] dark:text-[#A6B5AD]">
+                      {verifyingLocation
+                        ? "Resolving your store address from Google Maps link..."
+                        : "Open Google Maps → Share → Copy link. Your store address & internal coordinates are resolved automatically."}
+                    </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                        City
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="e.g. Hyderabad"
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
-                      />
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                          Building / Shop / Street
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Shop no., building, street name"
+                          value={address}
+                          onChange={(e) => {
+                            setAddress(e.target.value);
+                            setStoreLat(null);
+                            setStoreLng(null);
+                            setLocationStatusMsg(null);
+                          }}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                          Area / Locality
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. H.B. Colony, Madhapur"
+                          value={areaName}
+                          onChange={(e) => {
+                            setAreaName(e.target.value);
+                            setStoreLat(null);
+                            setStoreLng(null);
+                            setLocationStatusMsg(null);
+                          }}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                          PIN Code
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="e.g. 500040"
+                          value={postalCode}
+                          onChange={(e) => {
+                            setPostalCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                            setStoreLat(null);
+                            setStoreLng(null);
+                            setLocationStatusMsg(null);
+                          }}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                          City
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Hyderabad"
+                          value={city}
+                          onChange={(e) => {
+                            setCity(e.target.value);
+                            setStoreLat(null);
+                            setStoreLng(null);
+                            setLocationStatusMsg(null);
+                          }}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                          District
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Medchal–Malkajgiri"
+                          value={district}
+                          onChange={(e) => {
+                            setDistrict(e.target.value);
+                            setStoreLat(null);
+                            setStoreLng(null);
+                            setLocationStatusMsg(null);
+                          }}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                          State
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Telangana"
+                          value={stateName}
+                          onChange={(e) => {
+                            setStateName(e.target.value);
+                            setStoreLat(null);
+                            setStoreLng(null);
+                            setLocationStatusMsg(null);
+                          }}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                          Country
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={countryName}
+                          onChange={(e) => {
+                            setCountryName(e.target.value);
+                            setStoreLat(null);
+                            setStoreLng(null);
+                            setLocationStatusMsg(null);
+                          }}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                        Area / Street Address
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Shop no., street, landmark"
-                        value={address}
-                        onChange={(e) => setAddress(e.target.value)}
-                        className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                        6-Digit PIN Code
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        placeholder="e.g. 500040"
-                        value={postalCode}
-                        onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                        className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                        State
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Telangana"
-                        value={stateName}
-                        onChange={(e) => setStateName(e.target.value)}
-                        className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
-                      />
-                    </div>
+
+                    <button
+                      type="button"
+                      disabled={verifyingLocation}
+                      onClick={async () => {
+                        setVerifyingLocation(true);
+                        setErrorMsg(null);
+                        try {
+                          await syncServerSessionCookie();
+                          const res = await authFetch("/api/business/resolve-maps-link", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              mode: "manual",
+                              address: address.trim(),
+                              area: areaName.trim(),
+                              postalCode: postalCode.trim(),
+                              city: city.trim(),
+                              district: district.trim(),
+                              state: stateName.trim(),
+                              country: countryName.trim() || "India",
+                            }),
+                          });
+                          const d = await res.json().catch(() => null);
+                          if (d?.verified && d?.coords) {
+                            setStoreLat(d.coords.latitude);
+                            setStoreLng(d.coords.longitude);
+                            if (d.area && !areaName.trim()) setAreaName(d.area);
+                            if (d.city && !city.trim()) setCity(d.city);
+                            if (d.district && !district.trim()) setDistrict(d.district);
+                            if (d.state && !stateName.trim()) setStateName(d.state);
+                            if (d.postalCode && !postalCode.trim()) setPostalCode(d.postalCode);
+                            setLocationStatusMsg(`Confirmed Location: ${d.formattedAddress}`);
+                          } else {
+                            setErrorMsg(d?.message || "Could not verify address yet. Check street, area, PIN, and city.");
+                          }
+                        } catch {
+                          setErrorMsg("Unable to verify address right now.");
+                        } finally {
+                          setVerifyingLocation(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#123C30] text-[#123C30] dark:text-[#9EF6B6] text-xs font-semibold hover:bg-[#DDF3E5]/40 cursor-pointer disabled:opacity-60"
+                    >
+                      {verifyingLocation ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MapPin className="w-3.5 h-3.5" />}
+                      <span>{verifyingLocation ? "Verifying Address..." : "Confirm & Verify Address"}</span>
+                    </button>
                   </div>
                 )}
+
+                <div className="p-3.5 rounded-lg bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2]">
+                      Show My Business in Nearby Discovery
+                    </div>
+                    <p className="text-[11px] text-[#4B5751] dark:text-[#A6B5AD]">
+                      Customers in your area can discover your store automatically once at least one active service is added.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={discoveryEnabled}
+                    onChange={(e) => setDiscoveryEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-[#123C30] rounded shrink-0 cursor-pointer"
+                  />
+                </div>
               </div>
             </div>
 

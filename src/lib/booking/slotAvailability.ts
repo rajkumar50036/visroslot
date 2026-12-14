@@ -107,18 +107,27 @@ function addDaysToDateStr(dateStr: string, offsetDays: number): string {
   return `${yy}-${mm}-${dd}`;
 }
 
-export async function findNextConfirmedSlotForBusiness(
+export interface BusinessDiscoveryAvailabilityResult {
+  nextAvailableSlot: DiscoveryConfirmedSlot | null;
+  isOpenNow: boolean | null;
+  hoursLabel: string | null;
+}
+
+export async function findNextConfirmedSlotAndStatusForBusiness(
   db: any,
   business: Record<string, any>,
   durationMinutes = 30,
   daysToCheck = 3
-): Promise<DiscoveryConfirmedSlot | null> {
-  if (!db || !business?.id) return null;
-  if (business.is_active === false) return null;
-  if (String(business.publicBookingStatus || "").toUpperCase() === "PAUSED") return null;
+): Promise<BusinessDiscoveryAvailabilityResult> {
+  if (!db || !business?.id) {
+    return { nextAvailableSlot: null, isOpenNow: null, hoursLabel: null };
+  }
+  if (business.is_active === false || String(business.publicBookingStatus || "").toUpperCase() === "PAUSED") {
+    return { nextAvailableSlot: null, isOpenNow: false, hoursLabel: "Paused" };
+  }
 
   const timeZone = resolveBusinessTimezone(business);
-  const { dateStr: todayStr } = getZonedNowParts(timeZone);
+  const { dateStr: todayStr, minutesFromMidnight } = getZonedNowParts(timeZone);
   const targetDates = Array.from({ length: daysToCheck }, (_, idx) => addDaysToDateStr(todayStr, idx));
 
   const [hoursSnap, breaksSnap, holidaysSnap, apptsSnap] = await Promise.all([
@@ -150,6 +159,36 @@ export async function findNextConfirmedSlotForBusiness(
   const holidayDates = new Set<string>(
     (holidaysSnap.docs || []).map((d: any) => normalizeDateString(d.data()?.holiday_date || ""))
   );
+
+  // Determine real open/closed status only when working hours or holiday records exist
+  let isOpenNow: boolean | null = null;
+  let hoursLabel: string | null = null;
+  const [ty, tm, td] = todayStr.split("-").map(Number);
+  const todayDow = new Date(Date.UTC(ty, tm - 1, td)).getUTCDay();
+  const todayHours = hoursByDow.get(todayDow);
+
+  if (holidayDates.has(todayStr)) {
+    isOpenNow = false;
+    hoursLabel = "Closed today · Holiday";
+  } else if (todayHours) {
+    if (todayHours.is_open === false) {
+      isOpenNow = false;
+      hoursLabel = "Closed today";
+    } else if (todayHours.open_time && todayHours.close_time) {
+      const openMin = timeToMinutes(todayHours.open_time);
+      const closeMin = timeToMinutes(todayHours.close_time);
+      if (minutesFromMidnight >= openMin && minutesFromMidnight < closeMin) {
+        isOpenNow = true;
+        hoursLabel = `Open now · Until ${format12Hour(closeMin)}`;
+      } else if (minutesFromMidnight < openMin) {
+        isOpenNow = false;
+        hoursLabel = `Closed · Opens ${format12Hour(openMin)}`;
+      } else {
+        isOpenNow = false;
+        hoursLabel = `Closed · ${format12Hour(openMin)}–${format12Hour(closeMin)}`;
+      }
+    }
+  }
 
   const activeApptsByDate = new Map<string, any[]>();
   for (const d of apptsSnap.docs || []) {
@@ -189,14 +228,28 @@ export async function findNextConfirmedSlotForBusiness(
               timeZone: "UTC",
             });
       return {
-        date: dateStr,
-        startTime: first.startTime,
-        formattedTime: first.formattedTime,
-        label: `${dayLabel}, ${first.formattedTime}`,
-        remainingSpots: first.remainingSpots,
+        isOpenNow,
+        hoursLabel,
+        nextAvailableSlot: {
+          date: dateStr,
+          startTime: first.startTime,
+          formattedTime: first.formattedTime,
+          label: `${dayLabel}, ${first.formattedTime}`,
+          remainingSpots: first.remainingSpots,
+        },
       };
     }
   }
 
-  return null;
+  return { nextAvailableSlot: null, isOpenNow, hoursLabel };
+}
+
+export async function findNextConfirmedSlotForBusiness(
+  db: any,
+  business: Record<string, any>,
+  durationMinutes = 30,
+  daysToCheck = 3
+): Promise<DiscoveryConfirmedSlot | null> {
+  const res = await findNextConfirmedSlotAndStatusForBusiness(db, business, durationMinutes, daysToCheck);
+  return res.nextAvailableSlot;
 }

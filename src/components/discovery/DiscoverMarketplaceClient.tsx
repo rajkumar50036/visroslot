@@ -143,9 +143,6 @@ function DiscoverMarketplaceInner({
         sp.set("lat", String(location.lat));
         sp.set("lng", String(location.lng));
       }
-      if (location.area) sp.set("area", location.area);
-      if (location.city) sp.set("city", location.city);
-      if (location.postalCode) sp.set("postalCode", location.postalCode);
       if (location.lat !== null && location.lng !== null && radiusKm !== null && radiusKm > 0) {
         sp.set("radiusKm", String(radiusKm));
       } else if (location.lat !== null && location.lng !== null && radiusKm === null) {
@@ -162,9 +159,6 @@ function DiscoverMarketplaceInner({
       fromSlug,
       category,
       activeQuery,
-      location.area,
-      location.city,
-      location.postalCode,
       location.lat,
       location.lng,
       radiusKm,
@@ -175,7 +169,7 @@ function DiscoverMarketplaceInner({
     ]
   );
 
-  // Automatically fetch & display nearby stores strictly from granted GPS coordinates
+  // Automatically fetch & display nearby stores strictly from GPS coordinates (never waits for reverse geocoding)
   useEffect(() => {
     if (authStatus !== "authenticated") return;
     if (location.source !== "gps" || location.lat === null || location.lng === null) {
@@ -188,6 +182,7 @@ function DiscoverMarketplaceInner({
     }
 
     let active = true;
+    const fetchStart = performance.now();
     setLoading(true);
     setPage(1);
 
@@ -202,6 +197,17 @@ function DiscoverMarketplaceInner({
       .then((data) => {
         if (!active || !data) return;
         const list: DiscoveryStoreCardItem[] = Array.isArray(data?.stores) ? data.stores : [];
+        const storesMs = Math.round(performance.now() - fetchStart);
+        const totalFromClickMs =
+          typeof location.clickStartedAtMs === "number"
+            ? Math.round(performance.now() - location.clickStartedAtMs)
+            : null;
+        console.info("[VISROSLOT Geo Perf] Nearby stores visible", {
+          storesMs,
+          coordsElapsedMs: location.coordsElapsedMs ?? null,
+          totalFromClickMs,
+          matchingCount: list.length,
+        });
         setStores(list);
         setComparisons(Array.isArray(data?.comparisons) ? data.comparisons : []);
         if (Array.isArray(data?.availableServices)) setAvailableServices(data.availableServices);
@@ -225,7 +231,15 @@ function DiscoverMarketplaceInner({
     return () => {
       active = false;
     };
-  }, [authStatus, location.source, location.lat, location.lng, location.area, location.city, location.postalCode, buildQueryParams]);
+  }, [
+    authStatus,
+    location.source,
+    location.lat,
+    location.lng,
+    location.coordsElapsedMs,
+    location.clickStartedAtMs,
+    buildQueryParams,
+  ]);
 
   const handleLoadMore = async () => {
     if (
@@ -536,12 +550,11 @@ function DiscoverMarketplaceInner({
                   ) : stores.length === 0 ? (
                     <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-10 text-center space-y-4">
                       <h2 className="font-display text-lg sm:text-xl font-bold text-[#202923] dark:text-white">
-                        No store available in your area
+                        No matching businesses are currently available near your location.
                       </h2>
                       <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD] max-w-lg mx-auto">
                         No registered VISROSLOT businesses matching your search were found
-                        {radiusKm ? ` within ${radiusKm} km of ` : " near "}
-                        <strong>{location.label}</strong>. Try increasing the distance or clearing filters.
+                        {radiusKm ? ` within ${radiusKm} km` : " nearby"}. Try increasing the distance or clearing filters.
                       </p>
                       <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
                         <button

@@ -134,6 +134,8 @@ export interface DiscoveryStoreCardItem {
   currencySymbol: string;
   averageRating: number | null;
   totalReviews: number;
+  isOpenNow?: boolean | null;
+  hoursLabel?: string | null;
   nextAvailableSlot: DiscoveryConfirmedSlot | null;
 }
 

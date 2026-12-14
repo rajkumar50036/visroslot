@@ -1,5 +1,5 @@
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { findNextConfirmedSlotForBusiness } from "@/lib/booking/slotAvailability";
+import { findNextConfirmedSlotAndStatusForBusiness } from "@/lib/booking/slotAvailability";
 import {
   buildDirectionsUrlForBusiness,
   businessMatchesCategoryFilter,
@@ -459,6 +459,8 @@ export async function queryEligibleStores(
         currencySymbol,
         averageRating,
         totalReviews,
+        isOpenNow: null,
+        hoursLabel: null,
         nextAvailableSlot: null,
       },
     });
@@ -480,19 +482,24 @@ export async function queryEligibleStores(
     };
   }
 
-  // Resolve real live slot availability (bound concurrency cleanly to max 24 top candidates)
+  // Resolve real live slot availability & working hours open/closed status (bound concurrency to max 24 candidates)
   const slotCheckPool = candidates.slice(0, 24);
   await Promise.all(
     slotCheckPool.map(async (entry) => {
       try {
-        entry.card.nextAvailableSlot = await findNextConfirmedSlotForBusiness(
+        const res = await findNextConfirmedSlotAndStatusForBusiness(
           db,
           entry.rawBiz,
           entry.card.matchedService.duration_minutes,
           3
         );
+        entry.card.nextAvailableSlot = res.nextAvailableSlot;
+        entry.card.isOpenNow = res.isOpenNow;
+        entry.card.hoursLabel = res.hoursLabel;
       } catch {
         entry.card.nextAvailableSlot = null;
+        entry.card.isOpenNow = null;
+        entry.card.hoursLabel = null;
       }
     })
   );

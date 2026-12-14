@@ -60,15 +60,84 @@ function getGeocodeCache(): Map<string, { latitude: number; longitude: number } 
 
 const NOMINATIM_USER_AGENT = "VISROSLOT-Booking-Platform/1.0 (+https://visroslot.com)";
 const NOMINATIM_MIN_INTERVAL_MS = 1100;
-const REVERSE_CACHE_KEY = "__visroslot_reverse_geocode_cache_v1__";
+const REVERSE_CACHE_KEY = "__visroslot_reverse_geocode_cache_v2__";
 const REVERSE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface ReverseGeocodeResult {
+  resolved: boolean;
+  provider?: "nominatim" | "photon" | "cache";
   label: string;
   area?: string;
   city?: string;
+  district?: string;
   state?: string;
   postalCode?: string;
+  country?: string;
+}
+
+function getEdgeKvBinding(): {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+} | null {
+  try {
+    const cfCtx = (globalThis as any)[Symbol.for("__cloudflare-context__")];
+    const kv = cfCtx?.env?.RATE_LIMIT_KV || (globalThis as any).RATE_LIMIT_KV;
+    if (kv && typeof kv.get === "function" && typeof kv.put === "function") {
+      return kv;
+    }
+  } catch {
+    // Running outside Cloudflare Workers runtime
+  }
+  return null;
+}
+
+function cleanAddrStr(val: unknown): string | undefined {
+  if (typeof val !== "string") return undefined;
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  const lower = trimmed.toLowerCase();
+  if (lower === "undefined" || lower === "null") return undefined;
+  return trimmed;
+}
+
+function buildReverseGeocodeSummary(fields: {
+  area?: string;
+  city?: string;
+  district?: string;
+  state?: string;
+  postalCode?: string;
+  country?: string;
+  provider: "nominatim" | "photon";
+}): ReverseGeocodeResult {
+  const area = cleanAddrStr(fields.area);
+  const city = cleanAddrStr(fields.city);
+  const district = cleanAddrStr(fields.district);
+  const state = cleanAddrStr(fields.state);
+  const postalCode = cleanAddrStr(fields.postalCode);
+  const country = cleanAddrStr(fields.country);
+
+  const labelParts = [area, city || district, postalCode ? `PIN ${postalCode}` : undefined].filter(
+    (p, idx, arr): p is string =>
+      Boolean(p) && arr.findIndex((x) => x?.toLowerCase() === p?.toLowerCase()) === idx
+  );
+
+  const resolved = Boolean(area || city || district || state || postalCode);
+  const label =
+    labelParts.length > 0
+      ? labelParts.slice(0, 2).join(", ")
+      : state || (postalCode ? `PIN ${postalCode}` : "Detected location");
+
+  return {
+    resolved,
+    provider: fields.provider,
+    label,
+    ...(area ? { area } : {}),
+    ...(city ? { city } : {}),
+    ...(district ? { district } : {}),
+    ...(state ? { state } : {}),
+    ...(postalCode ? { postalCode } : {}),
+    ...(country ? { country } : {}),
+  };
 }
 
 function getNominatimScheduler(): {
@@ -112,26 +181,81 @@ function getReverseGeocodeCache(): Map<string, { expiresAt: number; value: Rever
   return g[REVERSE_CACHE_KEY];
 }
 
+async function fetchPhotonReverseFallback(lat: number, lng: number): Promise<ReverseGeocodeResult | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch(
+      `https://photon.komoot.io/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`,
+      {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": NOMINATIM_USER_AGENT,
+        },
+        signal: controller.signal,
+      }
+    );
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    const props = json?.features?.[0]?.properties;
+    if (!props || typeof props !== "object") return null;
+
+    const result = buildReverseGeocodeSummary({
+      area: props.district || props.locality || props.suburb || props.name,
+      city: props.city || props.town || props.village,
+      district: props.county,
+      state: props.state,
+      postalCode: props.postcode,
+      country: props.country,
+      provider: "photon",
+    });
+    return result.resolved ? result : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * Converts customer latitude/longitude into a readable locality & city via backend Nominatim.
- * Caches by 3-decimal grid (~110m) for 24h to prevent repeated requests.
+ * Converts customer latitude/longitude into PIN code, area, city, district & state via backend Nominatim
+ * with KV/in-memory caching and compliant Photon OSM fallback when Nominatim rate-limits or errors.
  */
 export async function reverseGeocodeCoordinatesServer(
   lat: number,
   lng: number
 ): Promise<ReverseGeocodeResult> {
-  const fallback: ReverseGeocodeResult = { label: "Current location" };
+  const fallback: ReverseGeocodeResult = { resolved: false, label: "Detected location" };
   if (!isValidCoordinatePair(lat, lng)) return fallback;
 
   const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
   const cache = getReverseGeocodeCache();
   const cached = cache.get(key);
   if (cached && cached.expiresAt > Date.now()) {
-    return cached.value;
+    return { ...cached.value, provider: "cache" };
   }
 
+  const kv = getEdgeKvBinding();
+  const kvKey = `rg:v2:${key}`;
+  if (kv) {
+    try {
+      const rawKv = await kv.get(kvKey);
+      if (rawKv) {
+        const parsed = JSON.parse(rawKv) as ReverseGeocodeResult;
+        if (parsed && parsed.resolved) {
+          cache.set(key, { expiresAt: Date.now() + REVERSE_CACHE_TTL_MS, value: parsed });
+          return { ...parsed, provider: "cache" };
+        }
+      }
+    } catch {
+      // Ignore KV cache parse miss
+    }
+  }
+
+  let resolvedResult: ReverseGeocodeResult | null = null;
+
   try {
-    const result = await scheduleNominatimRequest(async (): Promise<ReverseGeocodeResult> => {
+    resolvedResult = await scheduleNominatimRequest(async (): Promise<ReverseGeocodeResult | null> => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 4500);
       try {
@@ -147,45 +271,49 @@ export async function reverseGeocodeCoordinatesServer(
             signal: controller.signal,
           }
         );
-        if (!res.ok) return fallback;
+        if (!res.ok) return null;
         const json = await res.json().catch(() => null);
-        const addr = json?.address || {};
-        const area =
-          addr.suburb ||
-          addr.neighbourhood ||
-          addr.quarter ||
-          addr.village ||
-          addr.town ||
-          addr.city_district ||
-          undefined;
-        const city = addr.city || addr.town || addr.state_district || addr.county || undefined;
-        const state = addr.state || undefined;
-        const postalCode = addr.postcode || undefined;
+        const addr = json?.address;
+        if (!addr || typeof addr !== "object") return null;
 
-        const parts = [area, city].filter(
-          (p, idx, arr) =>
-            Boolean(p) && arr.findIndex((x) => x?.toLowerCase() === p?.toLowerCase()) === idx
-        );
-        let label = "Current location";
-        if (parts.length > 0) {
-          label = parts.join(", ");
-        } else if (postalCode) {
-          label = `PIN ${postalCode}`;
-        }
-
-        return { label, area, city, state, postalCode };
+        const summary = buildReverseGeocodeSummary({
+          area:
+            addr.suburb ||
+            addr.neighbourhood ||
+            addr.quarter ||
+            addr.residential ||
+            addr.hamlet ||
+            addr.city_district ||
+            addr.road,
+          city: addr.city || addr.town || addr.village || addr.municipality || addr.state_district,
+          district: addr.state_district || addr.county,
+          state: addr.state,
+          postalCode: addr.postcode,
+          country: addr.country,
+          provider: "nominatim",
+        });
+        return summary.resolved ? summary : null;
       } finally {
         clearTimeout(timer);
       }
     });
-
-    if (result.label !== "Current location" || result.city || result.postalCode) {
-      cache.set(key, { expiresAt: Date.now() + REVERSE_CACHE_TTL_MS, value: result });
-    }
-    return result;
   } catch {
-    return fallback;
+    resolvedResult = null;
   }
+
+  if (!resolvedResult) {
+    resolvedResult = await fetchPhotonReverseFallback(lat, lng);
+  }
+
+  if (resolvedResult && resolvedResult.resolved) {
+    cache.set(key, { expiresAt: Date.now() + REVERSE_CACHE_TTL_MS, value: resolvedResult });
+    if (kv) {
+      kv.put(kvKey, JSON.stringify(resolvedResult), { expirationTtl: 86400 }).catch(() => {});
+    }
+    return resolvedResult;
+  }
+
+  return fallback;
 }
 
 async function fetchNominatimOnce(query: string): Promise<{ latitude: number; longitude: number } | null> {

@@ -134,13 +134,27 @@ export function StoreRecommendationCard({
           </div>
         </div>
 
-        {/* Confirmed Next Available Appointment */}
-        {store.nextAvailableSlot && (
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#DDF3E5]/70 dark:bg-[#046A38]/20 border border-[#C6E6D2] dark:border-[#046A38]/40 text-xs font-medium text-[#046A38] dark:text-[#9EF6B6]">
-            <CalendarDays className="w-3.5 h-3.5 shrink-0" />
-            <span>Next available: {store.nextAvailableSlot.label}</span>
-          </div>
-        )}
+        {/* Confirmed Open/Closed & Next Available Appointment */}
+        <div className="flex flex-wrap items-center gap-2">
+          {store.isOpenNow !== null && store.isOpenNow !== undefined && (
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-medium ${
+                store.isOpenNow
+                  ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/40 text-emerald-700 dark:text-emerald-300"
+                  : "bg-slate-100 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+              }`}
+            >
+              <Clock className="w-3 h-3 shrink-0" />
+              <span>{store.hoursLabel || (store.isOpenNow ? "Open now" : "Closed")}</span>
+            </span>
+          )}
+          {store.nextAvailableSlot && (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#DDF3E5]/70 dark:bg-[#046A38]/20 border border-[#C6E6D2] dark:border-[#046A38]/40 text-xs font-medium text-[#046A38] dark:text-[#9EF6B6]">
+              <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+              <span>Next available: {store.nextAvailableSlot.label}</span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Actions */}

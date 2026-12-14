@@ -80,13 +80,21 @@ export function StoreRecommendationCard({
 
             <div className="flex items-center gap-2 flex-wrap text-xs text-[#66736A] dark:text-[#A6B5AD]">
               <span>{store.category}</span>
-              {store.distanceKm !== null && (
-                <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#046A38] dark:text-[#9EF6B6] font-semibold">
+              {store.distanceKm !== null ? (
+                <span
+                  className="inline-flex items-center gap-1 font-mono text-[11px] text-[#046A38] dark:text-[#9EF6B6] font-semibold"
+                  title="Haversine straight-line distance from your live GPS coordinates to the store's verified coordinates"
+                >
                   <span>•</span>
                   <Navigation className="w-3 h-3" />
-                  <span>{store.distanceKm.toFixed(1)} km away</span>
+                  <span>{store.distanceKm.toFixed(1)} km straight-line</span>
                 </span>
-              )}
+              ) : store.distanceUnavailableReason ? (
+                <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-300">
+                  <span>•</span>
+                  <span>{store.distanceUnavailableReason}</span>
+                </span>
+              ) : null}
               {store.averageRating !== null && store.totalReviews > 0 && (
                 <span className="inline-flex items-center gap-1 text-[#202923] dark:text-[#F2F4F2] font-medium">
                   <span>•</span>

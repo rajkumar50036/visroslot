@@ -252,6 +252,7 @@ export async function POST(req: NextRequest) {
     let finalCoords = isValidCoordinatePair(explicitOrParsedLat, explicitOrParsedLng)
       ? { latitude: Number(explicitOrParsedLat), longitude: Number(explicitOrParsedLng) }
       : null;
+    const isExplicitVerified = Boolean(finalCoords);
 
     if (!finalCoords) {
       finalCoords = await resolveOrGeocodeBusinessCoordinates({
@@ -280,8 +281,17 @@ export async function POST(req: NextRequest) {
       google_maps_url: normalizedMapUrl,
       googleMapsUrl: normalizedMapUrl,
       ...(finalCoords
-        ? { latitude: finalCoords.latitude, longitude: finalCoords.longitude }
-        : {}),
+        ? {
+            latitude: finalCoords.latitude,
+            longitude: finalCoords.longitude,
+            coordinate_verified: isExplicitVerified,
+            coordinate_source: isExplicitVerified
+              ? parsedCoords
+                ? "google_maps_pin"
+                : "owner_gps"
+              : "address_geocode",
+          }
+        : { coordinate_verified: false, coordinate_source: "missing" }),
       website: validated.website?.trim() || "",
       description: validated.description.trim(),
       logo_url: validated.logoUrl || null,

@@ -8,7 +8,6 @@ import { checkBusinessBookingQuota } from "@/lib/subscription/quota";
 import {
   isValidCoordinatePair,
   resolveBusinessCoordinates,
-  resolveOrGeocodeBusinessCoordinates,
 } from "@/lib/discovery/geo";
 
 export const dynamic = "force-dynamic";
@@ -167,6 +166,8 @@ export async function PATCH(req: NextRequest) {
       "country",
       "latitude",
       "longitude",
+      "coordinate_verified",
+      "coordinate_source",
       "slot_interval_minutes",
       "buffer_minutes",
       "min_advance_hours",
@@ -197,16 +198,24 @@ export async function PATCH(req: NextRequest) {
       updates.maxCustomersPerSlot = clamped;
     }
 
-    // Resolve and persist verified coordinates if address/maps URL changed without explicit coordinates
+    // Resolve and track coordinate provenance without claiming unverified address geocodes as exact pins
     const hasExplicitCoords = isValidCoordinatePair(updates.latitude, updates.longitude);
-    if (!hasExplicitCoords && (updates.address || updates.city || updates.google_maps_url || updates.googleMapsUrl)) {
-      const resolvedCoords =
-        resolveBusinessCoordinates(updates) ||
-        (await resolveOrGeocodeBusinessCoordinates(updates));
-      if (resolvedCoords) {
-        updates.latitude = resolvedCoords.latitude;
-        updates.longitude = resolvedCoords.longitude;
-      }
+    const parsedMapCoords = resolveBusinessCoordinates({
+      google_maps_url: updates.google_maps_url,
+      googleMapsUrl: updates.googleMapsUrl,
+    });
+
+    if (hasExplicitCoords) {
+      updates.coordinate_verified = updates.coordinate_verified === false ? false : true;
+      if (!updates.coordinate_source) updates.coordinate_source = "owner_gps";
+    } else if (parsedMapCoords) {
+      updates.latitude = parsedMapCoords.latitude;
+      updates.longitude = parsedMapCoords.longitude;
+      updates.coordinate_verified = true;
+      updates.coordinate_source = "google_maps_pin";
+    } else if (updates.address || updates.city || updates.google_maps_url || updates.googleMapsUrl) {
+      updates.coordinate_verified = false;
+      updates.coordinate_source = "unverified_address";
     }
 
     const nowIso = new Date().toISOString();

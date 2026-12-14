@@ -29,7 +29,92 @@ export function isValidCoordinatePair(lat: unknown, lng: unknown): boolean {
   if (latNum < -90 || latNum > 90 || lngNum < -180 || lngNum > 180) return false;
   // Reject uninitialized (0, 0) null-island coordinates
   if (Math.abs(latNum) < 0.0001 && Math.abs(lngNum) < 0.0001) return false;
+  // Reject swapped Indian/Asian lat-lng pairs where latitude looks like ~68..98°E and longitude looks like ~6..38°N
+  if (latNum > 65 && lngNum >= 5 && lngNum <= 40) return false;
   return true;
+}
+
+export interface StoreCoordinateAssessment {
+  coords: { latitude: number; longitude: number } | null;
+  coordinatesVerified: boolean;
+  validationStatus: string;
+}
+
+/**
+ * Validates saved store coordinates strictly without fabricating coordinates from incomplete text.
+ * Rejects invalid/swapped pairs and flags unverified address-only pins so inaccurate distances are never shown.
+ */
+export function assessStoreCoordinateIntegrity(
+  business: Record<string, any> | null | undefined
+): StoreCoordinateAssessment {
+  if (!business) {
+    return { coords: null, coordinatesVerified: false, validationStatus: "missing_business" };
+  }
+
+  const rawLat = business.latitude ?? business.location?.latitude;
+  const rawLng = business.longitude ?? business.location?.longitude;
+  const hasSavedNumeric = isValidCoordinatePair(rawLat, rawLng);
+  const parsedMapPin = parseGoogleMapsCoords(business.google_maps_url || business.googleMapsUrl);
+  const hasValidMapPin = Boolean(parsedMapPin && isValidCoordinatePair(parsedMapPin.latitude, parsedMapPin.longitude));
+
+  const coords = hasSavedNumeric
+    ? { latitude: Number(rawLat), longitude: Number(rawLng) }
+    : hasValidMapPin && parsedMapPin
+    ? parsedMapPin
+    : null;
+
+  if (!coords) {
+    return {
+      coords: null,
+      coordinatesVerified: false,
+      validationStatus: "missing_or_invalid_coordinates",
+    };
+  }
+
+  if (business.coordinate_verified === false) {
+    return {
+      coords,
+      coordinatesVerified: false,
+      validationStatus: "explicitly_unverified_needs_owner_pin",
+    };
+  }
+
+  const src = String(business.coordinate_source || "").toLowerCase();
+  if (src === "address_geocode" || src === "unverified_address") {
+    return {
+      coords,
+      coordinatesVerified: false,
+      validationStatus: "address_geocode_unverified",
+    };
+  }
+
+  if (business.coordinate_verified === true || hasValidMapPin) {
+    return {
+      coords,
+      coordinatesVerified: true,
+      validationStatus: hasValidMapPin ? "verified_google_maps_pin" : "verified_owner_coordinates",
+    };
+  }
+
+  // Legacy records without coordinate_verified flag: require a multi-word street address or PIN code
+  const addrTokens = String(business.address || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const hasPostal = Boolean(String(business.postal_code || business.pincode || "").trim());
+  if (addrTokens.length < 2 && !hasPostal) {
+    return {
+      coords,
+      coordinatesVerified: false,
+      validationStatus: "incomplete_address_unverified",
+    };
+  }
+
+  return {
+    coords,
+    coordinatesVerified: true,
+    validationStatus: "legacy_coordinates_validated",
+  };
 }
 
 export function resolveBusinessCoordinates(

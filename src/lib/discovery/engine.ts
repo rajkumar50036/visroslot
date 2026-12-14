@@ -1,6 +1,7 @@
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { findNextConfirmedSlotAndStatusForBusiness } from "@/lib/booking/slotAvailability";
 import {
+  assessStoreCoordinateIntegrity,
   buildDirectionsUrlForBusiness,
   businessMatchesCategoryFilter,
   formatBusinessFullAddress,
@@ -8,8 +9,6 @@ import {
   isValidCoordinatePair,
   normalizeCategorySlug,
   normalizeServiceComparisonKey,
-  resolveBusinessCoordinates,
-  resolveOrGeocodeBusinessCoordinates,
 } from "@/lib/discovery/geo";
 import {
   BusinessVerificationStatus,
@@ -405,43 +404,43 @@ export async function queryEligibleStores(
       if (sk && !eligibleServiceSet.has(sk)) eligibleServiceSet.set(sk, svc.name.trim());
     }
 
-    const directCoords = resolveBusinessCoordinates(b);
-    const coords = params.requireCoordinates
-      ? directCoords
-      : directCoords || (await resolveOrGeocodeBusinessCoordinates(b));
+    const coordCheck = assessStoreCoordinateIntegrity(b);
+    const coords = coordCheck.coords;
+    const coordinatesVerified = coordCheck.coordinatesVerified;
 
-    if (!directCoords && coords && typeof db?.collection === "function") {
-      try {
-        const docRef = db.collection("businesses").doc(b.id);
-        if (typeof docRef?.update === "function") {
-          Promise.resolve(
-            docRef.update({
-              latitude: coords.latitude,
-              longitude: coords.longitude,
-            })
-          ).catch(() => {});
-        }
-      } catch {
-        // Safe no-op in mock test environments
-      }
-    }
-
-    // If a distance radius filter (e.g. Within 2 km) is requested without valid coordinates on either side, never leak faraway stores
-    if (radiusKm !== null && (!hasCustomerCoords || !coords)) {
+    // If a strict distance radius filter (e.g. Within 3 km / 5 km / 10 km) is requested without verified coordinates, exclude cleanly
+    if (radiusKm !== null && (!hasCustomerCoords || !coords || !coordinatesVerified)) {
       continue;
     }
-    if (params.requireCoordinates && !coords) {
+    if (params.requireCoordinates && (!coords || !coordinatesVerified)) {
       continue;
     }
 
     let distanceKm: number | null = null;
+    let distanceUnavailableReason: string | null = null;
     if (hasCustomerCoords && refLat !== null && refLng !== null) {
-      if (!coords) continue;
-      distanceKm = haversineDistanceKm(refLat, refLng, coords.latitude, coords.longitude);
-      if (radiusKm !== null && distanceKm > radiusKm) {
-        continue;
+      if (!coords || !coordinatesVerified) {
+        distanceKm = null;
+        distanceUnavailableReason = "Distance unavailable — store owner needs to verify GPS location";
+      } else {
+        distanceKm = haversineDistanceKm(refLat, refLng, coords.latitude, coords.longitude);
+        if (radiusKm !== null && distanceKm > radiusKm) {
+          continue;
+        }
       }
     }
+
+    console.info("[VISROSLOT Discovery Distance Audit]", {
+      storeId: b.id,
+      businessName: String(b.name || ""),
+      registeredAddress: formatBusinessFullAddress(b),
+      savedLatitude: coords?.latitude ?? null,
+      savedLongitude: coords?.longitude ?? null,
+      coordinateValidationStatus: coordCheck.validationStatus,
+      coordinatesVerified,
+      calculatedDistanceKm: distanceKm,
+      distanceMethod: distanceKm !== null ? "haversine_straight_line" : "unavailable",
+    });
 
     const fullAddrLower = formatBusinessFullAddress(b).toLowerCase();
     const bizPostalLower = String(b.postal_code || b.pincode || "").trim().toLowerCase();
@@ -533,9 +532,11 @@ export async function queryEligibleStores(
         city: String(b.city || ""),
         state: b.state || null,
         postalCode: b.postal_code || null,
-        latitude: coords?.latitude ?? null,
-        longitude: coords?.longitude ?? null,
+        latitude: coordinatesVerified && coords ? coords.latitude : null,
+        longitude: coordinatesVerified && coords ? coords.longitude : null,
+        coordinatesVerified,
         distanceKm,
+        distanceUnavailableReason,
         isOutsideSelectedLocality,
         directionsUrl: buildDirectionsUrlForBusiness(b),
         matchedService,

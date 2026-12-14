@@ -125,7 +125,9 @@ export interface DiscoveryStoreCardItem {
   postalCode?: string | null;
   latitude: number | null;
   longitude: number | null;
+  coordinatesVerified?: boolean;
   distanceKm: number | null;
+  distanceUnavailableReason?: string | null;
   isOutsideSelectedLocality?: boolean;
   directionsUrl: string;
   matchedService: DiscoveryServiceHighlight;

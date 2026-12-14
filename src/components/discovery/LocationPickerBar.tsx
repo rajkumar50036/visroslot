@@ -70,10 +70,14 @@ interface GeoDiagnosticsState {
   initiatedByClick: boolean;
   coordsMs?: number | null;
   addressMs?: number | null;
+  accuracyMeters?: number | null;
+  detectedTimestampIso?: string | null;
+  debugLat?: number | null;
+  debugLng?: number | null;
 }
 
-const FAST_GPS_TIMEOUT_MS = 4500;
-const ACCURATE_GPS_TIMEOUT_MS = 9000;
+const LIVE_HIGH_ACCURACY_TIMEOUT_MS = 10000;
+const FALLBACK_STANDARD_TIMEOUT_MS = 8000;
 
 const RADIUS_PRESETS = [
   { label: "Smart Nearby", value: null },
@@ -83,15 +87,20 @@ const RADIUS_PRESETS = [
 ];
 
 function isValidCoords(lat: number, lng: number): boolean {
-  return (
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    lat >= -90 &&
-    lat <= 90 &&
-    lng >= -180 &&
-    lng <= 180 &&
-    !(lat === 0 && lng === 0)
-  );
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180 ||
+    (Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001)
+  ) {
+    return false;
+  }
+  // Reject swapped Indian coordinates (e.g. lat ~78, lng ~17)
+  if (lat > 65 && lng >= 5 && lng <= 40) return false;
+  return true;
 }
 
 function quickDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -151,10 +160,14 @@ export function LocationPickerBar({
     successCallbackFired: false,
     errorCode: null,
     errorMessage: null,
-    timeoutMs: FAST_GPS_TIMEOUT_MS,
+    timeoutMs: LIVE_HIGH_ACCURACY_TIMEOUT_MS,
     initiatedByClick: false,
     coordsMs: null,
     addressMs: null,
+    accuracyMeters: null,
+    detectedTimestampIso: null,
+    debugLat: null,
+    debugLng: null,
   }));
 
   const inFlightRef = useRef(false);
@@ -336,11 +349,14 @@ export function LocationPickerBar({
       inFlightRef.current = false;
       if (!mountedRef.current || requestSeq !== requestSeqRef.current) return;
 
-      console.info("[VISROSLOT Geo Perf] Coordinates received", {
+      const detectedTimestampIso = new Date(pos.timestamp || Date.now()).toISOString();
+
+      console.info("[VISROSLOT Geo Perf] Live GPS coordinates received", {
         coordsMs,
         accuracyMeters,
         usedHighAccuracy,
         isRefresh,
+        timestamp: detectedTimestampIso,
         isSecureContext: secureContext,
       });
 
@@ -357,6 +373,10 @@ export function LocationPickerBar({
         errorCode: null,
         errorMessage: null,
         coordsMs,
+        accuracyMeters,
+        detectedTimestampIso,
+        debugLat: lat,
+        debugLng: lng,
       }));
 
       onLocationChange({
@@ -380,42 +400,6 @@ export function LocationPickerBar({
         setBrowserPermState(resolvedPerm);
         setDiagnostics((prev) => ({ ...prev, permissionState: resolvedPerm }));
       });
-
-      // If fast cached/Wi-Fi accuracy is coarse (> 200m), quietly refine with high accuracy in background
-      if (!usedHighAccuracy && accuracyMeters > 200 && navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (refinedPos) => {
-            if (!mountedRef.current || requestSeq !== requestSeqRef.current) return;
-            const rLat = refinedPos?.coords?.latitude;
-            const rLng = refinedPos?.coords?.longitude;
-            if (!isValidCoords(rLat, rLng)) return;
-            const refinedAccuracy = Math.round(refinedPos.coords.accuracy || 0);
-            const movedKm = quickDistanceKm(lat, lng, rLat, rLng);
-            if (movedKm > 0.15 || (refinedAccuracy > 0 && refinedAccuracy < accuracyMeters * 0.5)) {
-              const nextLat = Number(rLat.toFixed(6));
-              const nextLng = Number(rLng.toFixed(6));
-              onLocationChange((prev) =>
-                prev.source === "gps"
-                  ? {
-                      ...prev,
-                      lat: nextLat,
-                      lng: nextLng,
-                      accuracyMeters: refinedAccuracy,
-                      detectedAtMs: refinedPos.timestamp || Date.now(),
-                    }
-                  : prev
-              );
-              if (movedKm > 0.25) {
-                void resolveAddressInParallel(nextLat, nextLng, requestSeq, startedAtMs);
-              }
-            }
-          },
-          () => {
-            // Silently keep working initial coordinates if refinement times out
-          },
-          { enableHighAccuracy: true, timeout: ACCURATE_GPS_TIMEOUT_MS, maximumAge: 0 }
-        );
-      }
     },
     [browserPermState, onLocationChange, resolveAddressInParallel]
   );
@@ -478,8 +462,8 @@ export function LocationPickerBar({
   );
 
   /**
-   * Synchronously calls navigator.geolocation.getCurrentPosition() on button click
-   * with fast initial positioning (cached/Wi-Fi up to 2 mins on first click; maximumAge 0 on Refresh).
+   * Synchronously invokes navigator.geolocation.getCurrentPosition() on click
+   * with enableHighAccuracy: true and maximumAge: 0 to obtain real live coordinates (no stale cache).
    */
   const triggerLocationRequest = useCallback(
     (isRefresh: boolean) => {
@@ -497,7 +481,7 @@ export function LocationPickerBar({
           successCallbackFired: false,
           errorCode: null,
           errorMessage: "Geolocation API unsupported in this browser.",
-          timeoutMs: FAST_GPS_TIMEOUT_MS,
+          timeoutMs: LIVE_HIGH_ACCURACY_TIMEOUT_MS,
           initiatedByClick: true,
         });
         setStatusMode("unsupported");
@@ -517,24 +501,28 @@ export function LocationPickerBar({
         successCallbackFired: false,
         errorCode: null,
         errorMessage: null,
-        timeoutMs: FAST_GPS_TIMEOUT_MS,
+        timeoutMs: LIVE_HIGH_ACCURACY_TIMEOUT_MS,
         initiatedByClick: true,
         coordsMs: null,
         addressMs: null,
+        accuracyMeters: null,
+        detectedTimestampIso: null,
+        debugLat: null,
+        debugLng: null,
       });
 
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          void handleSuccessPosition(pos, startedAtMs, seq, isRefresh, false);
+          void handleSuccessPosition(pos, startedAtMs, seq, isRefresh, true);
         },
         (err1) => {
-          console.warn("[VISROSLOT Geo] Fast positioning attempt error", {
+          console.warn("[VISROSLOT Geo] Live high-accuracy GPS attempt error", {
             errorCode: err1?.code,
             errorMessage: err1?.message,
             permissionState: browserPermState,
           });
 
-          // Retry with high-accuracy options if fast positioning failed with unavailable/timeout
+          // Retry once with standard Wi-Fi positioning (still maximumAge: 0, no stale cache)
           if (err1?.code === 2 || err1?.code === 3) {
             if (mountedRef.current) {
               setDiagnostics((prev) => ({
@@ -542,32 +530,32 @@ export function LocationPickerBar({
                 requestStatus: "fallback_requesting",
                 errorCode: err1.code,
                 errorMessage: err1.message,
-                timeoutMs: ACCURATE_GPS_TIMEOUT_MS,
+                timeoutMs: FALLBACK_STANDARD_TIMEOUT_MS,
               }));
             }
 
             navigator.geolocation.getCurrentPosition(
               (pos2) => {
-                void handleSuccessPosition(pos2, startedAtMs, seq, isRefresh, true);
+                void handleSuccessPosition(pos2, startedAtMs, seq, isRefresh, false);
               },
               (err2) => {
-                void handleFinalGeoError(err2, ACCURATE_GPS_TIMEOUT_MS);
+                void handleFinalGeoError(err2, FALLBACK_STANDARD_TIMEOUT_MS);
               },
               {
-                enableHighAccuracy: true,
-                timeout: ACCURATE_GPS_TIMEOUT_MS,
-                maximumAge: isRefresh ? 0 : 30000,
+                enableHighAccuracy: false,
+                timeout: FALLBACK_STANDARD_TIMEOUT_MS,
+                maximumAge: 0,
               }
             );
             return;
           }
 
-          void handleFinalGeoError(err1, FAST_GPS_TIMEOUT_MS);
+          void handleFinalGeoError(err1, LIVE_HIGH_ACCURACY_TIMEOUT_MS);
         },
         {
-          enableHighAccuracy: false,
-          timeout: FAST_GPS_TIMEOUT_MS,
-          maximumAge: isRefresh ? 0 : 120000,
+          enableHighAccuracy: true,
+          timeout: LIVE_HIGH_ACCURACY_TIMEOUT_MS,
+          maximumAge: 0,
         }
       );
     },
@@ -599,8 +587,13 @@ export function LocationPickerBar({
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] font-mono uppercase tracking-wider font-semibold text-[#046A38] dark:text-[#9EF6B6]">
-                  Your Detected Location
+                  Your detected location: {location.area && location.city ? `${location.area}, ${location.city}` : location.label}
                 </span>
+                {typeof location.accuracyMeters === "number" && location.accuracyMeters > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] font-mono text-[10px] text-[#66736A] dark:text-[#A6B5AD]">
+                    GPS ±{location.accuracyMeters} m
+                  </span>
+                )}
                 {location.addressLoading && (
                   <span className="inline-flex items-center gap-1 text-[11px] text-[#66736A] dark:text-[#A6B5AD]">
                     <Loader2 className="w-3 h-3 animate-spin" />
@@ -645,6 +638,24 @@ export function LocationPickerBar({
           </button>
         </div>
 
+        {typeof location.accuracyMeters === "number" && location.accuracyMeters > 1000 && (
+          <div className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-900/15 border border-amber-200 dark:border-amber-800/40 text-[11px] text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Poor GPS accuracy (±{location.accuracyMeters} m — approximate device position). Refresh outdoors or check Windows/device location services for exact distance.
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => triggerLocationRequest(true)}
+              className="font-semibold underline cursor-pointer"
+            >
+              Refresh Exact GPS
+            </button>
+          </div>
+        )}
+
         {location.reverseGeocodeNotice && !location.addressLoading && (
           <div className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-900/15 border border-amber-200 dark:border-amber-800/40 text-[11px] text-amber-800 dark:text-amber-300 flex items-center gap-2">
             <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -683,11 +694,20 @@ export function LocationPickerBar({
             <span>API: {diagnostics.geolocationAvailable ? "available" : "unavailable"}</span>
             <span>Permission: {diagnostics.permissionState}</span>
             <span>Status: {diagnostics.requestStatus}</span>
+            {diagnostics.debugLat !== null && diagnostics.debugLat !== undefined && diagnostics.debugLng !== null && diagnostics.debugLng !== undefined && (
+              <span>Coords: {diagnostics.debugLat}, {diagnostics.debugLng}</span>
+            )}
+            {diagnostics.accuracyMeters !== null && diagnostics.accuracyMeters !== undefined && (
+              <span>Accuracy: ±{diagnostics.accuracyMeters} m</span>
+            )}
+            {diagnostics.detectedTimestampIso && (
+              <span>Time: {diagnostics.detectedTimestampIso}</span>
+            )}
             {diagnostics.coordsMs !== null && diagnostics.coordsMs !== undefined && (
-              <span>Coords: {diagnostics.coordsMs} ms</span>
+              <span>GPS time: {diagnostics.coordsMs} ms</span>
             )}
             {diagnostics.addressMs !== null && diagnostics.addressMs !== undefined && (
-              <span>Address: {diagnostics.addressMs} ms</span>
+              <span>Address time: {diagnostics.addressMs} ms</span>
             )}
           </div>
         )}
@@ -915,7 +935,7 @@ export function LocationPickerBar({
               ) : (
                 <MapPin className="w-4 h-4" />
               )}
-              <span>{geoLoading ? "Detecting location..." : "Turn On Location"}</span>
+              <span>{geoLoading ? "Detecting location..." : "Detect Live Location"}</span>
             </button>
 
             <button

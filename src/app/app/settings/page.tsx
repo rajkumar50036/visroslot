@@ -569,6 +569,16 @@ export default function SettingsPage() {
         country: locForm.country.trim(),
         latitude: latNum,
         longitude: lngNum,
+        coordinate_verified: Boolean(
+          (latNum !== null && lngNum !== null) ||
+            (normalizedMapUrl && parseGoogleMapsCoords(normalizedMapUrl))
+        ),
+        coordinate_source:
+          latNum !== null && lngNum !== null
+            ? "owner_gps"
+            : normalizedMapUrl && parseGoogleMapsCoords(normalizedMapUrl)
+            ? "google_maps_pin"
+            : "missing",
         discovery_enabled: discoveryEnabled,
 
         slot_interval_minutes: rulesForm.slot_interval_minutes,

@@ -48,6 +48,8 @@ export interface DiscoveryQueryResult {
   limit: number;
   hasMore: boolean;
   comparisons: DiscoveryPriceComparisonGroup[];
+  availableCities: string[];
+  availableServices: string[];
 }
 
 function isDemoOrInvalidBusiness(b: Record<string, any>): boolean {
@@ -93,11 +95,19 @@ function isBusinessEligibleForPublicDiscovery(b: Record<string, any>): boolean {
   if (isDemoOrInvalidBusiness(b)) return false;
   if (b.is_active === false) return false;
   if (String(b.publicBookingStatus || "ACTIVE").toUpperCase() === "PAUSED") return false;
-  if (b.discovery_enabled !== true) return false;
+  // Opt-out explicitly disables discovery; existing VISROSLOT businesses default to eligible
+  if (b.discovery_enabled === false) return false;
 
   const { verificationStatus, publicProfileStatus } = resolveStatuses(b);
   if (verificationStatus === "suspended" || verificationStatus === "rejected") return false;
-  if (publicProfileStatus !== "approved") return false;
+  // Only block if public_profile_status was explicitly set to pending/rejected/suspended
+  if (
+    b.public_profile_status !== undefined &&
+    b.public_profile_status !== null &&
+    publicProfileStatus !== "approved"
+  ) {
+    return false;
+  }
   if (!isSubscriptionEligible(b)) return false;
 
   const fullAddress = formatBusinessFullAddress(b);
@@ -198,7 +208,16 @@ export async function queryEligibleStores(
 
   const { db, isConfigured } = getFirebaseAdmin();
   if (!db || !isConfigured) {
-    return { stores: [], totalMatching: 0, page, limit, hasMore: false, comparisons: [] };
+    return {
+      stores: [],
+      totalMatching: 0,
+      page,
+      limit,
+      hasMore: false,
+      comparisons: [],
+      availableCities: [],
+      availableServices: [],
+    };
   }
 
   // Fetch core collections in parallel cleanly via Firestore REST
@@ -260,6 +279,8 @@ export async function queryEligibleStores(
 
   const seenBizIds = new Set<string>();
   const seenSlugs = new Set<string>();
+  const eligibleCitySet = new Map<string, string>();
+  const eligibleServiceSet = new Map<string, string>();
 
   interface CandidateRecord {
     rawBiz: Record<string, any>;
@@ -281,6 +302,17 @@ export async function queryEligibleStores(
 
     const bizServices = servicesByBiz.get(b.id) || [];
     if (bizServices.length === 0) continue;
+
+    // Track real cities and services across all eligible VISROSLOT-registered businesses
+    const rawCity = String(b.city || "").trim();
+    if (rawCity) {
+      const ck = rawCity.toLowerCase();
+      if (!eligibleCitySet.has(ck)) eligibleCitySet.set(ck, rawCity);
+    }
+    for (const svc of bizServices) {
+      const sk = svc.name.trim().toLowerCase();
+      if (sk && !eligibleServiceSet.has(sk)) eligibleServiceSet.set(sk, svc.name.trim());
+    }
 
     const coords = resolveBusinessCoordinates(b);
     if ((params.requireCoordinates || (hasCustomerCoords && radiusKm !== null)) && !coords) {
@@ -402,8 +434,20 @@ export async function queryEligibleStores(
     });
   }
 
+  const availableCities = Array.from(eligibleCitySet.values()).sort((a, b) => a.localeCompare(b));
+  const availableServices = Array.from(eligibleServiceSet.values()).sort((a, b) => a.localeCompare(b));
+
   if (candidates.length === 0) {
-    return { stores: [], totalMatching: 0, page, limit, hasMore: false, comparisons: [] };
+    return {
+      stores: [],
+      totalMatching: 0,
+      page,
+      limit,
+      hasMore: false,
+      comparisons: [],
+      availableCities,
+      availableServices,
+    };
   }
 
   // Resolve real live slot availability (bound concurrency cleanly to max 24 top candidates)
@@ -428,7 +472,16 @@ export async function queryEligibleStores(
     : candidates;
 
   if (filteredCandidates.length === 0) {
-    return { stores: [], totalMatching: 0, page, limit, hasMore: false, comparisons: [] };
+    return {
+      stores: [],
+      totalMatching: 0,
+      page,
+      limit,
+      hasMore: false,
+      comparisons: [],
+      availableCities,
+      availableServices,
+    };
   }
 
   const prices = filteredCandidates.map((c) => c.card.matchedService.price);
@@ -539,5 +592,7 @@ export async function queryEligibleStores(
     limit,
     hasMore,
     comparisons: comparisons.slice(0, 4),
+    availableCities,
+    availableServices,
   };
 }

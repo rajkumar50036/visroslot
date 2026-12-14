@@ -64,8 +64,10 @@ export async function GET(req: NextRequest) {
       b.id === "2715CnLUsE7SU6ylo9EU" ||
       slug === "demo-salon" ||
       isPaused ||
-      b.discovery_enabled !== true ||
-      publicProfileStatus !== "approved" ||
+      b.discovery_enabled === false ||
+      (b.public_profile_status !== undefined &&
+        b.public_profile_status !== null &&
+        publicProfileStatus !== "approved") ||
       verificationStatus === "suspended" ||
       verificationStatus === "rejected"
     ) {

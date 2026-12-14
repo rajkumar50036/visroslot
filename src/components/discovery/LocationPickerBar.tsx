@@ -17,6 +17,7 @@ interface LocationPickerBarProps {
   location: SelectedCustomerLocation;
   radiusKm: number | null;
   fallbackArea?: string | null;
+  availableCities?: string[];
   onLocationChange: (loc: SelectedCustomerLocation) => void;
   onRadiusChange: (radiusKm: number | null) => void;
 }
@@ -35,6 +36,7 @@ export function LocationPickerBar({
   location,
   radiusKm,
   fallbackArea,
+  availableCities = [],
   onLocationChange,
   onRadiusChange,
 }: LocationPickerBarProps) {
@@ -296,8 +298,8 @@ export function LocationPickerBar({
         </div>
       </div>
 
-      {/* Active area pill + optional fallback suggestion from original store */}
-      {(location.source !== "none" || fallbackArea) && (
+      {/* Active area pill + real VISROSLOT cities selector + optional fallback suggestion */}
+      {(location.source !== "none" || fallbackArea || availableCities.length > 0) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {location.source !== "none" && (
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 text-[#1D4ED8] dark:text-blue-300 font-semibold">
@@ -311,6 +313,45 @@ export function LocationPickerBar({
               >
                 <X className="w-3.5 h-3.5" />
               </button>
+            </div>
+          )}
+
+          {availableCities.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-[#A6B5AD]">
+                Which city:
+              </span>
+              {availableCities.map((cityName) => {
+                const isSelected =
+                  location.city?.toLowerCase() === cityName.toLowerCase() &&
+                  !location.area &&
+                  !location.postalCode;
+                return (
+                  <button
+                    key={cityName}
+                    type="button"
+                    onClick={() => {
+                      setAreaInput("");
+                      setCityInput(cityName);
+                      setPostalInput("");
+                      applyNewLocation({
+                        label: cityName,
+                        city: cityName,
+                        lat: null,
+                        lng: null,
+                        source: "manual",
+                      });
+                    }}
+                    className={`px-3 py-1 rounded-full border text-xs font-medium transition-colors cursor-pointer ${
+                      isSelected
+                        ? "bg-[#1D4ED8] text-white border-[#1D4ED8]"
+                        : "bg-slate-50 dark:bg-[#0E1513] border-slate-200 dark:border-[#22322D] text-slate-700 dark:text-[#D5DDD7] hover:border-[#1D4ED8]"
+                    }`}
+                  >
+                    {cityName}
+                  </button>
+                );
+              })}
             </div>
           )}
 

@@ -68,6 +68,8 @@ function DiscoverMarketplaceInner({
 
   const [stores, setStores] = useState<DiscoveryStoreCardItem[]>([]);
   const [comparisons, setComparisons] = useState<DiscoveryPriceComparisonGroup[]>([]);
+  const [availableCities, setAvailableCities] = useState<string[]>([]);
+  const [availableServices, setAvailableServices] = useState<string[]>([]);
   const [totalMatching, setTotalMatching] = useState(0);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
@@ -184,6 +186,8 @@ function DiscoverMarketplaceInner({
         const list: DiscoveryStoreCardItem[] = Array.isArray(data?.stores) ? data.stores : [];
         setStores(list);
         setComparisons(Array.isArray(data?.comparisons) ? data.comparisons : []);
+        if (Array.isArray(data?.availableCities)) setAvailableCities(data.availableCities);
+        if (Array.isArray(data?.availableServices)) setAvailableServices(data.availableServices);
         setTotalMatching(Number(data?.totalMatching || 0));
         setHasMore(Boolean(data?.hasMore));
         const withCoords = list.find((s) => s.latitude !== null && s.longitude !== null) || null;
@@ -353,11 +357,43 @@ function DiscoverMarketplaceInner({
                 </form>
               </div>
 
+              {/* VISROSLOT Registered Business Assurance */}
+              <div className="px-4 py-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-[#D5DDD7]">
+                <span>
+                  Showing <strong className="text-[#1D4ED8] dark:text-blue-300">only registered VISROSLOT businesses</strong> with active services.
+                </span>
+                {availableServices.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-[#A6B5AD]">
+                      Which service:
+                    </span>
+                    <select
+                      aria-label="Which service"
+                      value={availableServices.find((s) => s.toLowerCase() === activeQuery.trim().toLowerCase()) || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSearchInput(val);
+                        setActiveQuery(val);
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-[#0E1513] text-xs font-medium focus:outline-none focus:border-[#1D4ED8]"
+                    >
+                      <option value="">All Registered Services</option>
+                      {availableServices.map((svcName) => (
+                        <option key={svcName} value={svcName}>
+                          {svcName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
               {/* Customer Area Selection ("Find Stores in Your Area") */}
               <LocationPickerBar
                 location={location}
                 radiusKm={radiusKm}
                 fallbackArea={fallbackArea || null}
+                availableCities={availableCities}
                 onLocationChange={setLocation}
                 onRadiusChange={setRadiusKm}
               />
@@ -480,10 +516,15 @@ function DiscoverMarketplaceInner({
               ) : stores.length === 0 ? (
                 <div className="rounded-2xl bg-white dark:bg-[#141F1C] border border-slate-200 dark:border-[#22322D] p-10 text-center space-y-4">
                   <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-                    No other matching stores are currently available in this area.
+                    No store available in your area
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-600 dark:text-[#A6B5AD] max-w-lg mx-auto">
-                    VISROSLOT lists only registered, active public businesses with eligible services. Try selecting another area, expanding distance, changing service keywords, or suggest a store below.
+                    {location.source !== "none"
+                      ? `No registered VISROSLOT businesses matching your search are currently available in ${location.label}.`
+                      : "No registered VISROSLOT businesses matching your search are currently available."}
+                    {availableCities.length > 0
+                      ? ` Registered VISROSLOT cities: ${availableCities.join(", ")}.`
+                      : " Try changing your area or suggest a store below."}
                   </p>
                   <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
                     <button

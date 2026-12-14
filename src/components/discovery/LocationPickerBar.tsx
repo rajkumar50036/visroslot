@@ -46,6 +46,23 @@ type LocationStatusMode =
   | "not_now"
   | "detected";
 
+type GeoPermissionState = "granted" | "denied" | "prompt" | "unsupported";
+
+interface GeoDiagnosticsState {
+  isSecureContext: boolean;
+  geolocationAvailable: boolean;
+  permissionState: GeoPermissionState;
+  requestStatus: "idle" | "requesting" | "fallback_requesting" | "succeeded" | "failed";
+  successCallbackFired: boolean;
+  errorCode: number | null;
+  errorMessage: string | null;
+  timeoutMs: number;
+  initiatedByClick: boolean;
+}
+
+const GEO_PRIMARY_TIMEOUT_MS = 10000;
+const GEO_FALLBACK_TIMEOUT_MS = 10000;
+
 const RADIUS_PRESETS = [
   { label: "Smart Nearby", value: null },
   { label: "Within 3 km", value: 3 },
@@ -65,9 +82,9 @@ function isValidCoords(lat: number, lng: number): boolean {
   );
 }
 
-async function queryBrowserGeoPermission(): Promise<"granted" | "denied" | "prompt" | "unknown"> {
+async function queryBrowserGeoPermission(): Promise<GeoPermissionState> {
   if (typeof navigator === "undefined" || !navigator.permissions?.query) {
-    return "unknown";
+    return "unsupported";
   }
   try {
     const perm = await navigator.permissions.query({ name: "geolocation" as PermissionName });
@@ -75,15 +92,9 @@ async function queryBrowserGeoPermission(): Promise<"granted" | "denied" | "prom
       return perm.state;
     }
   } catch {
-    // Permissions API not supported cleanly in some WebViews/Safari
+    // Permissions API unavailable or unsupported for geolocation
   }
-  return "unknown";
-}
-
-function getCurrentPositionPromise(options: PositionOptions): Promise<GeolocationPosition> {
-  return new Promise((resolve, reject) => {
-    navigator.geolocation.getCurrentPosition(resolve, reject, options);
-  });
+  return "unsupported";
 }
 
 export function LocationPickerBar({
@@ -94,16 +105,35 @@ export function LocationPickerBar({
   onRadiusChange,
 }: LocationPickerBarProps) {
   const [geoLoading, setGeoLoading] = useState(false);
-  const [browserPermState, setBrowserPermState] = useState<
-    "granted" | "denied" | "prompt" | "unknown"
-  >("unknown");
+  const [browserPermState, setBrowserPermState] = useState<GeoPermissionState>("unsupported");
   const [statusMode, setStatusMode] = useState<LocationStatusMode>(
     location.source === "gps" ? "detected" : "prompt"
   );
   const [showSettingsHelp, setShowSettingsHelp] = useState(false);
-  const inFlightRef = useRef(false);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<GeoDiagnosticsState>(() => ({
+    isSecureContext: typeof window !== "undefined" ? Boolean(window.isSecureContext) : false,
+    geolocationAvailable: typeof navigator !== "undefined" && Boolean(navigator.geolocation),
+    permissionState: "unsupported",
+    requestStatus: "idle",
+    successCallbackFired: false,
+    errorCode: null,
+    errorMessage: null,
+    timeoutMs: GEO_PRIMARY_TIMEOUT_MS,
+    initiatedByClick: false,
+  }));
 
-  // Passively observe browser site-permission state without calling getCurrentPosition() on mount
+  const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Passively observe Permissions API & dev/debug diagnostic flag without calling geolocation on render
   useEffect(() => {
     let active = true;
     let permObj: PermissionStatus | null = null;
@@ -112,36 +142,242 @@ export function LocationPickerBar({
       setStatusMode("detected");
     }
 
+    const isDevOrDebug =
+      process.env.NODE_ENV !== "production" ||
+      (typeof window !== "undefined" && window.location.search.includes("debugGeo=1"));
+    setShowDiagnostics(isDevOrDebug);
+
+    setDiagnostics((prev) => ({
+      ...prev,
+      isSecureContext: typeof window !== "undefined" ? Boolean(window.isSecureContext) : false,
+      geolocationAvailable: typeof navigator !== "undefined" && Boolean(navigator.geolocation),
+    }));
+
     if (typeof navigator !== "undefined" && navigator.permissions?.query) {
       navigator.permissions
         .query({ name: "geolocation" as PermissionName })
         .then((perm) => {
           if (!active) return;
           permObj = perm;
-          setBrowserPermState(perm.state);
+          const st: GeoPermissionState =
+            perm.state === "granted" || perm.state === "denied" || perm.state === "prompt"
+              ? perm.state
+              : "unsupported";
+          setBrowserPermState(st);
+          setDiagnostics((prev) => ({ ...prev, permissionState: st }));
+
           perm.onchange = () => {
             if (!active) return;
-            setBrowserPermState(perm.state);
-            if (perm.state === "denied") {
+            const nextState: GeoPermissionState =
+              perm.state === "granted" || perm.state === "denied" || perm.state === "prompt"
+                ? perm.state
+                : "unsupported";
+            setBrowserPermState(nextState);
+            setDiagnostics((prev) => ({ ...prev, permissionState: nextState }));
+            if (nextState === "denied") {
               setStatusMode("permission_denied");
-            } else if (perm.state === "granted" && statusMode === "permission_denied") {
-              setStatusMode("prompt");
             }
           };
         })
-        .catch(() => {});
+        .catch(() => {
+          if (active) setBrowserPermState("unsupported");
+        });
     }
 
     return () => {
       active = false;
       if (permObj) permObj.onchange = null;
     };
-  }, [location.source, statusMode]);
+  }, [location.source]);
 
-  const requestDeviceGps = useCallback(async () => {
+  const handleSuccessPosition = useCallback(
+    async (pos: GeolocationPosition, initiatedByClick: boolean) => {
+      const latRaw = pos?.coords?.latitude;
+      const lngRaw = pos?.coords?.longitude;
+      const secureContext = typeof window !== "undefined" ? Boolean(window.isSecureContext) : false;
+
+      if (!isValidCoords(latRaw, lngRaw)) {
+        console.error("[VISROSLOT Geo] Invalid coordinates returned in successCallback", {
+          isSecureContext: secureContext,
+          geolocationAvailable: true,
+          initiatedByClick,
+        });
+        inFlightRef.current = false;
+        if (!mountedRef.current) return;
+        setGeoLoading(false);
+        setDiagnostics((prev) => ({
+          ...prev,
+          requestStatus: "failed",
+          successCallbackFired: false,
+          errorCode: 2,
+          errorMessage: "Received invalid coordinates from device geolocation.",
+        }));
+        onLocationChange({ label: "", lat: null, lng: null, source: "none" });
+        setStatusMode("position_unavailable");
+        return;
+      }
+
+      const lat = Number(latRaw.toFixed(6));
+      const lng = Number(lngRaw.toFixed(6));
+
+      console.info("[VISROSLOT Geo] Coordinates detected", {
+        isSecureContext: secureContext,
+        geolocationAvailable: true,
+        permissionState: browserPermState,
+        initiatedByClick,
+        accuracyMeters: Math.round(pos.coords.accuracy || 0),
+        requestStatus: "succeeded",
+      });
+
+      const latestPerm = await queryBrowserGeoPermission();
+      const resolvedPerm: GeoPermissionState =
+        latestPerm === "unsupported" ? browserPermState : latestPerm;
+
+      let label = "Current location";
+      let area: string | undefined;
+      let city: string | undefined;
+      let postalCode: string | undefined;
+      let reverseGeocodeNotice: string | undefined;
+
+      try {
+        const revRes = await authFetch("/api/discover/reverse-geocode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lat, lng }),
+        });
+        if (revRes.ok) {
+          const revJson = await revRes.json();
+          area = revJson?.area || undefined;
+          city = revJson?.city || undefined;
+          postalCode = revJson?.postalCode || undefined;
+          if (revJson?.label && revJson.label !== "Current location") {
+            label = revJson.label;
+          } else {
+            reverseGeocodeNotice =
+              "Area name could not be resolved right now. Your coordinates are retained and nearby distances are calculated accurately.";
+          }
+        } else {
+          reverseGeocodeNotice =
+            "Area name could not be resolved right now. Your coordinates are retained and nearby distances are calculated accurately.";
+        }
+      } catch {
+        reverseGeocodeNotice =
+          "Area name could not be resolved right now. Your coordinates are retained and nearby distances are calculated accurately.";
+      }
+
+      inFlightRef.current = false;
+      if (!mountedRef.current) return;
+
+      setBrowserPermState(resolvedPerm);
+      setDiagnostics((prev) => ({
+        ...prev,
+        isSecureContext: secureContext,
+        geolocationAvailable: true,
+        permissionState: resolvedPerm,
+        requestStatus: "succeeded",
+        successCallbackFired: true,
+        errorCode: null,
+        errorMessage: null,
+        initiatedByClick,
+      }));
+      setGeoLoading(false);
+      setStatusMode("detected");
+      setShowSettingsHelp(false);
+
+      // Retain valid coordinates unconditionally even if reverse geocoding failed
+      onLocationChange({
+        label,
+        area,
+        city,
+        postalCode,
+        lat,
+        lng,
+        source: "gps",
+        reverseGeocodeNotice,
+      });
+    },
+    [browserPermState, onLocationChange]
+  );
+
+  const handleFinalGeoError = useCallback(
+    async (err: GeolocationPositionError, initiatedByClick: boolean, timeoutMs: number) => {
+      const secureContext = typeof window !== "undefined" ? Boolean(window.isSecureContext) : false;
+      const latestPerm = await queryBrowserGeoPermission();
+      const effectivePerm: GeoPermissionState =
+        latestPerm !== "unsupported" ? latestPerm : browserPermState;
+
+      console.error("[VISROSLOT Geo] Geolocation request failed", {
+        isSecureContext: secureContext,
+        geolocationAvailable: typeof navigator !== "undefined" && Boolean(navigator.geolocation),
+        permissionState: effectivePerm,
+        errorCode: err?.code ?? null,
+        errorMessage: err?.message || "Unknown geolocation error",
+        timeoutMs,
+        initiatedByClick,
+      });
+
+      inFlightRef.current = false;
+      if (!mountedRef.current) return;
+
+      setGeoLoading(false);
+      setBrowserPermState(effectivePerm);
+      setDiagnostics({
+        isSecureContext: secureContext,
+        geolocationAvailable: typeof navigator !== "undefined" && Boolean(navigator.geolocation),
+        permissionState: effectivePerm,
+        requestStatus: "failed",
+        successCallbackFired: false,
+        errorCode: typeof err?.code === "number" ? err.code : null,
+        errorMessage: err?.message || "Unknown geolocation error",
+        timeoutMs,
+        initiatedByClick,
+      });
+
+      // Never fall back to assumed, IP, or original business location
+      onLocationChange({ label: "", lat: null, lng: null, source: "none" });
+
+      if (err?.code === 1) {
+        if (effectivePerm === "granted") {
+          // Chrome permission is granted ("Allow" or "Only this time"), so OS/Windows Location Services is unavailable/blocking
+          setStatusMode("windows_unavailable");
+          setShowSettingsHelp(true);
+        } else {
+          setStatusMode("permission_denied");
+        }
+      } else if (err?.code === 2) {
+        setStatusMode("position_unavailable");
+        setShowSettingsHelp(true);
+      } else if (err?.code === 3) {
+        setStatusMode("timeout");
+      } else {
+        setStatusMode("unknown");
+      }
+    },
+    [browserPermState, onLocationChange]
+  );
+
+  /**
+   * Synchronously invokes navigator.geolocation.getCurrentPosition directly inside click handler
+   * so Chrome "Only this time" user-activation is preserved.
+   */
+  const requestDeviceGps = useCallback(() => {
     if (inFlightRef.current) return;
 
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
+    const secureContext = typeof window !== "undefined" ? Boolean(window.isSecureContext) : false;
+    const geoAvailable = typeof navigator !== "undefined" && Boolean(navigator.geolocation);
+
+    if (!geoAvailable) {
+      setDiagnostics({
+        isSecureContext: secureContext,
+        geolocationAvailable: false,
+        permissionState: browserPermState,
+        requestStatus: "failed",
+        successCallbackFired: false,
+        errorCode: 2,
+        errorMessage: "navigator.geolocation is unavailable in this browser.",
+        timeoutMs: GEO_PRIMARY_TIMEOUT_MS,
+        initiatedByClick: true,
+      });
       setStatusMode("position_unavailable");
       return;
     }
@@ -149,142 +385,74 @@ export function LocationPickerBar({
     inFlightRef.current = true;
     setGeoLoading(true);
     setShowSettingsHelp(false);
+    setDiagnostics({
+      isSecureContext: secureContext,
+      geolocationAvailable: true,
+      permissionState: browserPermState,
+      requestStatus: "requesting",
+      successCallbackFired: false,
+      errorCode: null,
+      errorMessage: null,
+      timeoutMs: GEO_PRIMARY_TIMEOUT_MS,
+      initiatedByClick: true,
+    });
 
-    try {
-      const latestPermBefore = await queryBrowserGeoPermission();
-      setBrowserPermState(latestPermBefore);
+    console.info("[VISROSLOT Geo] Starting geolocation request", {
+      isSecureContext: secureContext,
+      geolocationAvailable: true,
+      permissionState: browserPermState,
+      timeoutMs: GEO_PRIMARY_TIMEOUT_MS,
+      initiatedByClick: true,
+    });
 
-      let position: GeolocationPosition | null = null;
-      let lastError: GeolocationPositionError | null = null;
-
-      try {
-        position = await getCurrentPositionPromise({
-          enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 30000,
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        void handleSuccessPosition(pos, true);
+      },
+      (err1) => {
+        console.warn("[VISROSLOT Geo] Primary high-accuracy attempt error", {
+          errorCode: err1?.code,
+          errorMessage: err1?.message,
+          permissionState: browserPermState,
         });
-      } catch (err1: any) {
-        lastError = err1 as GeolocationPositionError;
-        const permDuring = await queryBrowserGeoPermission();
-        setBrowserPermState(permDuring);
 
-        console.warn("[VISROSLOT Geolocation Attempt 1]", {
-          code: err1?.code,
-          message: err1?.message,
-          browserPermission: permDuring,
-        });
+        // Retry once with standard/cached Wi-Fi positioning on timeout or unavailable
+        if (err1?.code === 2 || err1?.code === 3) {
+          if (mountedRef.current) {
+            setDiagnostics((prev) => ({
+              ...prev,
+              requestStatus: "fallback_requesting",
+              errorCode: err1.code,
+              errorMessage: err1.message,
+              timeoutMs: GEO_FALLBACK_TIMEOUT_MS,
+            }));
+          }
 
-        // Try standard Wi-Fi / network accuracy if high-accuracy failed or timed out,
-        // OR if browser permission is already granted (to test Windows non-GNSS fallback)
-        const shouldTryStandardFallback =
-          err1?.code === 2 ||
-          err1?.code === 3 ||
-          (err1?.code === 1 && permDuring === "granted");
-
-        if (shouldTryStandardFallback) {
-          try {
-            position = await getCurrentPositionPromise({
+          navigator.geolocation.getCurrentPosition(
+            (pos2) => {
+              void handleSuccessPosition(pos2, true);
+            },
+            (err2) => {
+              void handleFinalGeoError(err2, true, GEO_FALLBACK_TIMEOUT_MS);
+            },
+            {
               enableHighAccuracy: false,
-              timeout: 10000,
+              timeout: GEO_FALLBACK_TIMEOUT_MS,
               maximumAge: 60000,
-            });
-            lastError = null;
-          } catch (err2: any) {
-            lastError = err2 as GeolocationPositionError;
-            console.warn("[VISROSLOT Geolocation Attempt 2 Fallback]", {
-              code: err2?.code,
-              message: err2?.message,
-              browserPermission: permDuring,
-            });
-          }
-        }
-      }
-
-      if (position && isValidCoords(position.coords.latitude, position.coords.longitude)) {
-        const lat = Number(position.coords.latitude.toFixed(6));
-        const lng = Number(position.coords.longitude.toFixed(6));
-
-        let label = "Current location";
-        let area: string | undefined;
-        let city: string | undefined;
-        let postalCode: string | undefined;
-        let reverseGeocodeNotice: string | undefined;
-
-        try {
-          const revRes = await authFetch("/api/discover/reverse-geocode", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ lat, lng }),
-          });
-          if (revRes.ok) {
-            const revJson = await revRes.json();
-            area = revJson?.area || undefined;
-            city = revJson?.city || undefined;
-            postalCode = revJson?.postalCode || undefined;
-            if (revJson?.label && revJson.label !== "Current location") {
-              label = revJson.label;
-            } else {
-              reverseGeocodeNotice =
-                "Area name could not be resolved right now. Your coordinates are active for nearby distance matching.";
             }
-          } else {
-            reverseGeocodeNotice =
-              "Area name could not be resolved right now. Your coordinates are active for nearby distance matching.";
-          }
-        } catch {
-          reverseGeocodeNotice =
-            "Area name could not be resolved right now. Your coordinates are active for nearby distance matching.";
+          );
+          return;
         }
 
-        // Retain valid coordinates unconditionally even if reverse geocoding failed
-        setStatusMode("detected");
-        setBrowserPermState("granted");
-        onLocationChange({
-          label,
-          area,
-          city,
-          postalCode,
-          lat,
-          lng,
-          source: "gps",
-          reverseGeocodeNotice,
-        });
-        return;
+        void handleFinalGeoError(err1, true, GEO_PRIMARY_TIMEOUT_MS);
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: GEO_PRIMARY_TIMEOUT_MS,
+        maximumAge: 30000,
       }
-
-      // No valid position returned -> never invent or assume coordinates
-      onLocationChange({ label: "", lat: null, lng: null, source: "none" });
-      const latestPermAfter = await queryBrowserGeoPermission();
-      setBrowserPermState(latestPermAfter);
-
-      const errCode = lastError?.code;
-      console.error("[VISROSLOT Geolocation Classification]", {
-        code: errCode ?? "INVALID_COORDS",
-        message: lastError?.message || "Invalid coordinates returned",
-        browserPermission: latestPermAfter,
-      });
-
-      if (errCode === 1) {
-        if (latestPermAfter === "granted") {
-          // Chrome permission is Allow, so Windows / OS Location Services is blocking location access
-          setStatusMode("windows_unavailable");
-          setShowSettingsHelp(true);
-        } else {
-          setStatusMode("permission_denied");
-        }
-      } else if (errCode === 2 || (!errCode && position)) {
-        setStatusMode("position_unavailable");
-        setShowSettingsHelp(true);
-      } else if (errCode === 3) {
-        setStatusMode("timeout");
-      } else {
-        setStatusMode("unknown");
-      }
-    } finally {
-      inFlightRef.current = false;
-      setGeoLoading(false);
-    }
-  }, [onLocationChange]);
+    );
+  }, [browserPermState, handleFinalGeoError, handleSuccessPosition]);
 
   // Compact active bar once valid customer coordinates are detected
   if (location.source === "gps") {
@@ -310,7 +478,7 @@ export function LocationPickerBar({
 
           <button
             type="button"
-            onClick={() => void requestDeviceGps()}
+            onClick={requestDeviceGps}
             disabled={geoLoading}
             className="px-3.5 py-2 rounded-xl border border-[#D8DED8] dark:border-[#22322D] hover:border-[#046A38] text-xs font-semibold text-[#046A38] dark:text-[#9EF6B6] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
           >
@@ -369,6 +537,7 @@ export function LocationPickerBar({
     switch (statusMode) {
       case "permission_denied":
         return {
+          codeLabel: "Code 1 — Permission denied",
           heading: "Location permission is blocked",
           description:
             "Location permission is blocked. Allow location access for VISROSLOT in your browser settings.",
@@ -377,6 +546,10 @@ export function LocationPickerBar({
       case "windows_unavailable":
       case "position_unavailable":
         return {
+          codeLabel:
+            diagnostics.errorCode === 1
+              ? "Code 1 — System location disabled"
+              : "Code 2 — Position unavailable",
           heading: "Device location unavailable",
           description:
             "Your device could not detect your current location. Check Windows location services and try again.",
@@ -384,19 +557,22 @@ export function LocationPickerBar({
         };
       case "timeout":
         return {
+          codeLabel: "Code 3 — Request timed out",
           heading: "Location detection timed out",
           description: "Location detection is taking longer than expected. Please try again.",
           showWindowsSteps: false,
         };
       case "not_now":
         return {
+          codeLabel: null,
           heading: "Location is required for nearby stores",
           description: "Turn on location access to discover businesses near you.",
           showWindowsSteps: false,
         };
       default:
         return {
-          heading: "Couldn't detect your location",
+          codeLabel: diagnostics.errorCode ? `Code ${diagnostics.errorCode}` : "Unknown error",
+          heading: "Unable to detect location",
           description: "We couldn't detect your location. Please try again.",
           showWindowsSteps: false,
         };
@@ -422,16 +598,26 @@ export function LocationPickerBar({
       {isErrorState ? (
         <>
           <div className="space-y-2">
+            {errorCopy.codeLabel && (
+              <div className="inline-block px-2.5 py-0.5 rounded-full bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] font-mono text-[11px] text-[#66736A] dark:text-[#A6B5AD]">
+                {errorCopy.codeLabel}
+              </div>
+            )}
             <h2 className="font-display text-2xl font-bold text-[#202923] dark:text-white">
               {errorCopy.heading}
             </h2>
             <p className="text-sm text-[#66736A] dark:text-[#A6B5AD] leading-relaxed">
               {errorCopy.description}
             </p>
+            {diagnostics.errorMessage && statusMode !== "not_now" && (
+              <p className="text-xs text-[#66736A] dark:text-[#A6B5AD] font-mono break-words">
+                Browser detail: {diagnostics.errorMessage}
+              </p>
+            )}
             {browserPermState === "granted" && (
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DDF3E5] dark:bg-[#046A38]/25 text-[#046A38] dark:text-[#9EF6B6] text-xs font-medium mt-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Browser site permission is already allowed</span>
+                <span>Browser site permission is already enabled</span>
               </div>
             )}
           </div>
@@ -439,7 +625,7 @@ export function LocationPickerBar({
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
             <button
               type="button"
-              onClick={() => void requestDeviceGps()}
+              onClick={requestDeviceGps}
               disabled={geoLoading}
               className="w-full sm:w-auto px-6 py-3 rounded-full bg-[#046A38] hover:bg-[#034D2B] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 shadow-xs"
             >
@@ -469,7 +655,7 @@ export function LocationPickerBar({
               {errorCopy.showWindowsSteps || browserPermState === "granted" ? (
                 <>
                   <p className="font-semibold text-[#046A38] dark:text-[#9EF6B6]">
-                    Check Windows 11 Location Services (your browser permission is already on):
+                    Check Windows 11 Location Services:
                   </p>
                   <ol className="list-decimal pl-4 space-y-1 text-[#66736A] dark:text-[#A6B5AD]">
                     <li>
@@ -490,7 +676,7 @@ export function LocationPickerBar({
               ) : (
                 <>
                   <p className="font-semibold text-[#046A38] dark:text-[#9EF6B6]">
-                    How to enable location access in your browser:
+                    How to enable location access in Chrome:
                   </p>
                   <ul className="list-disc pl-4 space-y-1 text-[#66736A] dark:text-[#A6B5AD]">
                     <li>
@@ -499,7 +685,7 @@ export function LocationPickerBar({
                       <strong>Allow</strong>.
                     </li>
                     <li>
-                      <strong>Windows 11:</strong> Also verify Windows{" "}
+                      <strong>Windows 11:</strong> Verify Windows{" "}
                       <strong>Settings → Privacy &amp; security → Location → Location services</strong> is{" "}
                       <strong>ON</strong>.
                     </li>
@@ -532,7 +718,7 @@ export function LocationPickerBar({
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
             <button
               type="button"
-              onClick={() => void requestDeviceGps()}
+              onClick={requestDeviceGps}
               disabled={geoLoading}
               className="w-full sm:w-auto px-7 py-3 rounded-full bg-[#046A38] hover:bg-[#034D2B] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 shadow-xs"
             >
@@ -554,6 +740,20 @@ export function LocationPickerBar({
             </button>
           </div>
         </>
+      )}
+
+      {showDiagnostics && (
+        <div className="p-3.5 rounded-2xl bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] text-left font-mono text-[11px] text-[#202923] dark:text-[#D5DDD7] space-y-1">
+          <div className="font-semibold text-[#046A38] dark:text-[#9EF6B6]">
+            Location Diagnostics
+          </div>
+          <div>Secure context: {String(diagnostics.isSecureContext)}</div>
+          <div>Geolocation API: {diagnostics.geolocationAvailable ? "available" : "unavailable"}</div>
+          <div>Permission state: {diagnostics.permissionState}</div>
+          <div>Request status: {diagnostics.requestStatus}</div>
+          <div>Error code: {diagnostics.errorCode ?? "none"}</div>
+          <div>Error message: {diagnostics.errorMessage ?? "none"}</div>
+        </div>
       )}
 
       <div className="pt-2 border-t border-[#E8EDE9] dark:border-[#22322D] flex flex-col items-center gap-2 text-[11px] text-[#66736A] dark:text-[#A6B5AD]">

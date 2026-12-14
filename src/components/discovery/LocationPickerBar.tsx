@@ -675,6 +675,22 @@ export function LocationPickerBar({
             );
           })}
         </div>
+
+        {showDiagnostics && (
+          <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] font-mono text-[11px] text-[#202923] dark:text-[#D5DDD7] flex flex-wrap gap-x-4 gap-y-1">
+            <span className="font-semibold text-[#046A38] dark:text-[#9EF6B6]">Location Diagnostics:</span>
+            <span>Secure: {String(diagnostics.isSecureContext)}</span>
+            <span>API: {diagnostics.geolocationAvailable ? "available" : "unavailable"}</span>
+            <span>Permission: {diagnostics.permissionState}</span>
+            <span>Status: {diagnostics.requestStatus}</span>
+            {diagnostics.coordsMs !== null && diagnostics.coordsMs !== undefined && (
+              <span>Coords: {diagnostics.coordsMs} ms</span>
+            )}
+            {diagnostics.addressMs !== null && diagnostics.addressMs !== undefined && (
+              <span>Address: {diagnostics.addressMs} ms</span>
+            )}
+          </div>
+        )}
       </section>
     );
   }

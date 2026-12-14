@@ -227,11 +227,95 @@ export async function queryEligibleStores(
   }
 
   // Fetch core collections in parallel cleanly via Firestore REST
-  const [businessesSnap, servicesSnap, reviewsSnap] = await Promise.all([
+  const [businessesSnap, servicesSnap, reviewsSnap, subsSnap] = await Promise.all([
     db.collection("businesses").get().catch(() => ({ docs: [] })),
     db.collection("services").get().catch(() => ({ docs: [] })),
     db.collection("reviews").get().catch(() => ({ docs: [] })),
+    db.collection("subscriptions").get().catch(() => ({ docs: [] })),
   ]);
+
+  // Index subscription docs by business_id and user_id to exclude paused / expired stores consistently with /api/book/business
+  const subsByBiz = new Map<string, Array<{ id: string; data: Record<string, any> }>>();
+  const subsByUser = new Map<string, Array<{ id: string; data: Record<string, any> }>>();
+  for (const sd of subsSnap.docs || []) {
+    const sData = sd.data?.() || {};
+    const entry = { id: sd.id, data: sData };
+    if (sData.business_id) {
+      const arr = subsByBiz.get(sData.business_id) || [];
+      arr.push(entry);
+      subsByBiz.set(sData.business_id, arr);
+    }
+    if (sData.user_id) {
+      const arr = subsByUser.get(sData.user_id) || [];
+      arr.push(entry);
+      subsByUser.set(sData.user_id, arr);
+    }
+  }
+
+  const isBusinessBookableNow = (b: Record<string, any>): boolean => {
+    if (b.lifetime_free === true) return true;
+    if (String(b.owner_email || "").toLowerCase() === "rajkumar50036@gmail.com") return true;
+
+    const mergedMap = new Map<string, Record<string, any>>();
+    for (const item of subsByBiz.get(b.id) || []) mergedMap.set(item.id, item.data);
+    if (b.owner_id) {
+      for (const item of subsByUser.get(b.owner_id) || []) mergedMap.set(item.id, item.data);
+    }
+    const allDocs = Array.from(mergedMap.values());
+    if (allDocs.length === 0) {
+      return isSubscriptionEligible(b);
+    }
+
+    const scoreSub = (x: Record<string, any>) => {
+      const st = String(x.subscriptionStatus || x.status || "").toUpperCase();
+      if (st === "ACTIVE") return 5;
+      if (st === "TRIALING" || st === "TRIAL") return 4;
+      if (
+        (st === "CANCELLED" || st === "HALTED" || st === "EXPIRED") &&
+        (x.trialEndAt || x.trial_end_at || x.paid_through_date || x.razorpay_subscription_id)
+      ) {
+        return 3;
+      }
+      if (st === "CANCELLED" || st === "HALTED" || st === "EXPIRED") return 2;
+      return 1;
+    };
+
+    allDocs.sort(
+      (a, bDoc) =>
+        scoreSub(bDoc) - scoreSub(a) ||
+        String(bDoc.updated_at || bDoc.created_at || "").localeCompare(
+          String(a.updated_at || a.created_at || "")
+        )
+    );
+    const sData = allDocs[0];
+    const sStatus = String(sData.subscriptionStatus || sData.status || "").toUpperCase();
+    const now = new Date();
+    const trialEndStr =
+      sData.trialEndAt || sData.trial_end_at || sData.trial_ends_at || b.trial_ends_at || sData.expires_at;
+    const isTrial = Boolean(
+      sStatus === "TRIALING" ||
+        sStatus === "TRIAL" ||
+        (sStatus !== "ACTIVE" && (sData.is_trial === true || b.is_trial === true))
+    );
+    const withinActiveTrial = Boolean(
+      isTrial && sStatus !== "ACTIVE" && trialEndStr && new Date(trialEndStr) > now
+    );
+    const paidUntilStr = sData.paidThrough || sData.paid_through_date || sData.expires_at;
+    const isPaidActive = Boolean(
+      (sStatus === "ACTIVE" || sStatus === "AUTHENTICATED" || (!isTrial && sStatus === "CANCELLED")) &&
+        (!paidUntilStr || new Date(paidUntilStr) >= now)
+    );
+    const isExpired =
+      !withinActiveTrial &&
+      !isPaidActive &&
+      (sStatus === "EXPIRED" ||
+        sStatus === "HALTED" ||
+        sStatus === "PAYMENT_PENDING" ||
+        (isTrial && Boolean(trialEndStr) && new Date(trialEndStr) < now) ||
+        (!isTrial && Boolean(paidUntilStr) && new Date(paidUntilStr) < now));
+
+    return !isExpired && isSubscriptionEligible(b);
+  };
 
   // Index active services per business
   const servicesByBiz = new Map<string, DiscoveryServiceHighlight[]>();
@@ -305,6 +389,7 @@ export async function queryEligibleStores(
     if (seenBizIds.has(b.id) || (slugLower && seenSlugs.has(slugLower))) continue;
 
     if (!isBusinessEligibleForPublicDiscovery(b)) continue;
+    if (!isBusinessBookableNow(b)) continue;
 
     const bizServices = servicesByBiz.get(b.id) || [];
     if (bizServices.length === 0) continue;

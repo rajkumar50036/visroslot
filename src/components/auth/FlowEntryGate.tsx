@@ -54,6 +54,12 @@ export default function FlowEntryGate({
   const searchParams = useSearchParams();
   const rawNext = searchParams.get("next");
   const typeParam = searchParams.get("type");
+  const reasonParam = searchParams.get("reason");
+  const isDiscoverGate =
+    reasonParam === "discover" ||
+    Boolean(rawNext && rawNext.startsWith("/discover") && !rawNext.startsWith("//"));
+  const safeDirectNext =
+    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : null;
 
   const emailInputRef = useRef<HTMLInputElement>(null);
 
@@ -188,7 +194,7 @@ export default function FlowEntryGate({
         onAuthenticatedUnpaid();
         return;
       }
-      router.push("/?welcome=1");
+      router.push("/for-businesses?welcome=1#pricing");
       router.refresh();
       return;
     }
@@ -296,7 +302,7 @@ export default function FlowEntryGate({
 
       await navigateAfterAuth(db, user.uid, cleanEmail);
     } else {
-      router.push(accountType === "owner" ? "/#pricing" : "/profile");
+      router.push(safeDirectNext || (accountType === "owner" ? "/#pricing" : "/profile"));
     }
   };
 
@@ -618,7 +624,7 @@ export default function FlowEntryGate({
           ).catch(() => {});
           await navigateAfterAuth(db, cred.user.uid, cleanEmail);
         } else {
-          router.push(accountType === "owner" ? "/#pricing" : "/profile");
+          router.push(safeDirectNext || (accountType === "owner" ? "/#pricing" : "/profile"));
         }
       } else {
         const cleanDigits = phone.replace(/\D/g, "").slice(-10);
@@ -676,7 +682,7 @@ export default function FlowEntryGate({
           }
           await navigateAfterAuth(db, cred.user.uid, cleanEmail);
         } else {
-          router.push(accountType === "owner" ? "/#pricing" : "/profile");
+          router.push(safeDirectNext || (accountType === "owner" ? "/#pricing" : "/profile"));
         }
       }
     } catch (err: any) {
@@ -760,6 +766,12 @@ export default function FlowEntryGate({
               </p>
             </div>
           </div>
+
+          {isDiscoverGate && (
+            <div className="p-3.5 rounded-[10px] bg-white dark:bg-[#141F1C] border border-blue-200 dark:border-blue-900/60 border-l-4 border-l-[#1D4ED8] text-xs font-medium text-[#161B18] dark:text-[#F2F4F2] shadow-xs">
+              Sign in to discover more businesses offering this service near you.
+            </div>
+          )}
 
           {errorMessage && (
             <div className="p-3.5 rounded-[10px] bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 text-xs flex items-start gap-2">
@@ -977,7 +989,11 @@ export default function FlowEntryGate({
                 onClick={() => handleOpenEmailMode("signup")}
                 className="relative w-full py-2.5 px-4 rounded-[10px] border border-[#E6EBE5] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] hover:border-[#123C30]/50 text-[#161B18] dark:text-[#F2F4F2] text-sm font-medium transition-colors duration-150 flex items-center justify-center cursor-pointer"
               >
-                <span>Create your business</span>
+                <span>
+                  {accountType === "customer"
+                    ? "Create customer account"
+                    : "Create your business"}
+                </span>
                 <ArrowRight className="w-4 h-4 absolute right-4 text-[#4B5751]" />
               </button>
             )}

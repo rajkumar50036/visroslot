@@ -267,6 +267,11 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin();
     }
 
+    // Customer Store Suggestions (Submitted via validated authenticated server API; reviewed only by Super Admin)
+    match /store_suggestions/{suggestionId} {
+      allow read, write: if isSuperAdmin();
+    }
+
     // Support Tickets
     match /support_tickets/{ticketId} {
       allow create: if true;

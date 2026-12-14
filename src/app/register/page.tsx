@@ -14,6 +14,8 @@ function RegisterGateWrapper() {
   const searchParams = useSearchParams();
   const planParam = searchParams.get("plan") || "professional";
   const cycleParam = searchParams.get("cycle") || "monthly";
+  const rawNext = searchParams.get("next");
+  const typeParam = searchParams.get("type") === "customer" ? "customer" : "owner";
 
   useEffect(() => {
     const autoParam = searchParams.get("auto");
@@ -33,8 +35,14 @@ function RegisterGateWrapper() {
       if (!isMounted || !user) return;
       try {
         await syncServerSessionCookie(user);
-        const res = await resolveFlowDestination(db, user.uid, user.email || "", "owner", null);
-        if (isMounted && res.hasPlan) {
+        const res = await resolveFlowDestination(
+          db,
+          user.uid,
+          user.email || "",
+          typeParam,
+          rawNext
+        );
+        if (isMounted && (res.hasPlan || (typeParam === "customer" && res.destination))) {
           router.replace(res.destination);
         }
       } catch {}
@@ -44,7 +52,7 @@ function RegisterGateWrapper() {
       isMounted = false;
       unsub();
     };
-  }, [searchParams, planParam, cycleParam, router]);
+  }, [searchParams, planParam, cycleParam, rawNext, typeParam, router]);
 
   return <FlowEntryGate initialMode="signup" />;
 }

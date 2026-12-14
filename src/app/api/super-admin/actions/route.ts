@@ -489,6 +489,120 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: true, plan: newPlan, isUnlimited });
       }
 
+      case "SET_BUSINESS_VERIFICATION": {
+        const busId = targetId || data?.businessId;
+        const rawVer = String(data?.verificationStatus || body.verificationStatus || "pending").toLowerCase();
+        if (!["pending", "approved", "rejected", "suspended"].includes(rawVer)) {
+          return NextResponse.json({ error: "Invalid verification status." }, { status: 400 });
+        }
+        const businessRef = db.collection("businesses").doc(busId);
+        const docSnap = await businessRef.get();
+        if (!docSnap.exists) {
+          return NextResponse.json({ error: "Business not found." }, { status: 404 });
+        }
+
+        const updates: Record<string, any> = {
+          verification_status: rawVer,
+          verified_at: rawVer === "approved" ? nowIso : null,
+          verified_by: rawVer === "approved" ? adminUid : null,
+          updated_at: nowIso,
+          updatedAt: nowIso,
+        };
+        if (rawVer === "approved") {
+          updates.public_profile_status = "approved";
+        } else if (rawVer === "suspended" || rawVer === "rejected") {
+          updates.public_profile_status = rawVer;
+        }
+        await businessRef.update(updates);
+
+        await logAdminAudit({
+          admin_uid: adminUid,
+          admin_email: adminEmail,
+          action: "SET_BUSINESS_VERIFICATION",
+          target_record: busId,
+          target_type: "business",
+          outcome: "SUCCESS",
+          metadata: { verification_status: rawVer },
+          ip_address: request.headers.get("x-forwarded-for") || "unknown",
+        });
+
+        return NextResponse.json({ success: true, verification_status: rawVer });
+      }
+
+      case "SET_PUBLIC_PROFILE_STATUS": {
+        const busId = targetId || data?.businessId;
+        const rawPub = String(data?.publicProfileStatus || body.publicProfileStatus || "approved").toLowerCase();
+        if (!["pending", "approved", "rejected", "suspended"].includes(rawPub)) {
+          return NextResponse.json({ error: "Invalid public profile status." }, { status: 400 });
+        }
+        const businessRef = db.collection("businesses").doc(busId);
+        const docSnap = await businessRef.get();
+        if (!docSnap.exists) {
+          return NextResponse.json({ error: "Business not found." }, { status: 404 });
+        }
+
+        const discoveryEnabled =
+          typeof data?.discoveryEnabled === "boolean"
+            ? data.discoveryEnabled
+            : rawPub === "approved"
+            ? true
+            : docSnap.data()?.discovery_enabled === true;
+
+        await businessRef.update({
+          public_profile_status: rawPub,
+          discovery_enabled: discoveryEnabled,
+          updated_at: nowIso,
+          updatedAt: nowIso,
+        });
+
+        await logAdminAudit({
+          admin_uid: adminUid,
+          admin_email: adminEmail,
+          action: "SET_PUBLIC_PROFILE_STATUS",
+          target_record: busId,
+          target_type: "business",
+          outcome: "SUCCESS",
+          metadata: { public_profile_status: rawPub, discovery_enabled: discoveryEnabled },
+          ip_address: request.headers.get("x-forwarded-for") || "unknown",
+        });
+
+        return NextResponse.json({ success: true, public_profile_status: rawPub, discovery_enabled: discoveryEnabled });
+      }
+
+      case "REVIEW_STORE_SUGGESTION": {
+        const sugId = targetId || data?.suggestionId;
+        const nextStatus = String(data?.status || body.status || "pending_review").toLowerCase();
+        if (!["pending_review", "approved_for_outreach", "rejected", "duplicate"].includes(nextStatus)) {
+          return NextResponse.json({ error: "Invalid suggestion review status." }, { status: 400 });
+        }
+        const sugRef = db.collection("store_suggestions").doc(sugId);
+        const sugSnap = await sugRef.get();
+        if (!sugSnap.exists) {
+          return NextResponse.json({ error: "Store suggestion not found." }, { status: 404 });
+        }
+
+        await sugRef.update({
+          status: nextStatus,
+          admin_notes: data?.adminNotes ? String(data.adminNotes).slice(0, 300) : null,
+          reviewed_by: adminEmail,
+          reviewed_at: nowIso,
+          updated_at: nowIso,
+        });
+
+        await logAdminAudit({
+          admin_uid: adminUid,
+          admin_email: adminEmail,
+          action: "REVIEW_STORE_SUGGESTION",
+          target_record: sugId,
+          target_type: "system",
+          outcome: "SUCCESS",
+          metadata: { type: "store_suggestion", status: nextStatus },
+          ip_address: request.headers.get("x-forwarded-for") || "unknown",
+        });
+
+        return NextResponse.json({ success: true, status: nextStatus });
+      }
+
       default:
         return NextResponse.json({ error: "Unknown administrative action." }, { status: 400 });
     }

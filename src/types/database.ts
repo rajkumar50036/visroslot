@@ -37,6 +37,9 @@ export interface SubscriptionPlan {
   created_at: string;
 }
 
+export type BusinessVerificationStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+export type PublicProfileStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+
 export interface Business {
   id: string;
   owner_id: string;
@@ -62,6 +65,8 @@ export interface Business {
   currency_symbol: string;
   description?: string | null;
   logo_url?: string | null;
+  cover_image_url?: string | null;
+  store_photos?: string[];
   slot_interval_minutes: number;
   buffer_minutes: number;
   min_advance_hours: number;
@@ -73,9 +78,103 @@ export interface Business {
   subscription_expires_at?: string;
   booking_quota_reached?: boolean;
   lifetime_free?: boolean;
+  discovery_enabled?: boolean;
+  verification_status?: BusinessVerificationStatus;
+  public_profile_status?: PublicProfileStatus;
+  verified_at?: string | null;
+  searchable_service_categories?: string[];
+  average_rating?: number;
+  total_reviews?: number;
+  rating_breakdown?: Record<string, number>;
+  is_demo?: boolean;
   is_active: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface DiscoveryServiceHighlight {
+  id: string;
+  name: string;
+  price: number;
+  currency: string;
+  duration_minutes: number;
+}
+
+export interface DiscoveryConfirmedSlot {
+  date: string;
+  startTime: string;
+  formattedTime: string;
+  label: string;
+  remainingSpots: number;
+}
+
+export interface DiscoveryStoreCardItem {
+  id: string;
+  name: string;
+  slug: string;
+  category: string;
+  description?: string | null;
+  logoUrl?: string | null;
+  photoUrl?: string | null;
+  verified: boolean;
+  verificationStatus: BusinessVerificationStatus;
+  publicProfileStatus: PublicProfileStatus;
+  address: string;
+  city: string;
+  state?: string | null;
+  postalCode?: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  distanceKm: number | null;
+  isOutsideSelectedLocality?: boolean;
+  directionsUrl: string;
+  matchedService: DiscoveryServiceHighlight;
+  services: DiscoveryServiceHighlight[];
+  startingPrice: number;
+  currencySymbol: string;
+  averageRating: number | null;
+  totalReviews: number;
+  nextAvailableSlot: DiscoveryConfirmedSlot | null;
+}
+
+export type StoreSuggestionStatus =
+  | "pending_review"
+  | "approved_for_outreach"
+  | "rejected"
+  | "duplicate";
+
+export interface StoreSuggestionRecord {
+  id: string;
+  business_name: string;
+  category: string;
+  address: string;
+  area: string;
+  map_location?: string | null;
+  contact_details?: string | null;
+  social_or_website?: string | null;
+  status: StoreSuggestionStatus;
+  submitted_by_uid?: string | null;
+  submitted_by_email?: string | null;
+  admin_notes?: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface DiscoveryPriceComparisonGroup {
+  serviceKey: string;
+  serviceLabel: string;
+  entries: Array<{
+    businessId: string;
+    businessName: string;
+    slug: string;
+    serviceName: string;
+    price: number;
+    currencySymbol: string;
+    distanceKm: number | null;
+    verified: boolean;
+    averageRating: number | null;
+    totalReviews: number;
+  }>;
 }
 
 export interface Subscription {

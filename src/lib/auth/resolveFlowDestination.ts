@@ -26,6 +26,19 @@ export async function resolveFlowDestination(
   rawNext?: string | null
 ): Promise<FlowDestinationResult> {
   const cleanEmail = (userEmail || "").toLowerCase().trim();
+  const safeDiscoverNext =
+    rawNext && rawNext.startsWith("/discover") && !rawNext.startsWith("//")
+      ? rawNext
+      : null;
+
+  if (preferredAccountType === "customer" && safeDiscoverNext) {
+    return {
+      destination: safeDiscoverNext,
+      role: cleanEmail === OWNER_EMAIL ? "OWNER" : "CUSTOMER",
+      hasPlan: cleanEmail === OWNER_EMAIL,
+      hasBusiness: cleanEmail === OWNER_EMAIL,
+    };
+  }
 
   if (cleanEmail === OWNER_EMAIL) {
     return {
@@ -113,7 +126,7 @@ export async function resolveFlowDestination(
   }
 
   return {
-    destination: "/?welcome=1",
+    destination: "/for-businesses?welcome=1#pricing",
     role: "OWNER",
     hasPlan: false,
     hasBusiness: resume.hasBusiness,

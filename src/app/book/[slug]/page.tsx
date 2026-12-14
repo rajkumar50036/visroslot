@@ -53,6 +53,10 @@ const CustomerAiCancel = dynamic(
   () => import("@/components/booking/CustomerAiCancel").then((m) => m.CustomerAiCancel),
   { ssr: false }
 );
+const NearbyStoresSection = dynamic(
+  () => import("@/components/discovery/NearbyStoresSection").then((m) => m.NearbyStoresSection),
+  { ssr: false }
+);
 import { LoadingText } from "@/components/ui/LoadingText";
 import { getZonedNowParts, resolveBusinessTimezone } from "@/lib/booking/slotCapacity";
 import { useRandomExample } from "@/lib/examplePlaceholders";
@@ -2015,6 +2019,18 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
             </div>
           </div>
         </div>
+        )}
+
+        {/* Looking for More Options? — placed strictly below booking/services & reviews; privacy-gated before customer login */}
+        {business?.id && (business as any).discovery_enabled !== false && (
+          <NearbyStoresSection
+            businessId={business.id}
+            businessSlug={business.slug}
+            businessCategory={business.category || null}
+            businessCity={business.city || null}
+            selectedServiceName={selectedService?.name || services[0]?.name || null}
+            discoveryEnabled={Boolean((business as any).discovery_enabled !== false)}
+          />
         )}
       </div>
     </div>

@@ -181,8 +181,11 @@ export default function SettingsPage() {
   const [previewLogo, setPreviewLogo] = useState<string | null>(null);
   const [pendingCropLogoFile, setPendingCropLogoFile] = useState<File | null>(null);
 
-  // Tab 2: Business Location
+  // Tab 2: Business Location & Public Discovery
   const [locationMode, setLocationMode] = useState<"manual" | "map_link">("manual");
+  const [discoveryEnabled, setDiscoveryEnabled] = useState<boolean>(false);
+  const [verificationStatus, setVerificationStatus] = useState<string>("pending");
+  const [publicProfileStatus, setPublicProfileStatus] = useState<string>("pending");
   const [locForm, setLocForm] = useState({
     google_maps_url: "",
     address: "",
@@ -304,6 +307,9 @@ export default function SettingsPage() {
               latitude: (bus as any).latitude ? String((bus as any).latitude) : "",
               longitude: (bus as any).longitude ? String((bus as any).longitude) : "",
             });
+            setDiscoveryEnabled((bus as any).discovery_enabled === true);
+            setVerificationStatus(String((bus as any).verification_status || "pending").toLowerCase());
+            setPublicProfileStatus(String((bus as any).public_profile_status || "pending").toLowerCase());
 
             const rawMaxPerSlot = Number(
               (bus as any).max_customers_per_slot ?? (bus as any).maxCustomersPerSlot ?? 2
@@ -563,6 +569,7 @@ export default function SettingsPage() {
         country: locForm.country.trim(),
         latitude: latNum,
         longitude: lngNum,
+        discovery_enabled: discoveryEnabled,
 
         slot_interval_minutes: rulesForm.slot_interval_minutes,
         buffer_minutes: rulesForm.buffer_minutes,
@@ -1203,6 +1210,102 @@ export default function SettingsPage() {
                   onChange={(e) => setLocForm({ ...locForm, postal_code: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl font-mono"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
+                  Latitude (for Nearby Distance)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  placeholder="e.g. 17.3850"
+                  value={locForm.latitude}
+                  onChange={(e) => setLocForm({ ...locForm, latitude: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
+                  Longitude (for Nearby Distance)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="e.g. 78.4867"
+                    value={locForm.longitude}
+                    onChange={(e) => setLocForm({ ...locForm, longitude: e.target.value })}
+                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof navigator !== "undefined" && navigator.geolocation) {
+                        navigator.geolocation.getCurrentPosition(
+                          (pos) => {
+                            setLocForm((prev) => ({
+                              ...prev,
+                              latitude: pos.coords.latitude.toFixed(6),
+                              longitude: pos.coords.longitude.toFixed(6),
+                            }));
+                            setFeedback({
+                              type: "success",
+                              message: "Store GPS coordinates filled. Click Save Settings to apply.",
+                            });
+                          },
+                          () => {
+                            setFeedback({
+                              type: "error",
+                              message: "Unable to access GPS. Enter latitude/longitude or paste a Google Maps link.",
+                            });
+                          }
+                        );
+                      }
+                    }}
+                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-navy-700 text-[11px] font-semibold shrink-0 hover:bg-slate-100 dark:hover:bg-navy-800 cursor-pointer"
+                  >
+                    Use GPS
+                  </button>
+                </div>
+              </div>
+
+              <div className="md:col-span-2 p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-slate-900 dark:text-white">
+                      Public Discovery Marketplace (/discover)
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-mono uppercase font-semibold ${
+                        verificationStatus === "approved"
+                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                          : verificationStatus === "rejected" || verificationStatus === "suspended"
+                          ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
+                          : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                      }`}
+                    >
+                      Verification: {verificationStatus}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase font-semibold bg-slate-200/70 dark:bg-navy-800 text-slate-700 dark:text-slate-300">
+                      Profile: {publicProfileStatus}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    When enabled (and your public profile is approved with valid coordinates), customers searching nearby stores on VISROSLOT can discover and book your services.
+                  </p>
+                </div>
+
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-white shrink-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={discoveryEnabled}
+                    onChange={(e) => setDiscoveryEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-[#046A38] rounded"
+                  />
+                  <span>Enable Discovery</span>
+                </label>
               </div>
             </div>
           </div>

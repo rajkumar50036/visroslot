@@ -6,6 +6,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
   const routes = [
     { path: "/", priority: 1.0, changeFrequency: "daily" as const },
+    { path: "/for-businesses", priority: 0.95, changeFrequency: "weekly" as const },
+    { path: "/discover", priority: 0.95, changeFrequency: "daily" as const },
+    { path: "/discover/salon", priority: 0.85, changeFrequency: "weekly" as const },
+    { path: "/discover/clinic", priority: 0.85, changeFrequency: "weekly" as const },
+    { path: "/discover/spa", priority: 0.85, changeFrequency: "weekly" as const },
+    { path: "/discover/dental", priority: 0.8, changeFrequency: "weekly" as const },
     { path: "/features", priority: 0.9, changeFrequency: "weekly" as const },
     { path: "/pricing", priority: 0.9, changeFrequency: "weekly" as const },
     { path: "/how-it-works", priority: 0.85, changeFrequency: "weekly" as const },

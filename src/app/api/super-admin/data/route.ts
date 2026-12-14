@@ -74,6 +74,7 @@ export async function GET(request: Request) {
       autopaySnap,
       refundTxSnap,
       usersSnap,
+      storeSuggestionsSnap,
     ] = await Promise.all([
       db.collection("businesses").get(),
       db.collection("subscriptions").get(),
@@ -84,6 +85,7 @@ export async function GET(request: Request) {
       db.collection("autopay_verifications").get(),
       db.collection("refund_transactions").get(),
       db.collection("users").get(),
+      db.collection("store_suggestions").get().catch(() => ({ docs: [] })),
     ]);
 
     // Format Businesses
@@ -104,6 +106,15 @@ export async function GET(request: Request) {
         plan: data.plan || (data.lifetime_free ? "business" : "professional"),
         lifetime_free: !!data.lifetime_free,
         is_unlimited: !!data.is_unlimited,
+        category: data.category || "Service",
+        city: data.city || "",
+        latitude: data.latitude ?? null,
+        longitude: data.longitude ?? null,
+        discovery_enabled: data.discovery_enabled === true,
+        verification_status: data.verification_status || "pending",
+        public_profile_status: data.public_profile_status || "pending",
+        average_rating: data.average_rating ?? null,
+        total_reviews: data.total_reviews ?? 0,
         staff_count: Array.isArray(data.staff) ? data.staff.length : 1,
         appointment_count: 0,
       };
@@ -541,6 +552,9 @@ export async function GET(request: Request) {
       billingMetrics,
       autopayVerifications,
       refundTransactions,
+      storeSuggestions: (storeSuggestionsSnap.docs || [])
+        .map((d: any) => ({ id: d.id, ...d.data() }))
+        .sort((a: any, b: any) => String(b.created_at || "").localeCompare(String(a.created_at || ""))),
       appointments: appointments.slice(0, 100),
       auditLogs,
       audit_logs: auditLogs,

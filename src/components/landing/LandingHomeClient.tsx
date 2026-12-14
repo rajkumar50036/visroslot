@@ -6,32 +6,12 @@ import { useRouter } from "next/navigation";
 import Navbar from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
 
-// Code-split below-the-fold sections for fast initial load and mobile performance
-const Features = dynamic(() => import("@/components/landing/Features"), {
-  ssr: true,
-});
-const Pricing = dynamic(() => import("@/components/landing/Pricing"), {
-  ssr: true,
-});
-const FAQ = dynamic(() => import("@/components/landing/FAQ"), {
-  ssr: true,
-});
-const FounderHighlight = dynamic(
-  () => import("@/components/landing/FounderHighlight"),
-  {
-    ssr: true,
-  }
-);
-const FinalCTA = dynamic(() => import("@/components/landing/FinalCTA"), {
-  ssr: true,
-});
 const Footer = dynamic(() => import("@/components/landing/Footer"), {
   ssr: true,
 });
 
 export default function LandingHomeClient() {
   const router = useRouter();
-  const [isSignedInUnpaid, setIsSignedInUnpaid] = useState(false);
   const [checkingRedirect, setCheckingRedirect] = useState(false);
 
   useEffect(() => {
@@ -88,7 +68,6 @@ export default function LandingHomeClient() {
         unsubscribe = auth.onAuthStateChanged(async (user) => {
           if (!isMounted) return;
           if (!user) {
-            setIsSignedInUnpaid(false);
             setCheckingRedirect(false);
             return;
           }
@@ -105,7 +84,7 @@ export default function LandingHomeClient() {
             .catch(() => {});
 
           if (!db) {
-            setIsSignedInUnpaid(true);
+            setCheckingRedirect(false);
             return;
           }
 
@@ -120,14 +99,18 @@ export default function LandingHomeClient() {
             if (!isMounted) return;
 
             if (!res.hasPlan && res.role === "OWNER") {
-              setIsSignedInUnpaid(true);
+              if (params.get("welcome") === "1") {
+                router.replace("/for-businesses?welcome=1#pricing");
+                return;
+              }
+              setCheckingRedirect(false);
+            } else if (res.role !== "OWNER" && !res.hasPlan) {
               setCheckingRedirect(false);
             } else {
               router.replace(res.destination);
             }
           } catch {
             if (isMounted) {
-              setIsSignedInUnpaid(true);
               setCheckingRedirect(false);
             }
           }
@@ -155,16 +138,11 @@ export default function LandingHomeClient() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-[#161B18] dark:bg-[#0E1513] dark:text-[#F2F4F2] font-sans transition-colors duration-200 selection:bg-[#123C30] selection:text-white">
+    <div className="min-h-screen bg-[#FAF9F6] text-[#161B18] dark:bg-[#0E1513] dark:text-[#F2F4F2] font-sans transition-colors duration-200 selection:bg-[#123C30] selection:text-white flex flex-col">
       <Navbar />
 
-      <main>
-        <Hero isSignedIn={isSignedInUnpaid} />
-        <Features />
-        <Pricing />
-        <FAQ />
-        <FounderHighlight />
-        <FinalCTA isSignedIn={isSignedInUnpaid} />
+      <main className="flex-1">
+        <Hero />
       </main>
 
       <Footer />

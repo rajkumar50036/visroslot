@@ -10,6 +10,7 @@ const NAVBAR_ROUTES = new Set([
   "/contact",
   "/faq",
   "/features",
+  "/for-businesses",
   "/help",
   "/how-it-works",
   "/pricing",
@@ -40,6 +41,7 @@ export function NativeAppBridge() {
     pathname !== "/" &&
     !pathname.startsWith("/app") &&
     !pathname.startsWith("/book/") &&
+    !pathname.startsWith("/discover") &&
     !NAVBAR_ROUTES.has(pathname);
 
   if (!showFloatingBack) return null;

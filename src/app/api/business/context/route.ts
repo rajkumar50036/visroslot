@@ -171,6 +171,10 @@ export async function PATCH(req: NextRequest) {
       "publicBookingStatus",
       "max_customers_per_slot",
       "maxCustomersPerSlot",
+      "discovery_enabled",
+      "cover_image_url",
+      "store_photos",
+      "searchable_service_categories",
     ]);
 
     const updates: Record<string, any> = {};
@@ -178,6 +182,9 @@ export async function PATCH(req: NextRequest) {
       if (allowedKeys.has(k)) {
         updates[k] = v;
       }
+    }
+    if (updates.discovery_enabled !== undefined) {
+      updates.discovery_enabled = Boolean(updates.discovery_enabled);
     }
     if (updates.max_customers_per_slot !== undefined) {
       const clamped = Math.min(100, Math.max(1, Math.floor(Number(updates.max_customers_per_slot) || 2)));

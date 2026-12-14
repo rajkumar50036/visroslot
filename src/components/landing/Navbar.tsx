@@ -196,11 +196,10 @@ export default function Navbar() {
   };
 
   const navLinks = [
-    { label: "Features", href: "/#features" },
-    { label: "Pricing", href: "/#pricing" },
-    { label: "FAQ", href: "/#faq" },
-    { label: "About", href: "/about" },
-    { label: "Contact", href: "/contact" },
+    { label: "Home", href: "/" },
+    { label: "Discover", href: "/discover" },
+    { label: "For Businesses", href: "/for-businesses" },
+    { label: "Pricing", href: "/for-businesses#pricing" },
   ];
 
   return (
@@ -292,7 +291,7 @@ export default function Navbar() {
                         </Link>
                       ) : (
                         <Link
-                          href="/#pricing"
+                          href="/for-businesses#pricing"
                           onClick={() => setProfileDropdownOpen(false)}
                           className="flex items-center gap-2.5 px-4 py-2 text-[#202923] dark:text-[#F2F4F2] hover:bg-[#F8FAF8] dark:hover:bg-[#1B2A26] transition-colors"
                         >
@@ -330,13 +329,13 @@ export default function Navbar() {
                   href="/login"
                   className="text-sm font-medium text-[#202923] dark:text-[#F2F4F2] hover:text-[#046A38] dark:hover:text-[#C6A15B] px-3 py-2 rounded-lg transition-colors duration-150"
                 >
-                  Sign in
+                  Login
                 </Link>
                 <Link
-                  href="/register"
+                  href="/for-businesses"
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#046A38] hover:bg-[#034D2B] dark:bg-[#FFFFFF] dark:hover:bg-[#F8FAF8] text-[#FFFFFF] dark:text-[#202923] text-sm font-medium transition-colors duration-150"
                 >
-                  <span>Get Started</span>
+                  <span>For Businesses</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
@@ -371,9 +370,9 @@ export default function Navbar() {
             ) : (
               <Link
                 href="/login"
-                className="px-3 py-1.5 rounded-lg bg-[#046A38] text-[#FFFFFF] text-xs font-medium hover:bg-[#034D2B] transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-[#046A38] text-[#FFFFFF] text-xs font-medium hover:bg-[#034D2B] transition-colors whitespace-nowrap shrink-0"
               >
-                Sign in
+                Login
               </Link>
             )}
 
@@ -421,7 +420,7 @@ export default function Navbar() {
             {userSession ? (
               <div className="space-y-2">
                 <Link
-                  href={userSession.hasBusiness ? "/app/overview" : "/#pricing"}
+                  href={userSession.hasBusiness ? "/app/overview" : "/for-businesses#pricing"}
                   onClick={() => setMobileMenuOpen(false)}
                   className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#046A38] text-[#FFFFFF] text-sm font-medium"
                 >

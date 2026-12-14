@@ -14,6 +14,7 @@ import {
   normalizeGoogleMapsUrl,
   parseGoogleMapsCoords,
 } from "@/lib/location/googleMaps";
+import { buildSearchableCategories } from "@/lib/discovery/geo";
 
 export const dynamic = "force-dynamic";
 
@@ -280,6 +281,10 @@ export async function POST(req: NextRequest) {
       subscriptionStatus: activeStatus,
       is_unlimited: isUnlimited,
       is_active: true,
+      discovery_enabled: Boolean(rawBody?.discoveryEnabled ?? rawBody?.discovery_enabled ?? false),
+      verification_status: isOwner ? "approved" : "pending",
+      public_profile_status: isOwner ? "approved" : "pending",
+      searchable_service_categories: buildSearchableCategories(validated.category, []),
       updated_at: nowIso,
       updatedAt: nowIso,
     };

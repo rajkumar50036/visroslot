@@ -872,8 +872,7 @@ export async function POST(req: NextRequest) {
       );
       const isTrialTokenPayment =
         !isActualSubscriptionPayment &&
-        amountInPaise === VERIFICATION_TOKEN_PAISE &&
-        hasAutoPayMandate;
+        amountInPaise === VERIFICATION_TOKEN_PAISE;
 
       let tokenRefundData: any = null;
       let tokenRefundErr: string | null = null;

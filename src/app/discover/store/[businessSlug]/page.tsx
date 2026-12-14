@@ -101,22 +101,22 @@ export default function DiscoverStoreDetailPage({
 
           {loading ? (
             <div className="py-20 flex flex-col items-center justify-center gap-3 text-sm text-[#66736A]">
-              <Loader2 className="w-6 h-6 animate-spin text-[#1D4ED8]" />
+              <Loader2 className="w-6 h-6 animate-spin text-[#046A38]" />
               <span>Loading store profile...</span>
             </div>
           ) : needsAuth ? (
-            <div className="rounded-2xl bg-white dark:bg-[#141F1C] border border-slate-200 dark:border-[#22322D] p-10 text-center space-y-4">
-              <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+            <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-10 text-center space-y-4">
+              <h1 className="font-display text-xl font-bold text-[#202923] dark:text-white">
                 Sign in to discover more businesses offering this service near you.
               </h1>
-              <p className="text-sm text-slate-600 dark:text-[#A6B5AD]">
+              <p className="text-sm text-[#66736A] dark:text-[#A6B5AD]">
                 Customer sign-in is required to view alternative store details and compare businesses.
               </p>
               <Link
                 href={`/login?type=customer&reason=discover&next=${encodeURIComponent(
                   `/discover/store/${businessSlug}`
                 )}`}
-                className="inline-flex px-5 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold"
+                className="inline-flex px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold"
               >
                 Sign In / Create Account
               </Link>

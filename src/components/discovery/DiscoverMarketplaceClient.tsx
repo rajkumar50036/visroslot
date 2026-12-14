@@ -96,7 +96,7 @@ function DiscoverMarketplaceInner({
     }
   }, [initialServiceParam, initialCategory, paramCategory]);
 
-  // Strict privacy gate: verify customer authentication before fetching any alternative store data
+  // Verify customer authentication before fetching any store data
   useEffect(() => {
     const { auth, isConfigured } = getFirebaseClient();
     if (!isConfigured || !auth) {
@@ -142,10 +142,12 @@ function DiscoverMarketplaceInner({
       if (location.lat !== null && location.lng !== null) {
         sp.set("lat", String(location.lat));
         sp.set("lng", String(location.lng));
+      } else {
+        // Only apply text locality/city filters when coordinates aren't already handling radius
+        if (location.area) sp.set("area", location.area);
+        if (location.city) sp.set("city", location.city);
+        if (location.postalCode) sp.set("postalCode", location.postalCode);
       }
-      if (location.area) sp.set("area", location.area);
-      if (location.city) sp.set("city", location.city);
-      if (location.postalCode) sp.set("postalCode", location.postalCode);
       if (radiusKm !== null && radiusKm > 0) sp.set("radiusKm", String(radiusKm));
       if (verifiedOnly) sp.set("verifiedOnly", "1");
       if (availableOnly) sp.set("availableOnly", "1");
@@ -250,45 +252,45 @@ function DiscoverMarketplaceInner({
   const mapTarget = focusedMapStore || storesWithCoords[0] || null;
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] text-slate-900 dark:text-[#F2F4F2] flex flex-col">
+    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] text-[#202923] dark:text-[#F2F4F2] flex flex-col">
       <Navbar />
 
       <main className="flex-1 pt-24 pb-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
           {authStatus === "checking" ? (
-            <div className="py-24 flex flex-col items-center justify-center gap-3 text-sm text-slate-600 dark:text-[#A6B5AD]">
-              <Loader2 className="w-6 h-6 animate-spin text-[#1D4ED8]" />
+            <div className="py-24 flex flex-col items-center justify-center gap-3 text-sm text-[#66736A] dark:text-[#A6B5AD]">
+              <Loader2 className="w-6 h-6 animate-spin text-[#046A38]" />
               <span>Verifying your session...</span>
             </div>
           ) : authStatus === "unauthenticated" ? (
             <section
-              aria-label="Sign in required for alternative store discovery"
-              className="max-w-xl mx-auto my-10 p-8 sm:p-10 rounded-2xl bg-white dark:bg-[#141F1C] border border-slate-200 dark:border-[#22322D] shadow-sm text-center space-y-5"
+              aria-label="Sign in required for store discovery"
+              className="max-w-xl mx-auto my-10 p-8 sm:p-10 rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] shadow-sm text-center space-y-5"
             >
-              <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-[#1D4ED8] dark:text-blue-400 flex items-center justify-center mx-auto border border-blue-200 dark:border-blue-800">
+              <div className="w-12 h-12 rounded-2xl bg-[#DDF3E5] dark:bg-[#046A38]/25 text-[#046A38] dark:text-[#9EF6B6] flex items-center justify-center mx-auto border border-[#C6E6D2] dark:border-[#046A38]/40">
                 <Lock className="w-5 h-5" />
               </div>
 
               <div className="space-y-2">
-                <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+                <h1 className="font-display text-2xl font-bold text-[#202923] dark:text-white">
                   Sign in to discover more businesses offering this service near you.
                 </h1>
-                <p className="text-sm text-slate-600 dark:text-[#A6B5AD] leading-relaxed">
-                  Choose your own area or PIN code, compare real service prices and verified ratings, and book whichever business you prefer.
+                <p className="text-sm text-[#66736A] dark:text-[#A6B5AD] leading-relaxed">
+                  Share your location or pick your city, compare genuine registered VISROSLOT stores, and book the business you prefer.
                 </p>
               </div>
 
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
                 <Link
                   href={loginRedirectHref}
-                  className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold transition-colors"
+                  className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-sm font-semibold transition-colors"
                 >
                   Sign In / Create Account
                 </Link>
                 {fromSlug && (
                   <Link
                     href={`/book/${fromSlug}`}
-                    className="w-full sm:w-auto px-5 py-3 rounded-xl border border-slate-200 dark:border-[#22322D] text-slate-700 dark:text-[#D5DDD7] hover:border-[#1D4ED8] text-sm font-medium inline-flex items-center justify-center gap-1.5"
+                    className="w-full sm:w-auto px-5 py-3 rounded-xl border border-[#D8DED8] dark:border-[#22322D] text-[#202923] dark:text-[#D5DDD7] hover:border-[#046A38] text-sm font-medium inline-flex items-center justify-center gap-1.5"
                   >
                     <ArrowLeft className="w-4 h-4" />
                     <span>Back to original booking page</span>
@@ -300,19 +302,19 @@ function DiscoverMarketplaceInner({
             <>
               {/* Context strip if coming from an individual booking link */}
               {fromSlug && (
-                <div className="px-4 py-3 rounded-xl bg-white dark:bg-[#141F1C] border border-blue-200 dark:border-blue-900/60 flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <div className="text-slate-700 dark:text-[#D5DDD7]">
-                    Showing alternative businesses offering similar services
+                <div className="px-4 py-3 rounded-xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#C6E6D2] dark:border-[#046A38]/40 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="text-[#202923] dark:text-[#D5DDD7]">
+                    Showing registered VISROSLOT alternatives
                     {initialServiceParam ? (
                       <>
-                        {" "}for <strong className="text-[#1D4ED8] dark:text-blue-300">{initialServiceParam}</strong>
+                        {" "}for <strong className="text-[#046A38] dark:text-[#9EF6B6]">{initialServiceParam}</strong>
                       </>
                     ) : null}
                     {" "}— original store excluded.
                   </div>
                   <Link
                     href={`/book/${fromSlug}`}
-                    className="inline-flex items-center gap-1.5 text-[#1D4ED8] dark:text-blue-400 font-semibold hover:underline"
+                    className="inline-flex items-center gap-1.5 text-[#046A38] dark:text-[#9EF6B6] font-semibold hover:underline"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>Return to original store</span>
@@ -320,72 +322,64 @@ function DiscoverMarketplaceInner({
                 </div>
               )}
 
-              {/* Header */}
+              {/* Simple Header & Search */}
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="text-xs font-mono uppercase tracking-wider text-[#1D4ED8] dark:text-blue-400 font-semibold">
-                    VISROSLOT Alternative Discovery
+                <div className="space-y-1">
+                  <div className="text-xs font-mono uppercase tracking-wider text-[#046A38] dark:text-[#9EF6B6] font-semibold">
+                    VISROSLOT Customer Directory
                   </div>
-                  <h1 className="font-display text-2xl sm:text-4xl font-bold text-slate-900 dark:text-[#F2F4F2]">
+                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#202923] dark:text-[#F2F4F2]">
                     {category === "all"
-                      ? "Explore More Businesses"
+                      ? "Find Nearby Registered Stores"
                       : `${getCategoryLabel(category)} Near You`}
                   </h1>
-                  <p className="text-sm text-slate-600 dark:text-[#A6B5AD]">
-                    Compare genuine prices, verified ratings, distance and real appointment availability in your chosen area.
+                  <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD]">
+                    Only active VISROSLOT registered businesses with real service pricing and live slot availability.
                   </p>
                 </div>
 
-                {/* Service / Store search */}
-                <form onSubmit={handleSearchSubmit} className="w-full md:w-96 flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                {/* Service / Store Search + Quick Service Dropdown */}
+                <form onSubmit={handleSearchSubmit} className="w-full md:w-[440px] flex flex-wrap sm:flex-nowrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-4 h-4 text-[#66736A] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={searchInput}
                       onChange={(e) => setSearchInput(e.target.value)}
-                      placeholder="Search service or store (e.g. Haircut)..."
-                      className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl bg-white dark:bg-[#141F1C] border border-slate-200 dark:border-[#22322D] focus:outline-none focus:border-[#1D4ED8]"
+                      placeholder="Which service or store? (e.g. Haircut)"
+                      className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
                     />
                   </div>
-                  <button
-                    type="submit"
-                    className="px-4 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold shrink-0 cursor-pointer"
-                  >
-                    Search
-                  </button>
-                </form>
-              </div>
-
-              {/* VISROSLOT Registered Business Assurance */}
-              <div className="px-4 py-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-[#D5DDD7]">
-                <span>
-                  Showing <strong className="text-[#1D4ED8] dark:text-blue-300">only registered VISROSLOT businesses</strong> with active services.
-                </span>
-                {availableServices.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-[#A6B5AD]">
-                      Which service:
-                    </span>
+                  {availableServices.length > 0 && (
                     <select
                       aria-label="Which service"
-                      value={availableServices.find((s) => s.toLowerCase() === activeQuery.trim().toLowerCase()) || ""}
+                      value={
+                        availableServices.find(
+                          (s) => s.toLowerCase() === activeQuery.trim().toLowerCase()
+                        ) || ""
+                      }
                       onChange={(e) => {
                         const val = e.target.value;
                         setSearchInput(val);
                         setActiveQuery(val);
                       }}
-                      className="px-2.5 py-1 rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-[#0E1513] text-xs font-medium focus:outline-none focus:border-[#1D4ED8]"
+                      className="px-3 py-2.5 rounded-xl border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#046A38]"
                     >
-                      <option value="">All Registered Services</option>
+                      <option value="">All Services</option>
                       {availableServices.map((svcName) => (
                         <option key={svcName} value={svcName}>
                           {svcName}
                         </option>
                       ))}
                     </select>
-                  </div>
-                )}
+                  )}
+                  <button
+                    type="submit"
+                    className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold shrink-0 cursor-pointer"
+                  >
+                    Search
+                  </button>
+                </form>
               </div>
 
               {/* Customer Area Selection ("Find Stores in Your Area") */}
@@ -409,8 +403,8 @@ function DiscoverMarketplaceInner({
                       onClick={() => setCategory(cat.slug)}
                       className={`px-3.5 py-2 rounded-full text-xs font-semibold border whitespace-nowrap transition-colors cursor-pointer ${
                         active
-                          ? "bg-[#1D4ED8] text-white border-[#1D4ED8]"
-                          : "bg-white dark:bg-[#141F1C] text-slate-800 dark:text-[#D5DDD7] border-slate-200 dark:border-[#22322D] hover:border-[#1D4ED8]"
+                          ? "bg-[#046A38] text-white border-[#046A38]"
+                          : "bg-[#FFFFFF] dark:bg-[#141F1C] text-[#202923] dark:text-[#D5DDD7] border-[#D8DED8] dark:border-[#22322D] hover:border-[#046A38]"
                       }`}
                     >
                       {cat.label}
@@ -420,9 +414,9 @@ function DiscoverMarketplaceInner({
               </div>
 
               {/* Sorting, Price & Eligibility Filters, View Toggle */}
-              <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 border-y border-slate-200 dark:border-[#22322D]">
+              <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 border-y border-[#E8EDE9] dark:border-[#22322D]">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-[#A6B5AD] mr-1">
+                  <span className="inline-flex items-center gap-1 text-[#66736A] dark:text-[#A6B5AD] mr-1">
                     <SlidersHorizontal className="w-3.5 h-3.5" />
                     <span>Filters:</span>
                   </span>
@@ -432,12 +426,12 @@ function DiscoverMarketplaceInner({
                     onClick={() => setVerifiedOnly((v) => !v)}
                     className={`px-3 py-1.5 rounded-lg border font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                       verifiedOnly
-                        ? "bg-blue-50 dark:bg-blue-950/40 border-[#1D4ED8] text-[#1D4ED8] dark:text-blue-300"
-                        : "bg-white dark:bg-[#141F1C] border-slate-200 dark:border-[#22322D]"
+                        ? "bg-[#DDF3E5] dark:bg-[#046A38]/30 border-[#046A38] text-[#046A38] dark:text-[#9EF6B6]"
+                        : "bg-[#FFFFFF] dark:bg-[#141F1C] border-[#D8DED8] dark:border-[#22322D]"
                     }`}
                   >
                     <BadgeCheck className="w-3.5 h-3.5" />
-                    <span>Verified Businesses</span>
+                    <span>Verified Only</span>
                   </button>
 
                   <button
@@ -445,8 +439,8 @@ function DiscoverMarketplaceInner({
                     onClick={() => setAvailableOnly((v) => !v)}
                     className={`px-3 py-1.5 rounded-lg border font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                       availableOnly
-                        ? "bg-blue-50 dark:bg-blue-950/40 border-[#1D4ED8] text-[#1D4ED8] dark:text-blue-300"
-                        : "bg-white dark:bg-[#141F1C] border-slate-200 dark:border-[#22322D]"
+                        ? "bg-[#DDF3E5] dark:bg-[#046A38]/30 border-[#046A38] text-[#046A38] dark:text-[#9EF6B6]"
+                        : "bg-[#FFFFFF] dark:bg-[#141F1C] border-[#D8DED8] dark:border-[#22322D]"
                     }`}
                   >
                     <CalendarDays className="w-3.5 h-3.5" />
@@ -457,7 +451,7 @@ function DiscoverMarketplaceInner({
                     value={maxPrice}
                     onChange={(e) => setMaxPrice(e.target.value)}
                     aria-label="Maximum service price"
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#22322D] bg-white dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#1D4ED8]"
+                    className="px-3 py-1.5 rounded-lg border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#046A38]"
                   >
                     <option value="">Any Price</option>
                     <option value="299">Under ₹299</option>
@@ -469,25 +463,25 @@ function DiscoverMarketplaceInner({
 
                 <div className="flex items-center gap-3">
                   <div className="flex items-center gap-2 text-xs">
-                    <span className="text-slate-500 dark:text-[#A6B5AD]">Sort:</span>
+                    <span className="text-[#66736A] dark:text-[#A6B5AD]">Sort:</span>
                     <select
                       value={sort}
                       onChange={(e) => setSort(e.target.value as any)}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#22322D] bg-white dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#1D4ED8]"
+                      className="px-3 py-1.5 rounded-lg border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#046A38]"
                     >
                       <option value="recommended">Recommended</option>
                       <option value="nearest">Nearest First</option>
-                      <option value="price_low">Lowest Service Price</option>
+                      <option value="price_low">Lowest Price</option>
                       <option value="rating_high">Highest Rated</option>
                     </select>
                   </div>
 
-                  <div className="inline-flex rounded-lg border border-slate-200 dark:border-[#22322D] overflow-hidden bg-white dark:bg-[#141F1C]">
+                  <div className="inline-flex rounded-lg border border-[#D8DED8] dark:border-[#22322D] overflow-hidden bg-[#FFFFFF] dark:bg-[#141F1C]">
                     <button
                       type="button"
                       onClick={() => setViewMode("list")}
                       className={`px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
-                        viewMode === "list" ? "bg-[#1D4ED8] text-white" : "text-slate-600"
+                        viewMode === "list" ? "bg-[#046A38] text-white" : "text-[#66736A]"
                       }`}
                     >
                       <List className="w-3.5 h-3.5" />
@@ -497,7 +491,7 @@ function DiscoverMarketplaceInner({
                       type="button"
                       onClick={() => setViewMode("map")}
                       className={`px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
-                        viewMode === "map" ? "bg-[#1D4ED8] text-white" : "text-slate-600"
+                        viewMode === "map" ? "bg-[#046A38] text-white" : "text-[#66736A]"
                       }`}
                     >
                       <MapIcon className="w-3.5 h-3.5" />
@@ -509,22 +503,26 @@ function DiscoverMarketplaceInner({
 
               {/* Results */}
               {loading ? (
-                <div className="py-20 flex flex-col items-center justify-center gap-3 text-sm text-slate-600">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#1D4ED8]" />
-                  <span>Finding verified businesses and live appointment slots in your area...</span>
+                <div className="py-20 flex flex-col items-center justify-center gap-3 text-sm text-[#66736A]">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#046A38]" />
+                  <span>Checking registered VISROSLOT stores in your area...</span>
                 </div>
               ) : stores.length === 0 ? (
-                <div className="rounded-2xl bg-white dark:bg-[#141F1C] border border-slate-200 dark:border-[#22322D] p-10 text-center space-y-4">
-                  <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
+                <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-10 text-center space-y-4">
+                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#202923] dark:text-white">
                     No store available in your area
                   </h2>
-                  <p className="text-xs sm:text-sm text-slate-600 dark:text-[#A6B5AD] max-w-lg mx-auto">
-                    {location.source !== "none"
-                      ? `No registered VISROSLOT businesses matching your search are currently available in ${location.label}.`
-                      : "No registered VISROSLOT businesses matching your search are currently available."}
+                  <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD] max-w-lg mx-auto">
+                    {radiusKm !== null && location.source === "none"
+                      ? `Please allow GPS location permission or type your area/city to view stores within ${radiusKm} km.`
+                      : location.source !== "none"
+                      ? `No registered VISROSLOT businesses matching your search are currently within ${
+                          radiusKm ? `${radiusKm} km of ` : ""
+                        }${location.label}.`
+                      : "No registered VISROSLOT businesses matching your search were found."}
                     {availableCities.length > 0
-                      ? ` Registered VISROSLOT cities: ${availableCities.join(", ")}.`
-                      : " Try changing your area or suggest a store below."}
+                      ? ` Available VISROSLOT cities: ${availableCities.join(", ")}.`
+                      : ""}
                   </p>
                   <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
                     <button
@@ -539,14 +537,14 @@ function DiscoverMarketplaceInner({
                         setAvailableOnly(false);
                         setLocation({ label: "All Locations", lat: null, lng: null, source: "none" });
                       }}
-                      className="px-4 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold cursor-pointer"
                     >
-                      Change Area or Reset Filters
+                      Show All Cities &amp; Reset Filters
                     </button>
                     <button
                       type="button"
                       onClick={() => setSuggestOpen(true)}
-                      className="px-4 py-2.5 rounded-xl border border-[#1D4ED8]/30 bg-blue-50 text-[#1D4ED8] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl border border-[#046A38]/40 bg-[#DDF3E5]/60 text-[#046A38] dark:text-[#9EF6B6] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <PlusCircle className="w-3.5 h-3.5" />
                       <span>Suggest a Store</span>
@@ -555,20 +553,20 @@ function DiscoverMarketplaceInner({
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center justify-between text-xs text-slate-600 dark:text-[#A6B5AD]">
+                  <div className="flex items-center justify-between text-xs text-[#66736A] dark:text-[#A6B5AD]">
                     <span>
-                      Showing <strong className="text-slate-900 dark:text-white">{stores.length}</strong> of{" "}
-                      <strong className="text-slate-900 dark:text-white">{totalMatching}</strong> matching store
+                      Showing <strong className="text-[#202923] dark:text-white">{stores.length}</strong> of{" "}
+                      <strong className="text-[#202923] dark:text-white">{totalMatching}</strong> registered VISROSLOT store
                       {totalMatching === 1 ? "" : "s"}
                     </span>
                   </div>
 
                   {viewMode === "map" && (
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                      <div className="lg:col-span-2 rounded-2xl overflow-hidden border border-slate-200 dark:border-[#22322D] bg-white dark:bg-[#141F1C] min-h-[380px] flex flex-col">
+                      <div className="lg:col-span-2 rounded-2xl overflow-hidden border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] min-h-[380px] flex flex-col">
                         {mapTarget && mapTarget.latitude !== null && mapTarget.longitude !== null ? (
                           <>
-                            <div className="px-4 py-3 border-b border-slate-100 dark:border-[#22322D] flex items-center justify-between gap-2 text-xs">
+                            <div className="px-4 py-3 border-b border-[#E8EDE9] dark:border-[#22322D] flex items-center justify-between gap-2 text-xs">
                               <span className="font-semibold truncate">
                                 {mapTarget.name} — {mapTarget.address}
                               </span>
@@ -576,7 +574,7 @@ function DiscoverMarketplaceInner({
                                 href={mapTarget.directionsUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[#1D4ED8] font-semibold shrink-0 hover:underline"
+                                className="inline-flex items-center gap-1 text-[#046A38] font-semibold shrink-0 hover:underline"
                               >
                                 <span>Open in Google Maps</span>
                                 <ExternalLink className="w-3 h-3" />
@@ -596,8 +594,8 @@ function DiscoverMarketplaceInner({
                             />
                           </>
                         ) : (
-                          <div className="p-8 text-center text-xs text-slate-500 my-auto">
-                            None of the current results have map coordinates published. Switch to List view to see addresses and directions links.
+                          <div className="p-8 text-center text-xs text-[#66736A] my-auto">
+                            Map preview is shown when stores have exact coordinates. Use Directions links in List view anytime.
                           </div>
                         )}
                       </div>
@@ -613,29 +611,29 @@ function DiscoverMarketplaceInner({
                             }}
                             className={`p-3.5 rounded-xl border cursor-pointer transition-colors ${
                               mapTarget?.id === s.id
-                                ? "border-[#1D4ED8] bg-blue-50/60 dark:bg-blue-950/30"
-                                : "border-slate-200 dark:border-[#22322D] bg-white dark:bg-[#141F1C]"
+                                ? "border-[#046A38] bg-[#DDF3E5]/40 dark:bg-[#046A38]/20"
+                                : "border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C]"
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-semibold text-sm truncate">{s.name}</span>
-                              <span className="font-mono text-xs font-bold text-[#1D4ED8] dark:text-blue-300">
+                              <span className="font-mono text-xs font-bold text-[#046A38] dark:text-[#9EF6B6]">
                                 {s.currencySymbol}
                                 {s.matchedService.price}
                               </span>
                             </div>
-                            <p className="text-[11px] text-slate-500 dark:text-[#A6B5AD] truncate mt-0.5">
+                            <p className="text-[11px] text-[#66736A] dark:text-[#A6B5AD] truncate mt-0.5">
                               {s.matchedService.name} • {s.address}
                             </p>
                             <div className="flex items-center gap-3 mt-2 text-[11px] font-semibold">
-                              <Link href={`/book/${s.slug}`} className="text-[#1D4ED8] hover:underline">
-                                Book Appointment
+                              <Link href={`/book/${s.slug}`} className="text-[#046A38] hover:underline">
+                                Book Now
                               </Link>
                               <a
                                 href={s.directionsUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-slate-500 hover:underline"
+                                className="text-[#66736A] hover:underline"
                               >
                                 Directions
                               </a>
@@ -646,8 +644,8 @@ function DiscoverMarketplaceInner({
                     </div>
                   )}
 
-                  {/* Store Cards Grid (up to 4 initially + View More pagination) */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-5">
+                  {/* Store Cards Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     {stores.map((store) => (
                       <StoreRecommendationCard key={store.id} store={store} />
                     ))}
@@ -659,7 +657,7 @@ function DiscoverMarketplaceInner({
                         type="button"
                         onClick={handleLoadMore}
                         disabled={loadingMore}
-                        className="px-6 py-3 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 shadow-xs"
+                        className="px-6 py-3 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 shadow-xs"
                       >
                         {loadingMore && <Loader2 className="w-4 h-4 animate-spin" />}
                         <span>{loadingMore ? "Loading more stores..." : "View More Stores"}</span>
@@ -667,15 +665,15 @@ function DiscoverMarketplaceInner({
                     </div>
                   )}
 
-                  {/* Service Price Comparison Section (shown ONLY when >=2 real businesses share comparable services) */}
+                  {/* Store Price Comparison Section */}
                   {comparisons.length > 0 && (
                     <section className="pt-6 space-y-4">
                       <div>
-                        <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+                        <h2 className="font-display text-xl font-bold text-[#202923] dark:text-white">
                           Store Comparison
                         </h2>
-                        <p className="text-xs sm:text-sm text-slate-600 dark:text-[#A6B5AD]">
-                          Compare real prices, distance, verification status and ratings across businesses offering the same service.
+                        <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD]">
+                          Compare real prices, distance, verification status and ratings across VISROSLOT businesses offering the same service.
                         </p>
                       </div>
 
@@ -683,12 +681,12 @@ function DiscoverMarketplaceInner({
                         {comparisons.map((grp) => (
                           <div
                             key={grp.serviceKey}
-                            className="rounded-2xl bg-white dark:bg-[#141F1C] border border-slate-200 dark:border-[#22322D] p-5 space-y-3"
+                            className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-5 space-y-3"
                           >
-                            <h3 className="font-display font-bold text-base text-slate-900 dark:text-white">
+                            <h3 className="font-display font-bold text-base text-[#202923] dark:text-white">
                               {grp.serviceLabel}
                             </h3>
-                            <div className="divide-y divide-slate-100 dark:divide-[#22322D]">
+                            <div className="divide-y divide-[#E8EDE9] dark:divide-[#22322D]">
                               {grp.entries.map((entry) => (
                                 <div
                                   key={entry.businessId}
@@ -698,22 +696,22 @@ function DiscoverMarketplaceInner({
                                     <div className="flex items-center gap-1.5 flex-wrap">
                                       <Link
                                         href={`/discover/store/${entry.slug}`}
-                                        className="font-semibold text-slate-900 dark:text-white hover:text-[#1D4ED8] truncate"
+                                        className="font-semibold text-[#202923] dark:text-white hover:text-[#046A38] truncate"
                                       >
                                         {entry.businessName}
                                       </Link>
                                       {entry.verified && (
-                                        <BadgeCheck className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
+                                        <BadgeCheck className="w-3.5 h-3.5 text-[#046A38] shrink-0" />
                                       )}
                                     </div>
-                                    <div className="text-[11px] text-slate-500 dark:text-[#A6B5AD] flex items-center gap-2 mt-0.5">
+                                    <div className="text-[11px] text-[#66736A] dark:text-[#A6B5AD] flex items-center gap-2 mt-0.5">
                                       <span>{entry.serviceName}</span>
                                       {entry.distanceKm !== null && (
                                         <span>• {entry.distanceKm.toFixed(1)} km</span>
                                       )}
                                       {entry.averageRating !== null && entry.totalReviews > 0 && (
                                         <span className="inline-flex items-center gap-0.5">
-                                          • <Star className="w-3 h-3 fill-amber-400 text-amber-400" />{" "}
+                                          • <Star className="w-3 h-3 fill-[#046A38] text-[#046A38]" />{" "}
                                           {entry.averageRating.toFixed(1)} ({entry.totalReviews})
                                         </span>
                                       )}
@@ -721,13 +719,13 @@ function DiscoverMarketplaceInner({
                                   </div>
 
                                   <div className="flex items-center gap-3 shrink-0">
-                                    <span className="font-display text-sm font-bold text-[#1D4ED8] dark:text-blue-300 tabular-nums">
+                                    <span className="font-display text-sm font-bold text-[#046A38] dark:text-[#9EF6B6] tabular-nums">
                                       {entry.currencySymbol}
                                       {entry.price.toLocaleString("en-IN")}
                                     </span>
                                     <Link
                                       href={`/book/${entry.slug}`}
-                                      className="px-3 py-1.5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-[11px] font-semibold"
+                                      className="px-3 py-1.5 rounded-lg bg-[#046A38] hover:bg-[#034D2B] text-white text-[11px] font-semibold"
                                     >
                                       Book Now
                                     </Link>
@@ -744,19 +742,19 @@ function DiscoverMarketplaceInner({
               )}
 
               {/* Suggest a Store CTA */}
-              <section className="rounded-2xl bg-white dark:bg-[#141F1C] border border-slate-200 dark:border-[#22322D] p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <section className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="space-y-1">
-                  <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                  <h2 className="font-display text-base sm:text-lg font-bold text-[#202923] dark:text-white">
                     Can&apos;t Find Your Favourite Store?
                   </h2>
-                  <p className="text-xs sm:text-sm text-slate-600 dark:text-[#A6B5AD]">
+                  <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD]">
                     Suggest a local business and our team will review and invite them onto VISROSLOT.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSuggestOpen(true)}
-                  className="px-5 py-2.5 rounded-xl border border-[#1D4ED8]/30 bg-blue-50 dark:bg-blue-950/30 hover:bg-blue-100 text-[#1D4ED8] dark:text-blue-300 text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl border border-[#046A38]/40 bg-[#DDF3E5]/60 dark:bg-[#046A38]/20 hover:bg-[#DDF3E5] text-[#046A38] dark:text-[#9EF6B6] text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
                 >
                   <PlusCircle className="w-4 h-4" />
                   <span>Suggest a Store</span>
@@ -784,8 +782,8 @@ export function DiscoverMarketplaceClient({
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center text-sm text-slate-600">
-          <Loader2 className="w-6 h-6 animate-spin text-[#1D4ED8]" />
+        <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] flex items-center justify-center text-sm text-[#66736A]">
+          <Loader2 className="w-6 h-6 animate-spin text-[#046A38]" />
         </div>
       }
     >

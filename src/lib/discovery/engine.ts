@@ -9,6 +9,7 @@ import {
   normalizeCategorySlug,
   normalizeServiceComparisonKey,
   resolveBusinessCoordinates,
+  resolveOrGeocodeBusinessCoordinates,
 } from "@/lib/discovery/geo";
 import {
   BusinessVerificationStatus,
@@ -314,8 +315,15 @@ export async function queryEligibleStores(
       if (sk && !eligibleServiceSet.has(sk)) eligibleServiceSet.set(sk, svc.name.trim());
     }
 
-    const coords = resolveBusinessCoordinates(b);
-    if ((params.requireCoordinates || (hasCustomerCoords && radiusKm !== null)) && !coords) {
+    const coords = params.requireCoordinates
+      ? resolveBusinessCoordinates(b)
+      : await resolveOrGeocodeBusinessCoordinates(b);
+
+    // If a distance radius filter (e.g. Within 2 km) is requested without valid coordinates on either side, never leak faraway stores
+    if (radiusKm !== null && (!hasCustomerCoords || !coords)) {
+      continue;
+    }
+    if (params.requireCoordinates && !coords) {
       continue;
     }
 

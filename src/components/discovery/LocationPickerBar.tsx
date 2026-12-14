@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Compass, Edit3, Loader2, MapPin, Search, X } from "lucide-react";
 
 export interface SelectedCustomerLocation {
@@ -40,12 +40,10 @@ export function LocationPickerBar({
   onLocationChange,
   onRadiusChange,
 }: LocationPickerBarProps) {
-  const [areaInput, setAreaInput] = useState(location.area || "");
-  const [cityInput, setCityInput] = useState(location.city || "");
-  const [postalInput, setPostalInput] = useState(location.postalCode || "");
-  const [saveConsent, setSaveConsent] = useState(false);
+  const [locationInput, setLocationInput] = useState(
+    [location.area, location.city, location.postalCode].filter(Boolean).join(", ")
+  );
   const [isEditing, setIsEditing] = useState(location.source === "none");
-
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [customRadiusInput, setCustomRadiusInput] = useState<string>(
@@ -54,42 +52,14 @@ export function LocationPickerBar({
   const [showCustomRadius, setShowCustomRadius] = useState(
     Boolean(radiusKm && ![2, 5, 10, 20].includes(radiusKm))
   );
+  const gpsPromptedRef = useRef(false);
 
-  // Restore consented location preference ONLY if user explicitly opted in earlier
-  useEffect(() => {
+  const persistLocation = (nextLoc: SelectedCustomerLocation) => {
     try {
-      const raw = window.localStorage.getItem(LOCATION_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed?.consent === true && parsed?.location) {
-        setSaveConsent(true);
-        const savedLoc = parsed.location as SelectedCustomerLocation;
-        if (savedLoc.source !== "none") {
-          setAreaInput(savedLoc.area || "");
-          setCityInput(savedLoc.city || "");
-          setPostalInput(savedLoc.postalCode || "");
-          setIsEditing(false);
-          onLocationChange(savedLoc);
-        }
-      }
-    } catch {
-      // Ignore invalid local storage state
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const persistIfConsented = (nextLoc: SelectedCustomerLocation, consented: boolean) => {
-    try {
-      if (consented && nextLoc.source !== "none") {
-        // Never persist precise raw GPS coordinates if only city/area label suffices
-        const toStore: SelectedCustomerLocation = {
-          ...nextLoc,
-          lat: nextLoc.source === "gps" ? null : nextLoc.lat,
-          lng: nextLoc.source === "gps" ? null : nextLoc.lng,
-        };
+      if (nextLoc.source !== "none") {
         window.localStorage.setItem(
           LOCATION_STORAGE_KEY,
-          JSON.stringify({ consent: true, location: toStore })
+          JSON.stringify({ consent: true, location: nextLoc })
         );
       } else {
         window.localStorage.removeItem(LOCATION_STORAGE_KEY);
@@ -99,112 +69,149 @@ export function LocationPickerBar({
     }
   };
 
-  const applyNewLocation = (nextLoc: SelectedCustomerLocation) => {
-    onLocationChange(nextLoc);
-    persistIfConsented(nextLoc, saveConsent);
-    if (nextLoc.source !== "none") {
-      setIsEditing(false);
-    }
-  };
+  const applyNewLocation = useCallback(
+    (nextLoc: SelectedCustomerLocation) => {
+      onLocationChange(nextLoc);
+      persistLocation(nextLoc);
+      if (nextLoc.source !== "none") {
+        setIsEditing(false);
+        setGeoError(null);
+      }
+    },
+    [onLocationChange]
+  );
 
-  // Requested ONLY on explicit click of "Use My Current Location" (never auto-triggered)
-  const handleUseCurrentLocation = () => {
-    setGeoError(null);
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGeoError(
-        "Location access is unavailable on this browser. Please enter your area, city, or PIN code manually."
-      );
-      return;
-    }
-
-    setGeoLoading(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        let label = "Current area";
-        let area: string | undefined;
-        let city: string | undefined;
-        let postalCode: string | undefined;
-
-        try {
-          const revRes = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
-              lat
-            )}&lon=${encodeURIComponent(lng)}`,
-            { headers: { Accept: "application/json" } }
+  const handleUseCurrentLocation = useCallback(
+    (autoRequested = false) => {
+      setGeoError(null);
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
+        if (!autoRequested) {
+          setGeoError(
+            "GPS location is unavailable on this browser. Type your area, city, or PIN code below."
           );
-          if (revRes.ok) {
-            const revJson = await revRes.json();
-            area =
-              revJson?.address?.suburb ||
-              revJson?.address?.neighbourhood ||
-              revJson?.address?.quarter ||
-              undefined;
-            city =
-              revJson?.address?.city ||
-              revJson?.address?.town ||
-              revJson?.address?.state_district ||
-              undefined;
-            postalCode = revJson?.address?.postcode || undefined;
-            const parts = [area, city].filter(Boolean);
-            if (parts.length > 0) label = parts.join(", ");
-          }
-        } catch {
-          // Keep approximate label without exposing raw GPS coordinates
         }
+        return;
+      }
 
-        setGeoLoading(false);
-        setAreaInput(area || "");
-        setCityInput(city || "");
-        setPostalInput(postalCode || "");
-        applyNewLocation({
-          label,
-          area,
-          city,
-          postalCode,
-          lat,
-          lng,
-          source: "gps",
-        });
-        if (radiusKm === null) onRadiusChange(10);
-      },
-      () => {
-        setGeoLoading(false);
-        setGeoError(
-          "Location permission was denied. You can search by area, city, or PIN code manually instead."
-        );
-      },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 }
-    );
-  };
+      setGeoLoading(true);
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          let label = "Current GPS location";
+          let area: string | undefined;
+          let city: string | undefined;
+          let postalCode: string | undefined;
+
+          try {
+            const revRes = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${encodeURIComponent(
+                lat
+              )}&lon=${encodeURIComponent(lng)}`,
+              { headers: { Accept: "application/json" } }
+            );
+            if (revRes.ok) {
+              const revJson = await revRes.json();
+              const addr = revJson?.address || {};
+              area =
+                addr.suburb ||
+                addr.neighbourhood ||
+                addr.quarter ||
+                addr.village ||
+                addr.town ||
+                addr.city_district ||
+                undefined;
+              city = addr.city || addr.town || addr.state_district || addr.county || undefined;
+              postalCode = addr.postcode || undefined;
+              const parts = [area, city].filter(
+                (p, idx, arr) =>
+                  Boolean(p) && arr.findIndex((x) => x?.toLowerCase() === p?.toLowerCase()) === idx
+              );
+              if (parts.length > 0) label = parts.join(", ");
+            }
+          } catch {
+            // Keep accurate GPS label without exposing raw numbers
+          }
+
+          setGeoLoading(false);
+          setLocationInput(label === "Current GPS location" ? "" : label);
+          applyNewLocation({
+            label,
+            area,
+            city,
+            postalCode,
+            lat,
+            lng,
+            source: "gps",
+          });
+          if (radiusKm === null) onRadiusChange(10);
+        },
+        () => {
+          setGeoLoading(false);
+          if (!autoRequested) {
+            setGeoError(
+              "Location permission was denied. Enter your area, city, or PIN code below to find stores."
+            );
+          } else {
+            setGeoError(
+              "Allow location access above or enter your area, city, or PIN code to search nearby stores."
+            );
+          }
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      );
+    },
+    [applyNewLocation, onRadiusChange, radiusKm]
+  );
+
+  // Restore saved location or ask browser location permission once when opening discovery
+  useEffect(() => {
+    if (gpsPromptedRef.current) return;
+    gpsPromptedRef.current = true;
+
+    try {
+      const raw = window.localStorage.getItem(LOCATION_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.consent === true && parsed?.location?.source !== "none") {
+          const savedLoc = parsed.location as SelectedCustomerLocation;
+          // If saved location was GPS without fresh coords or manual, restore it cleanly
+          if (savedLoc.lat !== null && savedLoc.lng !== null) {
+            setLocationInput(savedLoc.label || "");
+            setIsEditing(false);
+            onLocationChange(savedLoc);
+            return;
+          }
+        }
+      }
+    } catch {
+      // Ignore invalid stored state
+    }
+
+    handleUseCurrentLocation(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleManualLocationSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanArea = areaInput.trim();
-    const cleanCity = cityInput.trim();
-    const cleanPostal = postalInput.trim();
+    const cleaned = locationInput.trim();
 
-    if (!cleanArea && !cleanCity && !cleanPostal) {
+    if (!cleaned) {
       applyNewLocation({ label: "All Locations", lat: null, lng: null, source: "none" });
       return;
     }
 
-    const labelParts = [cleanArea, cleanCity, cleanPostal].filter(Boolean);
-    const label = labelParts.join(", ");
+    const isPurePin = /^\d{5,6}$/.test(cleaned);
     setGeoError(null);
     setGeoLoading(true);
 
     try {
-      const searchString = [cleanArea, cleanCity, cleanPostal, "India"]
-        .filter(Boolean)
-        .join(", ");
-      const url = cleanPostal && !cleanArea && !cleanCity
+      const url = isPurePin
         ? `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&postalcode=${encodeURIComponent(
-            cleanPostal
+            cleaned
           )}&country=India`
         : `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(
-            searchString
+            `${cleaned}, India`
           )}`;
 
       const geoRes = await fetch(url, { headers: { Accept: "application/json" } });
@@ -216,10 +223,10 @@ export function LocationPickerBar({
           if (Number.isFinite(lat) && Number.isFinite(lng)) {
             setGeoLoading(false);
             applyNewLocation({
-              label,
-              area: cleanArea || undefined,
-              city: cleanCity || undefined,
-              postalCode: cleanPostal || undefined,
+              label: cleaned,
+              area: isPurePin ? undefined : cleaned.split(",")[0]?.trim(),
+              city: isPurePin ? undefined : cleaned.split(",").slice(-1)[0]?.trim(),
+              postalCode: isPurePin ? cleaned : undefined,
               lat,
               lng,
               source: "manual",
@@ -230,25 +237,68 @@ export function LocationPickerBar({
         }
       }
     } catch {
-      // Fallback cleanly to area/city/PIN text matching without coordinates
+      // Fallback cleanly to text matching if geocoder is offline
     }
 
     setGeoLoading(false);
     applyNewLocation({
-      label,
-      area: cleanArea || undefined,
-      city: cleanCity || undefined,
-      postalCode: cleanPostal || undefined,
+      label: cleaned,
+      area: isPurePin ? undefined : cleaned.split(",")[0]?.trim(),
+      city: isPurePin ? undefined : cleaned.split(",").slice(-1)[0]?.trim(),
+      postalCode: isPurePin ? cleaned : undefined,
       lat: null,
       lng: null,
       source: "manual",
     });
   };
 
+  const handleCitySelect = async (cityName: string) => {
+    setLocationInput(cityName);
+    setGeoError(null);
+    setGeoLoading(true);
+    let lat: number | null = null;
+    let lng: number | null = null;
+    try {
+      const geoRes = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(
+          `${cityName}, India`
+        )}`,
+        { headers: { Accept: "application/json" } }
+      );
+      if (geoRes.ok) {
+        const list = await geoRes.json();
+        if (Array.isArray(list) && list[0]) {
+          const parsedLat = parseFloat(list[0].lat);
+          const parsedLng = parseFloat(list[0].lon);
+          if (Number.isFinite(parsedLat) && Number.isFinite(parsedLng)) {
+            lat = parsedLat;
+            lng = parsedLng;
+          }
+        }
+      }
+    } catch {
+      // Non-blocking
+    }
+    setGeoLoading(false);
+    applyNewLocation({
+      label: cityName,
+      city: cityName,
+      lat,
+      lng,
+      source: "manual",
+    });
+  };
+
+  const handleSelectRadius = (nextRadius: number | null) => {
+    setShowCustomRadius(false);
+    onRadiusChange(nextRadius);
+    if (nextRadius !== null && (location.lat === null || location.lng === null)) {
+      handleUseCurrentLocation(false);
+    }
+  };
+
   const handleClearLocation = () => {
-    setAreaInput("");
-    setCityInput("");
-    setPostalInput("");
+    setLocationInput("");
     setGeoError(null);
     setIsEditing(true);
     applyNewLocation({ label: "All Locations", lat: null, lng: null, source: "none" });
@@ -258,15 +308,15 @@ export function LocationPickerBar({
   return (
     <section
       aria-label="Find Stores in Your Area"
-      className="rounded-2xl bg-white dark:bg-[#141F1C] border border-slate-200 dark:border-[#22322D] p-5 sm:p-6 shadow-xs space-y-4"
+      className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-5 sm:p-6 shadow-xs space-y-4"
     >
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="space-y-1">
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-[#F2F4F2]">
+          <h2 className="font-display text-lg font-bold text-[#202923] dark:text-[#F2F4F2]">
             Find Stores in Your Area
           </h2>
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-[#A6B5AD]">
-            Choose your area to discover businesses and services near you.
+          <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD]">
+            Allow location access or enter your area, city, or PIN code to see nearby VISROSLOT stores.
           </p>
         </div>
 
@@ -275,40 +325,43 @@ export function LocationPickerBar({
             <button
               type="button"
               onClick={() => setIsEditing(true)}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#22322D] bg-white dark:bg-[#0E1513] hover:border-[#1D4ED8] text-slate-800 dark:text-[#F2F4F2] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#0E1513] hover:border-[#046A38] text-[#202923] dark:text-[#F2F4F2] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Edit3 className="w-3.5 h-3.5 text-[#1D4ED8]" />
+              <Edit3 className="w-3.5 h-3.5 text-[#046A38] dark:text-[#9EF6B6]" />
               <span>Change Location</span>
             </button>
           )}
 
           <button
             type="button"
-            onClick={handleUseCurrentLocation}
+            onClick={() => handleUseCurrentLocation(false)}
             disabled={geoLoading}
-            className="px-4 py-2 rounded-xl border border-[#1D4ED8]/30 bg-blue-50 dark:bg-blue-950/30 text-[#1D4ED8] dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            className="px-4 py-2 rounded-xl border border-[#046A38]/30 bg-[#DDF3E5] dark:bg-[#046A38]/25 text-[#046A38] dark:text-[#9EF6B6] hover:bg-[#CBEBD7] dark:hover:bg-[#046A38]/40 text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
           >
             {geoLoading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Compass className="w-3.5 h-3.5" />
             )}
-            <span>Use My Current Location</span>
+            <span>{geoLoading ? "Detecting GPS..." : "Use My Exact GPS"}</span>
           </button>
         </div>
       </div>
 
-      {/* Active area pill + real VISROSLOT cities selector + optional fallback suggestion */}
+      {/* Active location badge + quick registered city chips */}
       {(location.source !== "none" || fallbackArea || availableCities.length > 0) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {location.source !== "none" && (
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 text-[#1D4ED8] dark:text-blue-300 font-semibold">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#DDF3E5] dark:bg-[#046A38]/25 border border-[#C6E6D2] dark:border-[#046A38]/40 text-[#046A38] dark:text-[#9EF6B6] font-semibold">
               <MapPin className="w-3.5 h-3.5 shrink-0" />
-              <span>Searching in: {location.label}</span>
+              <span>
+                Your location: {location.label}
+                {location.source === "gps" ? " (GPS)" : ""}
+              </span>
               <button
                 type="button"
                 onClick={handleClearLocation}
-                className="hover:text-blue-900 dark:hover:text-white cursor-pointer"
+                className="hover:text-[#034D2B] dark:hover:text-white cursor-pointer"
                 aria-label="Clear selected area"
               >
                 <X className="w-3.5 h-3.5" />
@@ -318,34 +371,20 @@ export function LocationPickerBar({
 
           {availableCities.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-[#A6B5AD]">
-                Which city:
+              <span className="text-[11px] font-medium text-[#66736A] dark:text-[#A6B5AD]">
+                Cities:
               </span>
               {availableCities.map((cityName) => {
-                const isSelected =
-                  location.city?.toLowerCase() === cityName.toLowerCase() &&
-                  !location.area &&
-                  !location.postalCode;
+                const isSelected = location.city?.toLowerCase() === cityName.toLowerCase();
                 return (
                   <button
                     key={cityName}
                     type="button"
-                    onClick={() => {
-                      setAreaInput("");
-                      setCityInput(cityName);
-                      setPostalInput("");
-                      applyNewLocation({
-                        label: cityName,
-                        city: cityName,
-                        lat: null,
-                        lng: null,
-                        source: "manual",
-                      });
-                    }}
+                    onClick={() => handleCitySelect(cityName)}
                     className={`px-3 py-1 rounded-full border text-xs font-medium transition-colors cursor-pointer ${
                       isSelected
-                        ? "bg-[#1D4ED8] text-white border-[#1D4ED8]"
-                        : "bg-slate-50 dark:bg-[#0E1513] border-slate-200 dark:border-[#22322D] text-slate-700 dark:text-[#D5DDD7] hover:border-[#1D4ED8]"
+                        ? "bg-[#046A38] text-white border-[#046A38]"
+                        : "bg-[#F8FAF8] dark:bg-[#0E1513] border-[#D8DED8] dark:border-[#22322D] text-[#202923] dark:text-[#D5DDD7] hover:border-[#046A38]"
                     }`}
                   >
                     {cityName}
@@ -355,88 +394,40 @@ export function LocationPickerBar({
             </div>
           )}
 
-          {fallbackArea &&
-            location.source === "none" && (
-              <button
-                type="button"
-                onClick={() => {
-                  setCityInput(fallbackArea);
-                  applyNewLocation({
-                    label: fallbackArea,
-                    city: fallbackArea,
-                    lat: null,
-                    lng: null,
-                    source: "manual",
-                  });
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 dark:bg-[#0E1513] border border-slate-200 dark:border-[#22322D] text-slate-700 dark:text-[#D5DDD7] hover:border-[#1D4ED8] text-xs cursor-pointer"
-              >
-                <span>Or try original store city:</span>
-                <strong className="text-[#1D4ED8] dark:text-blue-400">{fallbackArea}</strong>
-              </button>
-            )}
+          {fallbackArea && location.source === "none" && (
+            <button
+              type="button"
+              onClick={() => handleCitySelect(fallbackArea)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] text-[#202923] dark:text-[#D5DDD7] hover:border-[#046A38] text-xs cursor-pointer"
+            >
+              <span>Original store city:</span>
+              <strong className="text-[#046A38] dark:text-[#9EF6B6]">{fallbackArea}</strong>
+            </button>
+          )}
         </div>
       )}
 
       {isEditing && (
-        <form onSubmit={handleManualLocationSubmit} className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="relative">
-              <MapPin className="w-4 h-4 text-[#1D4ED8] dark:text-blue-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={areaInput}
-                onChange={(e) => setAreaInput(e.target.value)}
-                placeholder="Area / locality (e.g. Madhapur)"
-                aria-label="Area or locality"
-                className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-[#0E1513] border border-slate-200 dark:border-[#22322D] text-slate-900 dark:text-[#F2F4F2] focus:outline-none focus:border-[#1D4ED8]"
-              />
-            </div>
-
+        <form onSubmit={handleManualLocationSubmit} className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <MapPin className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              value={cityInput}
-              onChange={(e) => setCityInput(e.target.value)}
-              placeholder="City (e.g. Hyderabad)"
-              aria-label="City"
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-[#0E1513] border border-slate-200 dark:border-[#22322D] text-slate-900 dark:text-[#F2F4F2] focus:outline-none focus:border-[#1D4ED8]"
+              value={locationInput}
+              onChange={(e) => setLocationInput(e.target.value)}
+              placeholder="Enter area, city, or PIN code (e.g. Keesara, Hyderabad)"
+              aria-label="Area, city, or PIN code"
+              className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] text-[#202923] dark:text-[#F2F4F2] focus:outline-none focus:border-[#046A38]"
             />
-
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={10}
-                value={postalInput}
-                onChange={(e) => setPostalInput(e.target.value)}
-                placeholder="PIN code"
-                aria-label="PIN code"
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-[#0E1513] border border-slate-200 dark:border-[#22322D] text-slate-900 dark:text-[#F2F4F2] focus:outline-none focus:border-[#1D4ED8]"
-              />
-              <button
-                type="submit"
-                disabled={geoLoading}
-                className="px-4 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-60"
-              >
-                <Search className="w-3.5 h-3.5" />
-                <span>Apply</span>
-              </button>
-            </div>
           </div>
-
-          <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-[#A6B5AD] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={saveConsent}
-              onChange={(e) => {
-                const nextConsent = e.target.checked;
-                setSaveConsent(nextConsent);
-                persistIfConsented(location, nextConsent);
-              }}
-              className="rounded border-slate-300 text-[#1D4ED8] accent-[#1D4ED8]"
-            />
-            <span>Remember my preferred discovery area on this device</span>
-          </label>
+          <button
+            type="submit"
+            disabled={geoLoading}
+            className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-60"
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span>Search Location</span>
+          </button>
         </form>
       )}
 
@@ -447,8 +438,8 @@ export function LocationPickerBar({
       )}
 
       {/* Distance radius chips */}
-      <div className="flex flex-wrap items-center gap-2 text-xs pt-1 border-t border-slate-100 dark:border-[#22322D]">
-        <span className="font-mono text-[11px] uppercase tracking-wider text-slate-500 dark:text-[#A6B5AD] mr-1">
+      <div className="flex flex-wrap items-center gap-2 text-xs pt-2 border-t border-[#E8EDE9] dark:border-[#22322D]">
+        <span className="font-mono text-[11px] uppercase tracking-wider text-[#66736A] dark:text-[#A6B5AD] mr-1">
           Distance:
         </span>
         {RADIUS_PRESETS.map((preset) => {
@@ -457,14 +448,11 @@ export function LocationPickerBar({
             <button
               key={preset.label}
               type="button"
-              onClick={() => {
-                setShowCustomRadius(false);
-                onRadiusChange(preset.value);
-              }}
+              onClick={() => handleSelectRadius(preset.value)}
               className={`px-3 py-1.5 rounded-full border font-medium transition-colors cursor-pointer ${
                 active
-                  ? "bg-[#1D4ED8] text-white border-[#1D4ED8]"
-                  : "bg-slate-50 dark:bg-[#0E1513] text-slate-700 dark:text-[#D5DDD7] border-slate-200 dark:border-[#22322D] hover:border-[#1D4ED8]"
+                  ? "bg-[#046A38] text-white border-[#046A38]"
+                  : "bg-[#F8FAF8] dark:bg-[#0E1513] text-[#202923] dark:text-[#D5DDD7] border-[#D8DED8] dark:border-[#22322D] hover:border-[#046A38]"
               }`}
             >
               {preset.label}
@@ -479,14 +467,17 @@ export function LocationPickerBar({
             const parsed = Number(customRadiusInput) || 15;
             setCustomRadiusInput(String(parsed));
             onRadiusChange(Math.min(100, Math.max(1, parsed)));
+            if (location.lat === null || location.lng === null) {
+              handleUseCurrentLocation(false);
+            }
           }}
           className={`px-3 py-1.5 rounded-full border font-medium transition-colors cursor-pointer ${
             showCustomRadius
-              ? "bg-[#1D4ED8] text-white border-[#1D4ED8]"
-              : "bg-slate-50 dark:bg-[#0E1513] text-slate-700 dark:text-[#D5DDD7] border-slate-200 dark:border-[#22322D] hover:border-[#1D4ED8]"
+              ? "bg-[#046A38] text-white border-[#046A38]"
+              : "bg-[#F8FAF8] dark:bg-[#0E1513] text-[#202923] dark:text-[#D5DDD7] border-[#D8DED8] dark:border-[#22322D] hover:border-[#046A38]"
           }`}
         >
-          Custom radius
+          Custom
         </button>
 
         {showCustomRadius && (
@@ -504,9 +495,9 @@ export function LocationPickerBar({
                   onRadiusChange(Math.min(100, Math.round(num)));
                 }
               }}
-              className="w-16 px-2 py-1 rounded-lg border border-slate-200 dark:border-[#22322D] bg-white dark:bg-[#0E1513] text-xs font-mono text-center"
+              className="w-16 px-2 py-1 rounded-lg border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#0E1513] text-xs font-mono text-center"
             />
-            <span className="text-slate-500 dark:text-[#A6B5AD]">km</span>
+            <span className="text-[#66736A] dark:text-[#A6B5AD]">km</span>
           </div>
         )}
       </div>

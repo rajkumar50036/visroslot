@@ -13,7 +13,7 @@ interface SuggestStoreModalProps {
 
 export function SuggestStoreModal({ open, defaultArea = "", onClose }: SuggestStoreModalProps) {
   const [businessName, setBusinessName] = useState("");
-  const [category, setCategory] = useState("Salon & Grooming");
+  const [category, setCategory] = useState("Salon & Hair");
   const [address, setAddress] = useState("");
   const [area, setArea] = useState(defaultArea);
   const [mapLocation, setMapLocation] = useState("");
@@ -65,18 +65,18 @@ export function SuggestStoreModal({ open, defaultArea = "", onClose }: SuggestSt
       aria-modal="true"
       aria-labelledby="suggest-store-title"
     >
-      <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#141F1C] border border-slate-200 dark:border-[#22322D] shadow-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-[#22322D] flex items-center justify-between">
+      <div className="w-full max-w-lg rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] shadow-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#E8EDE9] dark:border-[#22322D] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <PlusCircle className="w-5 h-5 text-[#1D4ED8]" />
-            <h3 id="suggest-store-title" className="font-display text-lg font-bold text-slate-900 dark:text-white">
+            <PlusCircle className="w-5 h-5 text-[#046A38]" />
+            <h3 id="suggest-store-title" className="font-display text-lg font-bold text-[#202923] dark:text-white">
               Suggest a Store
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+            className="text-[#66736A] hover:text-[#202923] dark:hover:text-white cursor-pointer"
             aria-label="Close modal"
           >
             <X className="w-5 h-5" />
@@ -85,12 +85,12 @@ export function SuggestStoreModal({ open, defaultArea = "", onClose }: SuggestSt
 
         {submittedOk ? (
           <div className="p-6 sm:p-8 text-center space-y-4">
-            <CheckCircle2 className="w-10 h-10 text-[#1D4ED8] mx-auto" />
-            <h4 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+            <CheckCircle2 className="w-10 h-10 text-[#046A38] mx-auto" />
+            <h4 className="font-display text-lg font-bold text-[#202923] dark:text-white">
               Suggestion Submitted for Review
             </h4>
-            <p className="text-sm text-slate-600 dark:text-[#A6B5AD] leading-relaxed">
-              Thank you! Your suggestion has been sent for authorized review. Stores are only published publicly after verification and business-owner permission.
+            <p className="text-sm text-[#66736A] dark:text-[#A6B5AD] leading-relaxed">
+              Thank you! Your suggestion has been sent for authorized review. Stores are published only after verification and business-owner permission.
             </p>
             <button
               type="button"
@@ -103,14 +103,14 @@ export function SuggestStoreModal({ open, defaultArea = "", onClose }: SuggestSt
                 setSocialOrWebsite("");
                 onClose();
               }}
-              className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-sm font-semibold cursor-pointer"
             >
               Done
             </button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-3.5 max-h-[82vh] overflow-y-auto">
-            <p className="text-xs text-slate-600 dark:text-[#A6B5AD]">
+            <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
               Tell us about a local business you would like to book on VISROSLOT. Suggestions are reviewed before any listing goes live.
             </p>
 
@@ -121,7 +121,7 @@ export function SuggestStoreModal({ open, defaultArea = "", onClose }: SuggestSt
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-[#D5DDD7] mb-1">
+              <label className="block text-xs font-semibold text-[#202923] dark:text-[#D5DDD7] mb-1">
                 Business Name *
               </label>
               <input
@@ -131,19 +131,19 @@ export function SuggestStoreModal({ open, defaultArea = "", onClose }: SuggestSt
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
                 placeholder="e.g. Urban Glow Salon"
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-[#0E1513] border border-slate-200 dark:border-[#22322D] focus:outline-none focus:border-[#1D4ED8]"
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-[#D5DDD7] mb-1">
+                <label className="block text-xs font-semibold text-[#202923] dark:text-[#D5DDD7] mb-1">
                   Business Category *
                 </label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-[#0E1513] border border-slate-200 dark:border-[#22322D] focus:outline-none focus:border-[#1D4ED8]"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
                 >
                   {DISCOVERY_CATEGORIES.filter((c) => c.slug !== "all").map((cat) => (
                     <option key={cat.slug} value={cat.label}>
@@ -155,7 +155,7 @@ export function SuggestStoreModal({ open, defaultArea = "", onClose }: SuggestSt
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-[#D5DDD7] mb-1">
+                <label className="block text-xs font-semibold text-[#202923] dark:text-[#D5DDD7] mb-1">
                   Area / Locality *
                 </label>
                 <input
@@ -164,14 +164,14 @@ export function SuggestStoreModal({ open, defaultArea = "", onClose }: SuggestSt
                   minLength={2}
                   value={area}
                   onChange={(e) => setArea(e.target.value)}
-                  placeholder="e.g. Jubilee Hills"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-[#0E1513] border border-slate-200 dark:border-[#22322D] focus:outline-none focus:border-[#1D4ED8]"
+                  placeholder="e.g. Keesara"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-[#D5DDD7] mb-1">
+              <label className="block text-xs font-semibold text-[#202923] dark:text-[#D5DDD7] mb-1">
                 Full Address *
               </label>
               <input
@@ -181,29 +181,29 @@ export function SuggestStoreModal({ open, defaultArea = "", onClose }: SuggestSt
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Street, landmark, city"
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-[#0E1513] border border-slate-200 dark:border-[#22322D] focus:outline-none focus:border-[#1D4ED8]"
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-[#D5DDD7] mb-1">
+                <label className="block text-xs font-semibold text-[#202923] dark:text-[#D5DDD7] mb-1">
                   Map Link (Optional)
                 </label>
                 <div className="relative">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <MapPin className="w-3.5 h-3.5 text-[#66736A] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={mapLocation}
                     onChange={(e) => setMapLocation(e.target.value)}
                     placeholder="Google Maps URL"
-                    className="w-full pl-8 pr-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-[#0E1513] border border-slate-200 dark:border-[#22322D] focus:outline-none focus:border-[#1D4ED8]"
+                    className="w-full pl-8 pr-3 py-2 text-sm rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-[#D5DDD7] mb-1">
+                <label className="block text-xs font-semibold text-[#202923] dark:text-[#D5DDD7] mb-1">
                   Contact Details (Optional)
                 </label>
                 <input
@@ -211,13 +211,13 @@ export function SuggestStoreModal({ open, defaultArea = "", onClose }: SuggestSt
                   value={contactDetails}
                   onChange={(e) => setContactDetails(e.target.value)}
                   placeholder="Phone or email"
-                  className="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50 dark:bg-[#0E1513] border border-slate-200 dark:border-[#22322D] focus:outline-none focus:border-[#1D4ED8]"
+                  className="w-full px-3.5 py-2 text-sm rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-[#D5DDD7] mb-1">
+              <label className="block text-xs font-semibold text-[#202923] dark:text-[#D5DDD7] mb-1">
                 Website or Instagram Link (Optional)
               </label>
               <input
@@ -225,7 +225,7 @@ export function SuggestStoreModal({ open, defaultArea = "", onClose }: SuggestSt
                 value={socialOrWebsite}
                 onChange={(e) => setSocialOrWebsite(e.target.value)}
                 placeholder="https://instagram.com/..."
-                className="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50 dark:bg-[#0E1513] border border-slate-200 dark:border-[#22322D] focus:outline-none focus:border-[#1D4ED8]"
+                className="w-full px-3.5 py-2 text-sm rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
               />
             </div>
 
@@ -233,14 +233,14 @@ export function SuggestStoreModal({ open, defaultArea = "", onClose }: SuggestSt
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-[#22322D] text-xs font-semibold text-slate-700 dark:text-[#D5DDD7] cursor-pointer"
+                className="px-4 py-2.5 rounded-xl border border-[#D8DED8] dark:border-[#22322D] text-xs font-semibold text-[#202923] dark:text-[#D5DDD7] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Submit Suggestion</span>

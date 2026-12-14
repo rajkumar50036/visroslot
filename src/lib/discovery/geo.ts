@@ -48,6 +48,88 @@ export function resolveBusinessCoordinates(
   return null;
 }
 
+const GEOCODE_CACHE_KEY = "__visroslot_geocode_cache_v1__";
+
+function getGeocodeCache(): Map<string, { latitude: number; longitude: number } | null> {
+  const g = globalThis as any;
+  if (!g[GEOCODE_CACHE_KEY]) {
+    g[GEOCODE_CACHE_KEY] = new Map<string, { latitude: number; longitude: number } | null>();
+  }
+  return g[GEOCODE_CACHE_KEY];
+}
+
+async function fetchNominatimOnce(query: string): Promise<{ latitude: number; longitude: number } | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`,
+      {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "VISROSLOT-Discovery/1.0 (https://visroslot.com)",
+        },
+        signal: controller.signal,
+      }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const list = await res.json().catch(() => null);
+    if (Array.isArray(list) && list[0]) {
+      const lat = parseFloat(list[0].lat);
+      const lng = parseFloat(list[0].lon);
+      if (isValidCoordinatePair(lat, lng)) {
+        return { latitude: lat, longitude: lng };
+      }
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+  return null;
+}
+
+/**
+ * Resolves coordinates from saved latitude/longitude/Google Maps URL first,
+ * and falls back cleanly to cached geocoding of the business's registered address & city.
+ */
+export async function resolveOrGeocodeBusinessCoordinates(
+  business: Record<string, any> | null | undefined
+): Promise<{ latitude: number; longitude: number } | null> {
+  const direct = resolveBusinessCoordinates(business);
+  if (direct) return direct;
+  if (!business) return null;
+
+  const fullParts = [business.address, business.city, business.state, "India"]
+    .map((p) => String(p || "").trim())
+    .filter(Boolean);
+  if (fullParts.length <= 1) return null;
+
+  const cacheKey = `${String(business.id || "")}:${fullParts.join("|").toLowerCase()}`;
+  const cache = getGeocodeCache();
+  if (cache.has(cacheKey)) {
+    return cache.get(cacheKey) ?? null;
+  }
+
+  let found = await fetchNominatimOnce(fullParts.join(", "));
+  if (!found && (business.city || business.address)) {
+    const cityFallback = [business.address, business.city, "India"]
+      .map((p) => String(p || "").trim())
+      .filter(Boolean)
+      .join(", ");
+    found = await fetchNominatimOnce(cityFallback);
+  }
+  if (!found && business.city) {
+    const cityOnly = [business.city, business.state, "India"]
+      .map((p) => String(p || "").trim())
+      .filter(Boolean)
+      .join(", ");
+    found = await fetchNominatimOnce(cityOnly);
+  }
+
+  cache.set(cacheKey, found);
+  return found;
+}
+
 export function haversineDistanceKm(
   lat1: number,
   lng1: number,

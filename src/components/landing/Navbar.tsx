@@ -304,7 +304,7 @@ export default function Navbar() {
                       <Link
                         href="/discover"
                         onClick={() => setProfileDropdownOpen(false)}
-                        className="flex items-center gap-2.5 px-4 py-2 text-[#1D4ED8] dark:text-blue-400 hover:bg-[#F8FAF8] dark:hover:bg-[#1B2A26] transition-colors font-medium"
+                        className="flex items-center gap-2.5 px-4 py-2 text-[#046A38] dark:text-[#9EF6B6] hover:bg-[#F8FAF8] dark:hover:bg-[#1B2A26] transition-colors font-medium"
                       >
                         <Compass className="w-4 h-4" />
                         <span>Customer Directory</span>

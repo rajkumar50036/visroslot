@@ -178,18 +178,18 @@ export function NearbyStoresSection({
       >
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
           <div className="space-y-2 max-w-xl">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8] dark:text-blue-400">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#046A38] dark:text-[#9EF6B6]">
               <Compass className="w-3.5 h-3.5" />
               <span>Customer Choice</span>
             </div>
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#202923] dark:text-white tracking-tight">
               Looking for More Options?
             </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-sm text-[#66736A] dark:text-[#A6B5AD] leading-relaxed">
               Explore other businesses offering similar services in your area. Compare prices, ratings and availability before making your choice.
             </p>
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 pt-0.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-blue-400 shrink-0" />
+            <div className="flex items-center gap-1.5 text-xs text-[#66736A] dark:text-[#A6B5AD] pt-0.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#046A38] dark:text-[#9EF6B6] shrink-0" />
               <span>Sign in to view verified businesses in your chosen area</span>
             </div>
           </div>
@@ -199,7 +199,7 @@ export function NearbyStoresSection({
               type="button"
               onClick={handleExploreClick}
               disabled={navigating}
-              className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold shadow-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+              className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-sm font-semibold shadow-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
             >
               {navigating ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

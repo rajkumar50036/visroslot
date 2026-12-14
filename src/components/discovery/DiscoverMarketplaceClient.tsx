@@ -56,7 +56,7 @@ function DiscoverMarketplaceInner({
     lng: null,
     source: "none",
   });
-  const [radiusKm, setRadiusKm] = useState<number | null>(10);
+  const [radiusKm, setRadiusKm] = useState<number | null>(null);
   const [maxPrice, setMaxPrice] = useState<string>("");
   const [sort, setSort] = useState<"recommended" | "nearest" | "price_low" | "rating_high">("nearest");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
@@ -143,6 +143,8 @@ function DiscoverMarketplaceInner({
       if (location.postalCode) sp.set("postalCode", location.postalCode);
       if (location.lat !== null && location.lng !== null && radiusKm !== null && radiusKm > 0) {
         sp.set("radiusKm", String(radiusKm));
+      } else if (location.lat !== null && location.lng !== null && radiusKm === null) {
+        sp.set("autoExpand", "1");
       }
       if (verifiedOnly) sp.set("verifiedOnly", "1");
       if (availableOnly) sp.set("availableOnly", "1");

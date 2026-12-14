@@ -14,7 +14,11 @@ import {
   normalizeGoogleMapsUrl,
   parseGoogleMapsCoords,
 } from "@/lib/location/googleMaps";
-import { buildSearchableCategories } from "@/lib/discovery/geo";
+import {
+  buildSearchableCategories,
+  isValidCoordinatePair,
+  resolveOrGeocodeBusinessCoordinates,
+} from "@/lib/discovery/geo";
 
 export const dynamic = "force-dynamic";
 
@@ -236,6 +240,28 @@ export async function POST(req: NextRequest) {
       validated.city?.trim() ||
       (normalizedMapUrl ? "View on Google Maps" : "India");
 
+    const explicitOrParsedLat =
+      validated.latitude !== null && validated.latitude !== undefined
+        ? validated.latitude
+        : parsedCoords?.latitude ?? null;
+    const explicitOrParsedLng =
+      validated.longitude !== null && validated.longitude !== undefined
+        ? validated.longitude
+        : parsedCoords?.longitude ?? null;
+
+    let finalCoords = isValidCoordinatePair(explicitOrParsedLat, explicitOrParsedLng)
+      ? { latitude: Number(explicitOrParsedLat), longitude: Number(explicitOrParsedLng) }
+      : null;
+
+    if (!finalCoords) {
+      finalCoords = await resolveOrGeocodeBusinessCoordinates({
+        address: finalAddress,
+        city: validated.city?.trim() || "",
+        state: validated.state?.trim() || "",
+        google_maps_url: normalizedMapUrl,
+      });
+    }
+
     // Check if user already has an existing business doc to update or create new
     let businessId = "";
     const businessData: any = {
@@ -253,15 +279,8 @@ export async function POST(req: NextRequest) {
       country: validated.country?.trim() || "India",
       google_maps_url: normalizedMapUrl,
       googleMapsUrl: normalizedMapUrl,
-      ...(validated.latitude !== null && validated.latitude !== undefined
-        ? { latitude: validated.latitude }
-        : parsedCoords
-        ? { latitude: parsedCoords.latitude }
-        : {}),
-      ...(validated.longitude !== null && validated.longitude !== undefined
-        ? { longitude: validated.longitude }
-        : parsedCoords
-        ? { longitude: parsedCoords.longitude }
+      ...(finalCoords
+        ? { latitude: finalCoords.latitude, longitude: finalCoords.longitude }
         : {}),
       website: validated.website?.trim() || "",
       description: validated.description.trim(),

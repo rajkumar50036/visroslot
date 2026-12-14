@@ -5,6 +5,11 @@ import {
   verifyAndSyncBusinessPaymentState,
 } from "@/lib/subscription/planEntitlements";
 import { checkBusinessBookingQuota } from "@/lib/subscription/quota";
+import {
+  isValidCoordinatePair,
+  resolveBusinessCoordinates,
+  resolveOrGeocodeBusinessCoordinates,
+} from "@/lib/discovery/geo";
 
 export const dynamic = "force-dynamic";
 
@@ -191,6 +196,19 @@ export async function PATCH(req: NextRequest) {
       updates.max_customers_per_slot = clamped;
       updates.maxCustomersPerSlot = clamped;
     }
+
+    // Resolve and persist verified coordinates if address/maps URL changed without explicit coordinates
+    const hasExplicitCoords = isValidCoordinatePair(updates.latitude, updates.longitude);
+    if (!hasExplicitCoords && (updates.address || updates.city || updates.google_maps_url || updates.googleMapsUrl)) {
+      const resolvedCoords =
+        resolveBusinessCoordinates(updates) ||
+        (await resolveOrGeocodeBusinessCoordinates(updates));
+      if (resolvedCoords) {
+        updates.latitude = resolvedCoords.latitude;
+        updates.longitude = resolvedCoords.longitude;
+      }
+    }
+
     const nowIso = new Date().toISOString();
     updates.updated_at = nowIso;
     updates.updatedAt = nowIso;

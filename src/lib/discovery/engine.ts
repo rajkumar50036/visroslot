@@ -31,6 +31,7 @@ export interface DiscoveryQueryParams {
   category?: string | null;
   service?: string | null;
   radiusKm?: number | null;
+  autoExpand?: boolean;
   sort?: DiscoverySortMode;
   verifiedOnly?: boolean;
   availableOnly?: boolean;
@@ -319,9 +320,26 @@ export async function queryEligibleStores(
       if (sk && !eligibleServiceSet.has(sk)) eligibleServiceSet.set(sk, svc.name.trim());
     }
 
+    const directCoords = resolveBusinessCoordinates(b);
     const coords = params.requireCoordinates
-      ? resolveBusinessCoordinates(b)
-      : await resolveOrGeocodeBusinessCoordinates(b);
+      ? directCoords
+      : directCoords || (await resolveOrGeocodeBusinessCoordinates(b));
+
+    if (!directCoords && coords && typeof db?.collection === "function") {
+      try {
+        const docRef = db.collection("businesses").doc(b.id);
+        if (typeof docRef?.update === "function") {
+          Promise.resolve(
+            docRef.update({
+              latitude: coords.latitude,
+              longitude: coords.longitude,
+            })
+          ).catch(() => {});
+        }
+      } catch {
+        // Safe no-op in mock test environments
+      }
+    }
 
     // If a distance radius filter (e.g. Within 2 km) is requested without valid coordinates on either side, never leak faraway stores
     if (radiusKm !== null && (!hasCustomerCoords || !coords)) {
@@ -549,9 +567,19 @@ export async function queryEligibleStores(
     return scoreB - scoreA;
   });
 
-  const totalMatching = filteredCandidates.length;
+  const effectiveCandidates = (() => {
+    if (params.autoExpand && radiusKm === null && hasCustomerCoords) {
+      const withinTenKm = filteredCandidates.filter(
+        (c) => c.card.distanceKm !== null && c.card.distanceKm <= 10
+      );
+      if (withinTenKm.length > 0) return withinTenKm;
+    }
+    return filteredCandidates;
+  })();
+
+  const totalMatching = effectiveCandidates.length;
   const startIdx = (page - 1) * limit;
-  const paged = filteredCandidates.slice(startIdx, startIdx + limit).map((c) => c.card);
+  const paged = effectiveCandidates.slice(startIdx, startIdx + limit).map((c) => c.card);
   const hasMore = startIdx + paged.length < totalMatching;
 
   // Build transparent service price comparisons across eligible stores offering equivalent services
@@ -560,7 +588,7 @@ export async function queryEligibleStores(
     { label: string; entries: DiscoveryPriceComparisonGroup["entries"] }
   >();
 
-  for (const item of filteredCandidates.slice(0, 30)) {
+  for (const item of effectiveCandidates.slice(0, 30)) {
     for (const svc of item.card.services) {
       const key = normalizeServiceComparisonKey(svc.name);
       if (!key) continue;

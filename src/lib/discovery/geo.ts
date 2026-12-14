@@ -58,30 +58,166 @@ function getGeocodeCache(): Map<string, { latitude: number; longitude: number } 
   return g[GEOCODE_CACHE_KEY];
 }
 
+const NOMINATIM_USER_AGENT = "VISROSLOT-Booking-Platform/1.0 (+https://visroslot.com)";
+const NOMINATIM_MIN_INTERVAL_MS = 1100;
+const REVERSE_CACHE_KEY = "__visroslot_reverse_geocode_cache_v1__";
+const REVERSE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+export interface ReverseGeocodeResult {
+  label: string;
+  area?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+}
+
+function getNominatimScheduler(): {
+  nextAllowedAt: number;
+  tail: Promise<unknown>;
+} {
+  const g = globalThis as any;
+  if (!g.__visroslot_nominatim_scheduler__) {
+    g.__visroslot_nominatim_scheduler__ = {
+      nextAllowedAt: 0,
+      tail: Promise.resolve(),
+    };
+  }
+  return g.__visroslot_nominatim_scheduler__;
+}
+
+/**
+ * Serializes live OpenStreetMap Nominatim calls to stay safely below 1 request/second
+ * per https://operations.osmfoundation.org/policies/nominatim/.
+ */
+async function scheduleNominatimRequest<T>(task: () => Promise<T>): Promise<T> {
+  const scheduler = getNominatimScheduler();
+  const run = scheduler.tail.then(async () => {
+    const now = Date.now();
+    const waitMs = Math.max(0, scheduler.nextAllowedAt - now);
+    if (waitMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+    scheduler.nextAllowedAt = Date.now() + NOMINATIM_MIN_INTERVAL_MS;
+    return task();
+  });
+  scheduler.tail = run.catch(() => null);
+  return run;
+}
+
+function getReverseGeocodeCache(): Map<string, { expiresAt: number; value: ReverseGeocodeResult }> {
+  const g = globalThis as any;
+  if (!g[REVERSE_CACHE_KEY]) {
+    g[REVERSE_CACHE_KEY] = new Map<string, { expiresAt: number; value: ReverseGeocodeResult }>();
+  }
+  return g[REVERSE_CACHE_KEY];
+}
+
+/**
+ * Converts customer latitude/longitude into a readable locality & city via backend Nominatim.
+ * Caches by 3-decimal grid (~110m) for 24h to prevent repeated requests.
+ */
+export async function reverseGeocodeCoordinatesServer(
+  lat: number,
+  lng: number
+): Promise<ReverseGeocodeResult> {
+  const fallback: ReverseGeocodeResult = { label: "Current location" };
+  if (!isValidCoordinatePair(lat, lng)) return fallback;
+
+  const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+  const cache = getReverseGeocodeCache();
+  const cached = cache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
+
+  try {
+    const result = await scheduleNominatimRequest(async (): Promise<ReverseGeocodeResult> => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${encodeURIComponent(
+            lat
+          )}&lon=${encodeURIComponent(lng)}`,
+          {
+            headers: {
+              Accept: "application/json",
+              "User-Agent": NOMINATIM_USER_AGENT,
+            },
+            signal: controller.signal,
+          }
+        );
+        if (!res.ok) return fallback;
+        const json = await res.json().catch(() => null);
+        const addr = json?.address || {};
+        const area =
+          addr.suburb ||
+          addr.neighbourhood ||
+          addr.quarter ||
+          addr.village ||
+          addr.town ||
+          addr.city_district ||
+          undefined;
+        const city = addr.city || addr.town || addr.state_district || addr.county || undefined;
+        const state = addr.state || undefined;
+        const postalCode = addr.postcode || undefined;
+
+        const parts = [area, city].filter(
+          (p, idx, arr) =>
+            Boolean(p) && arr.findIndex((x) => x?.toLowerCase() === p?.toLowerCase()) === idx
+        );
+        let label = "Current location";
+        if (parts.length > 0) {
+          label = parts.join(", ");
+        } else if (postalCode) {
+          label = `PIN ${postalCode}`;
+        }
+
+        return { label, area, city, state, postalCode };
+      } finally {
+        clearTimeout(timer);
+      }
+    });
+
+    if (result.label !== "Current location" || result.city || result.postalCode) {
+      cache.set(key, { expiresAt: Date.now() + REVERSE_CACHE_TTL_MS, value: result });
+    }
+    return result;
+  } catch {
+    return fallback;
+  }
+}
+
 async function fetchNominatimOnce(query: string): Promise<{ latitude: number; longitude: number } | null> {
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`,
-      {
-        headers: {
-          Accept: "application/json",
-          "User-Agent": "VISROSLOT-Discovery/1.0 (https://visroslot.com)",
-        },
-        signal: controller.signal,
+    return await scheduleNominatimRequest(async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`,
+          {
+            headers: {
+              Accept: "application/json",
+              "User-Agent": NOMINATIM_USER_AGENT,
+            },
+            signal: controller.signal,
+          }
+        );
+        if (!res.ok) return null;
+        const list = await res.json().catch(() => null);
+        if (Array.isArray(list) && list[0]) {
+          const lat = parseFloat(list[0].lat);
+          const lng = parseFloat(list[0].lon);
+          if (isValidCoordinatePair(lat, lng)) {
+            return { latitude: lat, longitude: lng };
+          }
+        }
+      } finally {
+        clearTimeout(timer);
       }
-    );
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const list = await res.json().catch(() => null);
-    if (Array.isArray(list) && list[0]) {
-      const lat = parseFloat(list[0].lat);
-      const lng = parseFloat(list[0].lon);
-      if (isValidCoordinatePair(lat, lng)) {
-        return { latitude: lat, longitude: lng };
-      }
-    }
+      return null;
+    });
   } catch {
     // Non-blocking fallback
   }

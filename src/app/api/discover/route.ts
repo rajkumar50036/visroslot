@@ -63,6 +63,7 @@ export async function GET(req: NextRequest) {
       category: sp.get("category"),
       service: sp.get("service"),
       radiusKm: Number.isFinite(radiusKm as number) ? radiusKm : null,
+      autoExpand: sp.get("autoExpand") === "1" || sp.get("autoExpand") === "true",
       sort,
       verifiedOnly: sp.get("verifiedOnly") === "1" || sp.get("verifiedOnly") === "true",
       availableOnly: sp.get("availableOnly") === "1" || sp.get("availableOnly") === "true",

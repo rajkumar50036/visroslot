@@ -25,8 +25,8 @@ const BUSINESS_BENEFITS = [
 
 export default function Hero() {
   return (
-    <section className="bg-[#F8FAF8] dark:bg-[#0E1513] text-[#202923] dark:text-[#F2F4F2] pt-28 pb-20 sm:pt-32 sm:pb-24 border-b border-[#E8EDE9] dark:border-[#22322D] transition-colors duration-200">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+    <section className="bg-[#F8FAF8] dark:bg-[#0E1513] text-[#202923] dark:text-[#F2F4F2] pt-24 pb-10 sm:pt-28 sm:pb-12 border-b border-[#E8EDE9] dark:border-[#22322D] transition-colors duration-200">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-9">
         <div className="max-w-3xl mx-auto text-center space-y-5">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white dark:bg-[#141F1C] border border-slate-200 dark:border-[#22322D] text-xs font-semibold text-[#1D4ED8] dark:text-blue-300 shadow-2xs">
             <span>Welcome to VISROSLOT</span>

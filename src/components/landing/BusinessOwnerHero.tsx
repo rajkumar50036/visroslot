@@ -56,8 +56,8 @@ export default function BusinessOwnerHero({
   };
 
   return (
-    <section className="bg-[#F8FAF8] dark:bg-[#0E1513] text-[#202923] dark:text-[#F2F4F2] pt-28 pb-20 sm:pt-36 sm:pb-28 border-b border-[#E8EDE9] dark:border-[#22322D] transition-colors duration-200">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-7">
+    <section className="bg-[#F8FAF8] dark:bg-[#0E1513] text-[#202923] dark:text-[#F2F4F2] pt-24 pb-12 sm:pt-28 sm:pb-14 border-b border-[#E8EDE9] dark:border-[#22322D] transition-colors duration-200">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
         <h1 className="font-display text-[38px] sm:text-[52px] lg:text-[64px] font-semibold text-[#202923] dark:text-[#F2F4F2] tracking-[-0.025em] leading-[1.06]">
           Less scheduling.{" "}
           <span className="text-[#046A38] dark:text-[#C6A15B]">

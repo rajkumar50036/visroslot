@@ -161,17 +161,21 @@ function computeRecommendationScore(item: {
 }): number {
   let score = 0;
 
-  // 0. Exact service & locality priority (Rule: same service -> same locality -> nearby localities)
+  // 0. Exact service & locality priority (Rule: same service -> same locality -> 3km -> 5km -> 10km -> nearby)
   if (item.exactServiceMatch) {
     score += 25;
   }
   if (item.isOutsideSelectedLocality === false) {
-    score += 40;
+    score += 45;
   }
 
-  // 1. Proximity (0 - 35 points)
+  // 1. Proximity tiers: <=3km -> <=5km -> <=10km -> other nearby areas
   if (item.distanceKm !== null) {
-    score += Math.max(0, 35 - item.distanceKm * 2.2);
+    if (item.distanceKm <= 3) score += 35;
+    else if (item.distanceKm <= 5) score += 25;
+    else if (item.distanceKm <= 10) score += 15;
+    else score += 5;
+    score += Math.max(0, 15 - item.distanceKm * 0.5);
   } else {
     score += 10;
   }

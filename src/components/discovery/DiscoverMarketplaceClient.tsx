@@ -52,14 +52,14 @@ function DiscoverMarketplaceInner({
   const initializedFromParamsRef = useRef(false);
 
   const [location, setLocation] = useState<SelectedCustomerLocation>({
-    label: "Detecting location...",
+    label: "",
     lat: null,
     lng: null,
     source: "none",
   });
   const [radiusKm, setRadiusKm] = useState<number | null>(10);
   const [maxPrice, setMaxPrice] = useState<string>("");
-  const [sort, setSort] = useState<"recommended" | "nearest" | "price_low" | "rating_high">("nearest");
+  const [sort, setSort] = useState<"recommended" | "nearest" | "price_low" | "rating_high">("recommended");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [availableOnly, setAvailableOnly] = useState(false);
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
@@ -139,7 +139,12 @@ function DiscoverMarketplaceInner({
         sp.set("lat", String(location.lat));
         sp.set("lng", String(location.lng));
       }
-      if (radiusKm !== null && radiusKm > 0) sp.set("radiusKm", String(radiusKm));
+      if (location.area) sp.set("area", location.area);
+      if (location.city) sp.set("city", location.city);
+      if (location.postalCode) sp.set("postalCode", location.postalCode);
+      if (location.lat !== null && location.lng !== null && radiusKm !== null && radiusKm > 0) {
+        sp.set("radiusKm", String(radiusKm));
+      }
       if (verifiedOnly) sp.set("verifiedOnly", "1");
       if (availableOnly) sp.set("availableOnly", "1");
       const parsedMax = Number(maxPrice);
@@ -151,6 +156,9 @@ function DiscoverMarketplaceInner({
       fromSlug,
       category,
       activeQuery,
+      location.area,
+      location.city,
+      location.postalCode,
       location.lat,
       location.lng,
       radiusKm,
@@ -161,10 +169,10 @@ function DiscoverMarketplaceInner({
     ]
   );
 
-  // Only fetch & show stores once GPS or network location has been automatically detected
+  // Automatically fetch & display matching stores once customer grants GPS OR submits manual location
   useEffect(() => {
     if (authStatus !== "authenticated") return;
-    if (location.source === "none" || location.lat === null || location.lng === null) {
+    if (location.source === "none") {
       setStores([]);
       setComparisons([]);
       setTotalMatching(0);
@@ -211,7 +219,7 @@ function DiscoverMarketplaceInner({
     return () => {
       active = false;
     };
-  }, [authStatus, location.source, location.lat, location.lng, buildQueryParams]);
+  }, [authStatus, location.source, location.lat, location.lng, location.area, location.city, location.postalCode, buildQueryParams]);
 
   const handleLoadMore = async () => {
     if (
@@ -398,17 +406,17 @@ function DiscoverMarketplaceInner({
                 onRadiusChange={setRadiusKm}
               />
 
-              {/* If location has not yet been detected, wait cleanly on Allow Location */}
+              {/* Prompt state before customer taps Use My Current Location or Enter Location Manually */}
               {location.source === "none" ? (
                 <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-10 text-center space-y-3">
                   <div className="w-11 h-11 rounded-2xl bg-[#DDF3E5] dark:bg-[#046A38]/25 text-[#046A38] dark:text-[#9EF6B6] flex items-center justify-center mx-auto border border-[#C6E6D2] dark:border-[#046A38]/40">
                     <Compass className="w-5 h-5" />
                   </div>
                   <h2 className="font-display text-lg font-bold text-[#202923] dark:text-white">
-                    Allow Location Access to Search Stores
+                    Choose How to Find Stores Near You
                   </h2>
                   <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD] max-w-md mx-auto">
-                    VISROSLOT automatically detects your GPS location so you only see registered stores near you. Click <strong>Allow Location</strong> above when ready.
+                    Tap <strong>Use My Current Location</strong> above to detect your area automatically, or click <strong>Enter Location Manually</strong> to search by locality, city, or PIN code.
                   </p>
                 </div>
               ) : (

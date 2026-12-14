@@ -75,7 +75,6 @@ function DiscoverMarketplaceInner({
   const [loadingMore, setLoadingMore] = useState(false);
   const [geoDetecting, setGeoDetecting] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
-  const [openFallbackNonce, setOpenFallbackNonce] = useState(0);
   const lastFetchedAtRef = useRef<number>(0);
   const [areaAlertSubscribed, setAreaAlertSubscribed] = useState(false);
   const [areaAlertSaving, setAreaAlertSaving] = useState(false);
@@ -160,9 +159,7 @@ function DiscoverMarketplaceInner({
         sp.set("lat", String(location.lat));
         sp.set("lng", String(location.lng));
       }
-      if (radiusKm === -1) {
-        sp.set("allIndia", "1");
-      } else if (location.lat !== null && location.lng !== null && radiusKm !== null && radiusKm > 0) {
+      if (location.lat !== null && location.lng !== null && radiusKm !== null && radiusKm > 0) {
         sp.set("radiusKm", String(radiusKm));
       } else if (location.lat !== null && location.lng !== null && radiusKm === null) {
         sp.set("autoExpand", "1");
@@ -476,48 +473,50 @@ function DiscoverMarketplaceInner({
                   </p>
                 </div>
 
-                {/* Service Search */}
-                <form onSubmit={handleSearchSubmit} className="w-full md:w-[420px] flex flex-wrap sm:flex-nowrap items-center gap-2">
-                  <div className="relative flex-1 min-w-[200px]">
-                    <Search className="w-4 h-4 text-[#66736A] absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={searchInput}
-                      onChange={(e) => setSearchInput(e.target.value)}
-                      placeholder="Which service or store? (e.g. Haircut)"
-                      className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
-                    />
-                  </div>
-                  {availableServices.length > 0 && (
-                    <select
-                      aria-label="Which service"
-                      value={
-                        availableServices.find(
-                          (s) => s.toLowerCase() === activeQuery.trim().toLowerCase()
-                        ) || ""
-                      }
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setSearchInput(val);
-                        setActiveQuery(val);
-                      }}
-                      className="px-3 py-2.5 rounded-xl border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#046A38]"
+                {/* Service Search — available strictly in live location mode */}
+                {location.source === "gps" && (
+                  <form onSubmit={handleSearchSubmit} className="w-full md:w-[420px] flex flex-wrap sm:flex-nowrap items-center gap-2">
+                    <div className="relative flex-1 min-w-[200px]">
+                      <Search className="w-4 h-4 text-[#66736A] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
+                        placeholder="Which service or store? (e.g. Haircut)"
+                        className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
+                      />
+                    </div>
+                    {availableServices.length > 0 && (
+                      <select
+                        aria-label="Which service"
+                        value={
+                          availableServices.find(
+                            (s) => s.toLowerCase() === activeQuery.trim().toLowerCase()
+                          ) || ""
+                        }
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setSearchInput(val);
+                          setActiveQuery(val);
+                        }}
+                        className="px-3 py-2.5 rounded-xl border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#046A38]"
+                      >
+                        <option value="">All Services</option>
+                        {availableServices.map((svcName) => (
+                          <option key={svcName} value={svcName}>
+                            {svcName}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      type="submit"
+                      className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold shrink-0 cursor-pointer"
                     >
-                      <option value="">All Services</option>
-                      {availableServices.map((svcName) => (
-                        <option key={svcName} value={svcName}>
-                          {svcName}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  <button
-                    type="submit"
-                    className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold shrink-0 cursor-pointer"
-                  >
-                    Search
-                  </button>
-                </form>
+                      Search
+                    </button>
+                  </form>
+                )}
               </div>
 
               {/* Integrated Inline Location Bar (GPS primary + Area/PIN fallback) */}
@@ -525,7 +524,6 @@ function DiscoverMarketplaceInner({
                 location={location}
                 radiusKm={radiusKm}
                 fromSlug={fromSlug || undefined}
-                openFallbackNonce={openFallbackNonce}
                 onLocationChange={setLocation}
                 onRadiusChange={setRadiusKm}
                 onDetectingChange={setGeoDetecting}
@@ -702,13 +700,6 @@ function DiscoverMarketplaceInner({
                       <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
                         <button
                           type="button"
-                          onClick={() => setOpenFallbackNonce((n) => n + 1)}
-                          className="px-4 py-2.5 rounded-xl border border-[#D8DED8] dark:border-[#22322D] text-xs font-semibold hover:border-[#046A38] cursor-pointer"
-                        >
-                          Change Location / Search Another Area
-                        </button>
-                        <button
-                          type="button"
                           onClick={handleToggleAreaAlert}
                           disabled={areaAlertSaving || location.addressLoading || (!location.postalCode && !location.city && !location.area)}
                           className={`px-4 py-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 ${
@@ -737,13 +728,13 @@ function DiscoverMarketplaceInner({
                             setSearchInput("");
                             setActiveQuery("");
                             setMaxPrice("");
-                            setRadiusKm(-1);
+                            setRadiusKm(null);
                             setVerifiedOnly(false);
                             setAvailableOnly(false);
                           }}
                           className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold cursor-pointer"
                         >
-                          Browse All India Stores
+                          Reset Filters
                         </button>
                       </div>
                       {areaAlertMsg && (
@@ -758,8 +749,7 @@ function DiscoverMarketplaceInner({
                         <span>
                           Showing <strong className="text-[#202923] dark:text-white">{stores.length}</strong> of{" "}
                           <strong className="text-[#202923] dark:text-white">{totalMatching}</strong> registered VISROSLOT store
-                          {totalMatching === 1 ? "" : "s"}{" "}
-                          {radiusKm === -1 ? "across India" : `near ${location.label}`}
+                          {totalMatching === 1 ? "" : "s"} near {location.label}
                         </span>
                       </div>
 

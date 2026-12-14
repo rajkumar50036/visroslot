@@ -85,7 +85,6 @@ const RADIUS_PRESETS = [
   { label: "Within 3 km", value: 3 },
   { label: "Within 5 km", value: 5 },
   { label: "Within 10 km", value: 10 },
-  { label: "All India", value: -1 },
 ];
 
 function readGrantedFlag(): boolean {
@@ -718,27 +717,29 @@ export function LocationPickerBar({
                 )}
                 <span>{location.source === "gps" ? (geoLoading ? "Refreshing..." : "Refresh Location") : "Use Live GPS"}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setShowManualFallback((v) => !v)}
-                className="px-3 py-2 rounded-xl border border-[#D8DED8] dark:border-[#22322D] hover:border-[#046A38] text-xs font-medium text-[#202923] dark:text-[#F2F4F2] inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Search className="w-3.5 h-3.5 text-[#046A38] dark:text-[#9EF6B6]" />
-                <span>{showManualFallback ? "Hide Search" : "Change Location"}</span>
-              </button>
               {location.source !== "gps" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onLocationChange({ label: "", lat: null, lng: null, source: "none" });
-                    setShowManualFallback(true);
-                  }}
-                  title="Clear selected address"
-                  className="px-2.5 py-2 rounded-xl border border-[#D8DED8] dark:border-[#22322D] hover:border-rose-500 text-xs text-[#66736A] hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                  <span>Clear</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowManualFallback((v) => !v)}
+                    className="px-3 py-2 rounded-xl border border-[#D8DED8] dark:border-[#22322D] hover:border-[#046A38] text-xs font-medium text-[#202923] dark:text-[#F2F4F2] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Search className="w-3.5 h-3.5 text-[#046A38] dark:text-[#9EF6B6]" />
+                    <span>{showManualFallback ? "Hide Search" : "Change Area"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onLocationChange({ label: "", lat: null, lng: null, source: "none" });
+                      setShowManualFallback(true);
+                    }}
+                    title="Clear selected area"
+                    className="px-2.5 py-2 rounded-xl border border-[#D8DED8] dark:border-[#22322D] hover:border-rose-500 text-xs text-[#66736A] hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Clear</span>
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -878,13 +879,6 @@ export function LocationPickerBar({
               >
                 <MapPin className="w-3.5 h-3.5" />
                 <span>Allow Location</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowManualFallback((v) => !v)}
-                className="px-3.5 py-2.5 rounded-xl border border-[#D8DED8] dark:border-[#22322D] text-xs font-semibold text-[#202923] dark:text-[#F2F4F2] hover:border-[#046A38] cursor-pointer"
-              >
-                {showManualFallback ? "Hide Manual Search" : "Enter Area / PIN"}
               </button>
             </div>
           </div>

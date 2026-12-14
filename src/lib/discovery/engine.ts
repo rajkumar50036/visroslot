@@ -33,7 +33,6 @@ export interface DiscoveryQueryParams {
   service?: string | null;
   radiusKm?: number | null;
   autoExpand?: boolean;
-  allIndia?: boolean;
   sort?: DiscoverySortMode;
   verifiedOnly?: boolean;
   availableOnly?: boolean;
@@ -472,6 +471,17 @@ export async function queryEligibleStores(
     const coords = coordCheck.coords;
     const coordinatesVerified = coordCheck.coordinatesVerified;
 
+    // Strict same-state boundary on /discover: never show other-state stores
+    if (!params.requireCoordinates && stateQuery) {
+      if (bizStateLower) {
+        if (!matchesState) continue;
+      } else if (!matchesPostal && !matchesCity) {
+        if (!hasCustomerCoords || !coords || !coordinatesVerified) continue;
+        const quickDist = haversineDistanceKm(refLat!, refLng!, coords.latitude, coords.longitude);
+        if (quickDist > 25) continue;
+      }
+    }
+
     // Require confirmed location coordinates for strict radius searches; allow exact PIN match when owner GPS is not required
     if (radiusKm !== null) {
       if (params.requireCoordinates || !hasCustomerCoords) {
@@ -526,9 +536,7 @@ export async function queryEligibleStores(
       );
 
       if (!exactLocalityMatch) {
-        if (params.allIndia) {
-          isOutsideSelectedLocality = true;
-        } else if (hasCustomerCoords && distanceKm !== null) {
+        if (hasCustomerCoords && distanceKm !== null) {
           isOutsideSelectedLocality = true;
         } else if ((cityQuery && matchesCity) || (districtQuery && matchesDistrict) || (stateQuery && matchesState && distanceKm === null && !postalQuery)) {
           isOutsideSelectedLocality = true;
@@ -703,10 +711,10 @@ export async function queryEligibleStores(
     return scoreB - scoreA;
   });
 
-  // Progressive Indian area & radius tiers:
-  // 1) Within 3 km (or exact Area/PIN) -> 2) Within 5 km -> 3) Within 10 km -> 4) Within 25 km / Same City -> 5) Empty (allIndia=true handles nationwide)
+  // Progressive Indian area & radius tiers (strictly within local area / same state — never nationwide):
+  // 1) Within 3 km (or exact Area/PIN) -> 2) Within 5 km -> 3) Within 10 km -> 4) Within 25 km / Same City -> 5) Empty
   let effectiveCandidates = (() => {
-    if (params.autoExpand && !params.allIndia && radiusKm === null && (hasCustomerCoords || postalQuery || areaQuery || cityQuery || districtQuery)) {
+    if (params.autoExpand && radiusKm === null && (hasCustomerCoords || postalQuery || areaQuery || cityQuery || districtQuery)) {
       const within3 = candidates.filter(
         (c) =>
           (c.card.distanceKm !== null && c.card.distanceKm <= 3) ||

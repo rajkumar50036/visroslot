@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { Building2, Compass } from "lucide-react";
 import { VisroArrowRight, VisroCheck } from "@/components/brand/CustomIcons";
+import { AppDownloadButtons } from "@/components/pwa/AppDownloadButtons";
 
 const CUSTOMER_BENEFITS = [
   "Discover nearby businesses.",
@@ -147,6 +148,15 @@ export default function Hero() {
               </Link>
             </div>
           </div>
+        </div>
+
+        {/* App Download Option (PC, Mac, Android, iOS) */}
+        <div className="pt-2 text-center">
+          <AppDownloadButtons
+            tone="light"
+            listenForShortcutKey
+            subtitle="PC and Android"
+          />
         </div>
       </div>
     </section>

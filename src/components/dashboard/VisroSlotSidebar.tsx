@@ -26,6 +26,7 @@ import {
   X,
   Star,
   Sparkles,
+  Compass,
 } from "lucide-react";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { collection, query, where, getDocs, doc, getDoc } from "firebase/firestore";
@@ -199,6 +200,7 @@ export function VisroSlotSidebar({ isOpen = false, onClose }: VisroSlotSidebarPr
     ...(hasPremiumAccess ? [{ href: "/app/analytics", label: "Analytics", icon: BarChart3 }] : []),
     { href: "/app/payment-gateway", label: "Payment Gateway", icon: CreditCard },
     { href: "/app/billing-history", label: "Billing History", icon: Receipt },
+    { href: "/discover", label: "Customer Directory", icon: Compass },
     { href: "/app/settings", label: "Settings", icon: Settings },
     { href: "/app/support", label: "Help & Support", icon: HelpCircle },
   ];

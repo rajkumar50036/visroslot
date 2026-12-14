@@ -50,7 +50,25 @@ export default function LandingHomeClient() {
       window.matchMedia?.("(display-mode: standalone)")?.matches ||
       (window.navigator as { standalone?: boolean }).standalone === true;
 
-    if (!hasCookie && !hasRememberedAuth) return;
+    const isInstalledApp = Boolean(
+      isNativeShell ||
+        window.matchMedia?.("(display-mode: standalone)")?.matches ||
+        (window.navigator as { standalone?: boolean }).standalone === true
+    );
+
+    if (!isInstalledApp && params.get("welcome") !== "1") return;
+    const isInstalledOrNative = Boolean(
+      isNativeShell ||
+        window.matchMedia?.("(display-mode: standalone)")?.matches ||
+        (window.navigator as { standalone?: boolean }).standalone === true
+    );
+
+    if ((!hasCookie && !hasRememberedAuth) || !isInstalledOrNative) {
+      if (params.get("welcome") === "1") {
+        router.replace("/for-businesses?welcome=1#pricing");
+      }
+      return;
+    }
     setCheckingRedirect(true);
 
     let isMounted = true;

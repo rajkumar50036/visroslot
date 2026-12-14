@@ -6,6 +6,7 @@ import {
   Menu,
   X,
   Building2,
+  Compass,
   LogOut,
   ChevronDown,
   Phone,
@@ -296,9 +297,18 @@ export default function Navbar() {
                           className="flex items-center gap-2.5 px-4 py-2 text-[#202923] dark:text-[#F2F4F2] hover:bg-[#F8FAF8] dark:hover:bg-[#1B2A26] transition-colors"
                         >
                           <Building2 className="w-4 h-4 text-[#046A38] dark:text-[#C6A15B]" />
-                          <span>Choose Your Plan</span>
+                          <span>List Your Business / Plans</span>
                         </Link>
                       )}
+
+                      <Link
+                        href="/discover"
+                        onClick={() => setProfileDropdownOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-[#1D4ED8] dark:text-blue-400 hover:bg-[#F8FAF8] dark:hover:bg-[#1B2A26] transition-colors font-medium"
+                      >
+                        <Compass className="w-4 h-4" />
+                        <span>Customer Directory</span>
+                      </Link>
 
                       <Link
                         href="/profile"

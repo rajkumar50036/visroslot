@@ -340,8 +340,16 @@ export default function CustomerProfilePage() {
               </button>
             )}
 
-            {role === "OWNER" && (
-              <div className="pt-4 border-t border-[#D8DED8] dark:border-[#D8DED8]/20 w-full">
+            <div className="pt-4 border-t border-[#D8DED8] dark:border-[#D8DED8]/20 w-full space-y-2.5">
+              <Link
+                href="/discover"
+                className="w-full py-2.5 px-4 rounded-md text-xs font-mono font-bold bg-[#1D4ED8] text-white hover:bg-[#1E40AF] flex items-center justify-center gap-2 transition-all shadow-xs"
+              >
+                <ArrowRight className="w-4 h-4" />
+                <span>Explore Nearby Stores</span>
+              </Link>
+
+              {role === "OWNER" ? (
                 <Link
                   href="/app/overview"
                   className="w-full py-2.5 px-4 rounded-md text-xs font-mono font-bold bg-[#046A38] text-white hover:bg-[#043D2E] flex items-center justify-center gap-2 transition-all shadow-xs"
@@ -349,8 +357,16 @@ export default function CustomerProfilePage() {
                   <Building2 className="w-4 h-4" />
                   <span>Business Dashboard</span>
                 </Link>
-              </div>
-            )}
+              ) : (
+                <Link
+                  href="/for-businesses#pricing"
+                  className="w-full py-2.5 px-4 rounded-md text-xs font-mono font-bold bg-[#046A38] text-white hover:bg-[#043D2E] flex items-center justify-center gap-2 transition-all shadow-xs"
+                >
+                  <Building2 className="w-4 h-4" />
+                  <span>List Your Business</span>
+                </Link>
+              )}
+            </div>
           </div>
 
           {/* Right Column: Edit Profile Details Form */}

@@ -773,6 +773,34 @@ export default function FlowEntryGate({
             </div>
           )}
 
+          {/* Sign-In Destination Selector: Business Owner OR Customer Directory (supports Business Owner login to directory too) */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#EEF2EF] dark:bg-[#141F1C] border border-[#E6EBE5] dark:border-[#22322D]">
+            <button
+              type="button"
+              onClick={() => setAccountType("owner")}
+              className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                accountType === "owner"
+                  ? "bg-white dark:bg-[#1E2E29] text-[#046A38] dark:text-white shadow-2xs"
+                  : "text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18]"
+              }`}
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              <span>Business Owner</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAccountType("customer")}
+              className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                accountType === "customer"
+                  ? "bg-[#1D4ED8] text-white shadow-2xs"
+                  : "text-[#4B5751] dark:text-[#A6B5AD] hover:text-[#161B18]"
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Customer Directory</span>
+            </button>
+          </div>
+
           {errorMessage && (
             <div className="p-3.5 rounded-[10px] bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 text-xs flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

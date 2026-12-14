@@ -143,7 +143,11 @@ export async function POST(req: NextRequest) {
               email: verified.email || existingData.email || "",
               ...(fullName ? { fullName } : {}),
               ...(photoURL ? { photoURL } : {}),
-              ...(isOwnerEmail ? { is_owner: true, lifetime_free: true } : {}),
+              ...(isOwnerEmail
+                ? { is_owner: true, lifetime_free: true }
+                : accountType === "owner" && existingData.role !== "SUPER_ADMIN"
+                ? { is_owner: true, role: existingData.role === "OWNER" ? "OWNER" : "OWNER" }
+                : {}),
               dpdp_consent: existingData.dpdp_consent === true || profile?.dpdpConsent === true,
               last_login_at: nowIso,
               updated_at: nowIso,

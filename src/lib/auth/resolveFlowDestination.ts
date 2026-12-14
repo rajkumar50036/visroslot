@@ -26,14 +26,15 @@ export async function resolveFlowDestination(
   rawNext?: string | null
 ): Promise<FlowDestinationResult> {
   const cleanEmail = (userEmail || "").toLowerCase().trim();
-  const safeDiscoverNext =
-    rawNext && rawNext.startsWith("/discover") && !rawNext.startsWith("//")
+  const safeCustomerNext =
+    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
       ? rawNext
       : null;
 
-  if (preferredAccountType === "customer" && safeDiscoverNext) {
+  // Anyone (including existing Business Owners) signing in for Customer Directory goes to /discover
+  if (preferredAccountType === "customer") {
     return {
-      destination: safeDiscoverNext,
+      destination: safeCustomerNext || "/discover",
       role: cleanEmail === OWNER_EMAIL ? "OWNER" : "CUSTOMER",
       hasPlan: cleanEmail === OWNER_EMAIL,
       hasBusiness: cleanEmail === OWNER_EMAIL,
@@ -97,6 +98,14 @@ export async function resolveFlowDestination(
   }
 
   if (hasPlan) {
+    if (rawNext && rawNext.startsWith("/discover") && !rawNext.startsWith("//")) {
+      return {
+        destination: rawNext,
+        role: "OWNER",
+        hasPlan: true,
+        hasBusiness: resume.hasBusiness,
+      };
+    }
     return {
       destination: "/app/overview",
       role: "OWNER",
@@ -105,18 +114,15 @@ export async function resolveFlowDestination(
     };
   }
 
-  if (preferredAccountType === "customer" || uData?.role === "CUSTOMER") {
-    const safeNext = rawNext && rawNext.startsWith("/") ? rawNext : "/profile";
-    return {
-      destination: safeNext,
-      role: "CUSTOMER",
-      hasPlan: false,
-      hasBusiness: false,
-    };
-  }
-
-  // Logged in but no active plan yet -> Next page after login (What/Why/Plans/FAQ)
-  if (rawNext && rawNext.startsWith("/pricing")) {
+  // Logged in as owner (or existing customer upgrading to list their business) without active plan yet
+  if (
+    rawNext &&
+    rawNext.startsWith("/") &&
+    !rawNext.startsWith("//") &&
+    (rawNext.startsWith("/pricing") ||
+      rawNext.startsWith("/discover") ||
+      rawNext.startsWith("/for-businesses"))
+  ) {
     return {
       destination: rawNext,
       role: "OWNER",

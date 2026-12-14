@@ -1375,9 +1375,6 @@ export default function OverviewPage() {
               <Download className="w-3.5 h-3.5" />
               PDF Statement
             </button>
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Note: Download statement from website (visroslot.com)
-            </span>
           </div>
         </div>
 

@@ -585,14 +585,6 @@ export default function AppointmentsPage() {
           >
             <span>PDF Statement</span>
           </button>
-
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            Note: Download statement from website (visroslot.com)
-          </span>
-
-          <span className="text-[11px] text-slate-500 font-medium">
-            Download statement from website (visroslot.com)
-          </span>
         </div>
       </div>
 

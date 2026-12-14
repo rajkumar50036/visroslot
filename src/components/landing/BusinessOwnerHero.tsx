@@ -4,7 +4,6 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { VisroArrowRight, VisroCheck } from "@/components/brand/CustomIcons";
-import { AppDownloadButtons } from "@/components/pwa/AppDownloadButtons";
 
 interface BusinessOwnerHeroProps {
   isSignedIn?: boolean;
@@ -98,13 +97,6 @@ export default function BusinessOwnerHero({
             Explore Features
           </button>
         </div>
-
-        <AppDownloadButtons
-          tone="light"
-          listenForShortcutKey
-          subtitle="PC and Android"
-          className="pt-1"
-        />
 
         <div className="pt-6 border-t border-[#E8EDE9] dark:border-[#22322D] flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[14px] text-[#66736A] dark:text-[#A6B5AD]">
           <span className="inline-flex items-center gap-1.5">

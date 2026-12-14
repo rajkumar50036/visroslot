@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   BadgeCheck,
   CalendarDays,
-  Compass,
   ExternalLink,
   List,
   Loader2,
@@ -59,7 +58,7 @@ function DiscoverMarketplaceInner({
   });
   const [radiusKm, setRadiusKm] = useState<number | null>(10);
   const [maxPrice, setMaxPrice] = useState<string>("");
-  const [sort, setSort] = useState<"recommended" | "nearest" | "price_low" | "rating_high">("recommended");
+  const [sort, setSort] = useState<"recommended" | "nearest" | "price_low" | "rating_high">("nearest");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [availableOnly, setAvailableOnly] = useState(false);
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
@@ -169,10 +168,10 @@ function DiscoverMarketplaceInner({
     ]
   );
 
-  // Automatically fetch & display matching stores once customer grants GPS OR submits manual location
+  // Automatically fetch & display nearby stores strictly from granted GPS coordinates
   useEffect(() => {
     if (authStatus !== "authenticated") return;
-    if (location.source === "none") {
+    if (location.source !== "gps" || location.lat === null || location.lng === null) {
       setStores([]);
       setComparisons([]);
       setTotalMatching(0);
@@ -338,88 +337,79 @@ function DiscoverMarketplaceInner({
                 </div>
               )}
 
-              {/* Simple Header & Service Search */}
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="text-xs font-mono uppercase tracking-wider text-[#046A38] dark:text-[#9EF6B6] font-semibold">
-                    VISROSLOT Customer Directory
+              {/* Simple Header & Service Search (shown once location is active) */}
+              {location.source === "gps" && (
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="text-xs font-mono uppercase tracking-wider text-[#046A38] dark:text-[#9EF6B6] font-semibold">
+                      VISROSLOT Customer Directory
+                    </div>
+                    <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#202923] dark:text-[#F2F4F2]">
+                      {category === "all"
+                        ? "Nearby Registered Stores"
+                        : `${getCategoryLabel(category)} Near You`}
+                    </h1>
+                    <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD]">
+                      Shows only registered VISROSLOT businesses automatically matched to your live GPS location.
+                    </p>
                   </div>
-                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#202923] dark:text-[#F2F4F2]">
-                    {category === "all"
-                      ? "Nearby Registered Stores"
-                      : `${getCategoryLabel(category)} Near You`}
-                  </h1>
-                  <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD]">
-                    Shows only registered VISROSLOT businesses automatically matched to your live GPS location.
-                  </p>
-                </div>
 
-                {/* Service Search */}
-                <form onSubmit={handleSearchSubmit} className="w-full md:w-[420px] flex flex-wrap sm:flex-nowrap items-center gap-2">
-                  <div className="relative flex-1 min-w-[200px]">
-                    <Search className="w-4 h-4 text-[#66736A] absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={searchInput}
-                      onChange={(e) => setSearchInput(e.target.value)}
-                      placeholder="Which service or store? (e.g. Haircut)"
-                      className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
-                    />
-                  </div>
-                  {availableServices.length > 0 && (
-                    <select
-                      aria-label="Which service"
-                      value={
-                        availableServices.find(
-                          (s) => s.toLowerCase() === activeQuery.trim().toLowerCase()
-                        ) || ""
-                      }
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setSearchInput(val);
-                        setActiveQuery(val);
-                      }}
-                      className="px-3 py-2.5 rounded-xl border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#046A38]"
+                  {/* Service Search */}
+                  <form onSubmit={handleSearchSubmit} className="w-full md:w-[420px] flex flex-wrap sm:flex-nowrap items-center gap-2">
+                    <div className="relative flex-1 min-w-[200px]">
+                      <Search className="w-4 h-4 text-[#66736A] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
+                        placeholder="Which service or store? (e.g. Haircut)"
+                        className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
+                      />
+                    </div>
+                    {availableServices.length > 0 && (
+                      <select
+                        aria-label="Which service"
+                        value={
+                          availableServices.find(
+                            (s) => s.toLowerCase() === activeQuery.trim().toLowerCase()
+                          ) || ""
+                        }
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setSearchInput(val);
+                          setActiveQuery(val);
+                        }}
+                        className="px-3 py-2.5 rounded-xl border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#046A38]"
+                      >
+                        <option value="">All Services</option>
+                        {availableServices.map((svcName) => (
+                          <option key={svcName} value={svcName}>
+                            {svcName}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      type="submit"
+                      className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold shrink-0 cursor-pointer"
                     >
-                      <option value="">All Services</option>
-                      {availableServices.map((svcName) => (
-                        <option key={svcName} value={svcName}>
-                          {svcName}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  <button
-                    type="submit"
-                    className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold shrink-0 cursor-pointer"
-                  >
-                    Search
-                  </button>
-                </form>
-              </div>
+                      Search
+                    </button>
+                  </form>
+                </div>
+              )}
 
-              {/* Automatic Location Bar */}
+              {/* Automatic Google-style Near-Me Location Bar or Prompt */}
               <LocationPickerBar
                 location={location}
                 radiusKm={radiusKm}
+                fromSlug={fromSlug || undefined}
                 onLocationChange={setLocation}
                 onRadiusChange={setRadiusKm}
               />
 
-              {/* Prompt state before customer taps Use My Current Location or Enter Location Manually */}
-              {location.source === "none" ? (
-                <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-10 text-center space-y-3">
-                  <div className="w-11 h-11 rounded-2xl bg-[#DDF3E5] dark:bg-[#046A38]/25 text-[#046A38] dark:text-[#9EF6B6] flex items-center justify-center mx-auto border border-[#C6E6D2] dark:border-[#046A38]/40">
-                    <Compass className="w-5 h-5" />
-                  </div>
-                  <h2 className="font-display text-lg font-bold text-[#202923] dark:text-white">
-                    Choose How to Find Stores Near You
-                  </h2>
-                  <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD] max-w-md mx-auto">
-                    Tap <strong>Use My Current Location</strong> above to detect your area automatically, or click <strong>Enter Location Manually</strong> to search by locality, city, or PIN code.
-                  </p>
-                </div>
-              ) : (
+              {/* Show matching stores ONLY after customer location is detected (never show assumed/unrelated results when location is off) */}
+              {location.source === "gps" && (
                 <>
                   {/* Category Strip */}
                   <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">

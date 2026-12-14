@@ -40,6 +40,9 @@ interface LocationPickerBarProps {
   radiusKm: number | null;
   fromSlug?: string;
   openFallbackNonce?: number;
+  searchedPinCode?: string | null;
+  searchedAreaLabel?: string | null;
+  onClearSearch?: () => void;
   onLocationChange: React.Dispatch<React.SetStateAction<SelectedCustomerLocation>>;
   onRadiusChange: (radiusKm: number | null) => void;
   onDetectingChange?: (detecting: boolean) => void;
@@ -152,6 +155,9 @@ export function LocationPickerBar({
   location,
   radiusKm,
   openFallbackNonce,
+  searchedPinCode,
+  searchedAreaLabel,
+  onClearSearch,
   onLocationChange,
   onRadiusChange,
   onDetectingChange,
@@ -616,16 +622,32 @@ export function LocationPickerBar({
 
   // Unified inline bar (zero standalone/blocking permission page!)
   const hasSelectedLocation = location.source !== "none";
+  const activePinOverride =
+    searchedPinCode ||
+    (location.source === "area_search" && location.postalCode && /^\d{6}$/.test(location.postalCode)
+      ? location.postalCode
+      : null);
+  const activeAreaOverride = !activePinOverride ? searchedAreaLabel || null : null;
   const locationChips = hasSelectedLocation
-    ? [
-        location.postalCode ? { label: "PIN Code", value: location.postalCode } : null,
-        location.area ? { label: "Area", value: location.area } : null,
-        location.city ? { label: "City", value: location.city } : null,
-        location.district && location.district.toLowerCase() !== location.city?.toLowerCase()
-          ? { label: "District", value: location.district }
-          : null,
-        location.state ? { label: "State", value: location.state } : null,
-      ].filter((item): item is { label: string; value: string } => Boolean(item))
+    ? activePinOverride
+      ? [
+          { label: "PIN Code", value: activePinOverride },
+          { label: "Scope", value: "All India" },
+        ]
+      : activeAreaOverride
+      ? [
+          { label: "Area / City", value: activeAreaOverride },
+          { label: "Scope", value: "All India" },
+        ]
+      : [
+          location.postalCode ? { label: "PIN Code", value: location.postalCode } : null,
+          location.area ? { label: "Area", value: location.area } : null,
+          location.city ? { label: "City", value: location.city } : null,
+          location.district && location.district.toLowerCase() !== location.city?.toLowerCase()
+            ? { label: "District", value: location.district }
+            : null,
+          location.state ? { label: "State", value: location.state } : null,
+        ].filter((item): item is { label: string; value: string } => Boolean(item))
     : [];
 
   const isErrorState =
@@ -667,17 +689,24 @@ export function LocationPickerBar({
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-mono uppercase tracking-wider font-semibold text-[#046A38] dark:text-[#9EF6B6]">
-                    {location.source === "gps"
-                      ? "Your detected location:"
-                      : "Selected search area:"}{" "}
-                    {location.area && location.city
-                      ? `${location.area}, ${location.city}`
-                      : location.label}
+                    {activePinOverride
+                      ? `Showing PIN Code Stores: PIN ${activePinOverride}`
+                      : activeAreaOverride
+                      ? `Showing Stores For: ${activeAreaOverride}`
+                      : `${
+                          location.source === "gps"
+                            ? "Your detected location:"
+                            : "Selected manual location:"
+                        } ${
+                          location.area && location.city
+                            ? `${location.area}, ${location.city}`
+                            : location.label
+                        }`}
                   </span>
-                  {location.addressLoading && (
+                  {location.addressLoading && !activePinOverride && !activeAreaOverride && (
                     <span className="inline-flex items-center gap-1 text-[11px] text-[#66736A] dark:text-[#A6B5AD]">
                       <Loader2 className="w-3 h-3 animate-spin" />
-                      <span>Resolving area &amp; PIN code...</span>
+                      <span>Confirming your area &amp; PIN code...</span>
                     </span>
                   )}
                 </div>
@@ -703,6 +732,16 @@ export function LocationPickerBar({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {(activePinOverride || activeAreaOverride) && location.source === "gps" && onClearSearch && (
+                <button
+                  type="button"
+                  onClick={onClearSearch}
+                  className="px-3.5 py-2 rounded-xl bg-[#DDF3E5]/60 dark:bg-[#046A38]/25 border border-[#C6E6D2] dark:border-[#046A38]/40 text-xs font-semibold text-[#046A38] dark:text-[#9EF6B6] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#DDF3E5]"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Use Live Location</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => triggerLocationRequest(true)}

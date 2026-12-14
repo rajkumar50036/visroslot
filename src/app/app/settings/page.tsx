@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
 import { OwnerSmsSettingsPanel } from "@/components/dashboard/OwnerSmsSettingsPanel";
+import { StateCitySelectFields } from "@/components/location/StateCitySelectFields";
 import {
   Building2,
   Save,
@@ -1379,21 +1380,33 @@ export default function SettingsPage() {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                    City
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={locForm.city}
-                    onChange={(e) => {
-                      setResolvedLocationPreview(null);
-                      setLocForm({ ...locForm, city: e.target.value, latitude: "", longitude: "" });
-                    }}
-                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
-                  />
-                </div>
+                <StateCitySelectFields
+                  stateValue={locForm.state}
+                  cityValue={locForm.city}
+                  required
+                  stateLabel="State / Province"
+                  cityLabel="City"
+                  labelClassName="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1"
+                  inputClassName="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
+                  onStateChange={(nextState) => {
+                    setResolvedLocationPreview(null);
+                    setLocForm((prev) => ({
+                      ...prev,
+                      state: nextState,
+                      latitude: "",
+                      longitude: "",
+                    }));
+                  }}
+                  onCityChange={(nextCity) => {
+                    setResolvedLocationPreview(null);
+                    setLocForm((prev) => ({
+                      ...prev,
+                      city: nextCity,
+                      latitude: "",
+                      longitude: "",
+                    }));
+                  }}
+                />
 
                 <div>
                   <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
@@ -1406,21 +1419,6 @@ export default function SettingsPage() {
                     onChange={(e) => {
                       setResolvedLocationPreview(null);
                       setLocForm({ ...locForm, district: e.target.value, latitude: "", longitude: "" });
-                    }}
-                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
-                    State / Province
-                  </label>
-                  <input
-                    type="text"
-                    value={locForm.state}
-                    onChange={(e) => {
-                      setResolvedLocationPreview(null);
-                      setLocForm({ ...locForm, state: e.target.value, latitude: "", longitude: "" });
                     }}
                     className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
                   />

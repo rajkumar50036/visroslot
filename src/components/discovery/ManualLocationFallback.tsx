@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Loader2, MapPin, Search, X } from "lucide-react";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
 import type { PlaceCandidateSuggestion } from "@/lib/discovery/geo";
+import { getCitiesForState, INDIAN_STATE_NAMES } from "@/lib/location/indiaStatesCities";
 import type { SelectedCustomerLocation } from "./LocationPickerBar";
 
 interface ManualLocationFallbackProps {
@@ -16,19 +17,23 @@ export function ManualLocationFallback({
   onCancel,
 }: ManualLocationFallbackProps) {
   const [areaInput, setAreaInput] = useState("");
+  const [selectedState, setSelectedState] = useState("");
+  const [selectedCity, setSelectedCity] = useState("");
   const [areaSuggestions, setAreaSuggestions] = useState<PlaceCandidateSuggestion[]>([]);
   const [areaSearching, setAreaSearching] = useState(false);
   const [areaError, setAreaError] = useState<string | null>(null);
   const [ambiguousNotice, setAmbiguousNotice] = useState(false);
+  const availableCities = getCitiesForState(selectedState);
 
   // Debounced live suggestions for Area / City / PIN Code
   useEffect(() => {
-    const q = areaInput.trim();
-    if (q.length < 2) {
+    const raw = areaInput.trim();
+    if (raw.length < 2) {
       setAreaSuggestions([]);
       setAmbiguousNotice(false);
       return;
     }
+    const q = [raw, selectedCity, selectedState].filter(Boolean).join(", ");
     let active = true;
     const timer = setTimeout(async () => {
       setAreaSearching(true);
@@ -51,15 +56,15 @@ export function ManualLocationFallback({
       active = false;
       clearTimeout(timer);
     };
-  }, [areaInput]);
+  }, [areaInput, selectedCity, selectedState]);
 
   const applySuggestion = (item: PlaceCandidateSuggestion) => {
     onSelectLocation({
       label: item.formattedAddress || item.name,
       area: item.area || item.name,
-      city: item.city,
+      city: item.city || selectedCity || undefined,
       district: item.district,
-      state: item.state,
+      state: item.state || selectedState || undefined,
       postalCode: item.postalCode,
       country: item.country || "India",
       lat: item.latitude,
@@ -75,23 +80,25 @@ export function ManualLocationFallback({
 
   const handleSubmitAreaSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    const q = areaInput.trim();
-    if (q.length < 2) {
-      setAreaError("Please enter your area, city, or 6-digit PIN code.");
+    const raw = areaInput.trim();
+    const hasManualCityOrState = Boolean(selectedCity || selectedState);
+    if (raw.length < 2 && !hasManualCityOrState) {
+      setAreaError("Enter an area/PIN code, or select your State and City.");
       return;
     }
     setAreaError(null);
     setAmbiguousNotice(false);
 
-    if (areaSuggestions.length === 1) {
+    if (raw.length >= 2 && areaSuggestions.length === 1) {
       applySuggestion(areaSuggestions[0]);
       return;
     }
-    if (areaSuggestions.length > 1) {
+    if (raw.length >= 2 && areaSuggestions.length > 1) {
       setAmbiguousNotice(true);
       return;
     }
 
+    const q = [raw, selectedCity, selectedState].filter(Boolean).join(", ");
     setAreaSearching(true);
     try {
       const res = await authFetch(
@@ -102,27 +109,38 @@ export function ManualLocationFallback({
       const hits: PlaceCandidateSuggestion[] = Array.isArray(data?.suggestions)
         ? data.suggestions
         : [];
-      if (hits.length === 1) {
+      if (raw.length >= 2 && hits.length === 1) {
         applySuggestion(hits[0]);
         return;
       }
-      if (hits.length > 1) {
+      if (raw.length >= 2 && hits.length > 1) {
         setAreaSuggestions(hits);
         setAmbiguousNotice(true);
         return;
       }
 
-      const isPin = /^\d{6}$/.test(q);
+      const isPin = /^\d{6}$/.test(raw);
+      const pinMatch = raw.match(/\b(\d{6})\b/);
+      const firstHit = hits[0];
+      const fallbackLabel =
+        isPin
+          ? `PIN ${raw}`
+          : [raw, selectedCity, selectedState].filter(Boolean).join(", ");
       onSelectLocation({
-        label: isPin ? `PIN ${q}` : q,
-        area: isPin ? undefined : q,
-        postalCode: isPin ? q : undefined,
-        lat: null,
-        lng: null,
+        label: fallbackLabel,
+        area: raw && !isPin ? raw : undefined,
+        city: selectedCity || firstHit?.city || undefined,
+        state: selectedState || firstHit?.state || undefined,
+        postalCode: isPin ? raw : pinMatch ? pinMatch[1] : undefined,
+        country: "India",
+        lat: !raw && firstHit ? firstHit.latitude : null,
+        lng: !raw && firstHit ? firstHit.longitude : null,
         source: "area_search",
         addressLoading: false,
         reverseGeocodeNotice:
-          "Coordinates unavailable for this search — showing stores matching your entered area or PIN without fabricated distance.",
+          !raw && firstHit && firstHit.latitude !== null && firstHit.longitude !== null
+            ? undefined
+            : "Showing stores matching your selected location without fabricated distance estimates.",
       });
     } finally {
       setAreaSearching(false);
@@ -152,25 +170,67 @@ export function ManualLocationFallback({
         )}
       </div>
 
-      <form onSubmit={handleSubmitAreaSearch} className="flex flex-col sm:flex-row gap-2">
-        <div className="relative flex-1">
-          <MapPin className="w-4 h-4 text-[#66736A] absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={areaInput}
-            onChange={(e) => setAreaInput(e.target.value)}
-            placeholder="Enter your area, city or PIN code"
-            className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
-          />
+      <form onSubmit={handleSubmitAreaSearch} className="space-y-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <select
+            aria-label="Select State"
+            value={selectedState}
+            onChange={(e) => {
+              setSelectedState(e.target.value);
+              setSelectedCity("");
+              setAreaError(null);
+            }}
+            className="w-full px-3 py-2.5 text-xs sm:text-sm rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
+          >
+            <option value="">Select State (Optional)</option>
+            {INDIAN_STATE_NAMES.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Select City"
+            value={selectedCity}
+            onChange={(e) => {
+              setSelectedCity(e.target.value);
+              setAreaError(null);
+            }}
+            disabled={!selectedState}
+            className="w-full px-3 py-2.5 text-xs sm:text-sm rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38] disabled:opacity-60"
+          >
+            <option value="">
+              {selectedState ? "Select City (Optional)" : "Select State first"}
+            </option>
+            {availableCities.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
         </div>
-        <button
-          type="submit"
-          disabled={areaSearching}
-          className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
-        >
-          {areaSearching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-          <span>Search Stores</span>
-        </button>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <MapPin className="w-4 h-4 text-[#66736A] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={areaInput}
+              onChange={(e) => setAreaInput(e.target.value)}
+              placeholder="Enter your area or PIN code (optional if State/City selected)"
+              className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl bg-[#F8FAF8] dark:bg-[#0E1513] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={areaSearching}
+            className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
+          >
+            {areaSearching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+            <span>Search Stores</span>
+          </button>
+        </div>
       </form>
 
       {areaError && <p className="text-xs text-rose-600 dark:text-rose-400">{areaError}</p>}

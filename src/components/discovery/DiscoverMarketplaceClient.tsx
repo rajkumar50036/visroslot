@@ -23,6 +23,7 @@ import Footer from "@/components/landing/Footer";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { authFetch, syncServerSessionCookie } from "@/lib/auth/clientAuthFetch";
 import { DISCOVERY_CATEGORIES, getCategoryLabel, normalizeCategorySlug } from "@/lib/discovery/geo";
+import { INDIA_STATES_AND_CITIES } from "@/lib/location/indiaStatesCities";
 import {
   DiscoveryPriceComparisonGroup,
   DiscoveryStoreCardItem,
@@ -317,20 +318,23 @@ function DiscoverMarketplaceInner({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            postalCode: location.postalCode || "",
-            area: location.area || "",
-            city: location.city || "",
-            state: location.state || "",
+            postalCode: searchedPinCode || location.postalCode || "",
+            area: searchedPinCode ? "" : location.area || "",
+            city: searchedPinCode ? "" : location.city || "",
+            state: searchedPinCode ? "" : location.state || "",
             category,
             service: activeQuery.trim() || initialServiceParam || "",
           }),
         });
         if (res.ok) {
+          const watchTargetLabel = searchedPinCode
+            ? `PIN ${searchedPinCode}`
+            : location.postalCode
+            ? `PIN ${location.postalCode}`
+            : location.city || location.area || "your area";
           setAreaAlertSubscribed(true);
           setAreaAlertMsg(
-            `Subscribed! You'll see full store details automatically as soon as businesses register near ${
-              location.postalCode ? `PIN ${location.postalCode}` : location.city || location.area || "your area"
-            }.`
+            `Subscribed! You'll see full store details automatically as soon as businesses register near ${watchTargetLabel}.`
           );
         }
       }
@@ -386,6 +390,42 @@ function DiscoverMarketplaceInner({
 
   const storesWithCoords = stores.filter((s) => s.latitude !== null && s.longitude !== null);
   const mapTarget = focusedMapStore || storesWithCoords[0] || null;
+
+  const activeQueryTrimmed = activeQuery.trim();
+  const activePinMatch = activeQueryTrimmed.match(/\b(\d{6})\b/);
+  const searchedPinCode = activePinMatch
+    ? activePinMatch[1]
+    : location.source === "area_search" && location.postalCode && /^\d{6}$/.test(location.postalCode)
+      ? location.postalCode
+      : null;
+
+  const searchedAreaLabel = (() => {
+    if (searchedPinCode || !activeQueryTrimmed) return null;
+    const lowerQ = activeQueryTrimmed.toLowerCase();
+    const matchesKnownPlace = Object.entries(INDIA_STATES_AND_CITIES).some(
+      ([st, cities]) =>
+        lowerQ.includes(st.toLowerCase()) || cities.some((c) => lowerQ.includes(c.toLowerCase()))
+    );
+    const hasOutOfStateStore =
+      Boolean(location.state) &&
+      stores.some(
+        (s) => s.state && s.state.toLowerCase() !== String(location.state || "").toLowerCase()
+      );
+    return matchesKnownPlace || hasOutOfStateStore ? activeQueryTrimmed : null;
+  })();
+
+  const manualLocationSummary =
+    location.area && location.city
+      ? `${location.area}, ${location.city}`
+      : location.city && location.state
+      ? `${location.city}, ${location.state}`
+      : location.label;
+
+  const targetDisplayPinOrArea = searchedPinCode
+    ? `PIN ${searchedPinCode}`
+    : location.postalCode
+    ? `PIN ${location.postalCode}`
+    : location.city || "your area";
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] text-[#202923] dark:text-[#F2F4F2] flex flex-col">
@@ -470,7 +510,13 @@ function DiscoverMarketplaceInner({
                       : `${getCategoryLabel(category)} Near You`}
                   </h1>
                   <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD]">
-                    Shows only registered VISROSLOT businesses automatically matched to your live GPS location.
+                    {searchedPinCode
+                      ? `Showing registered VISROSLOT stores for PIN code ${searchedPinCode}.`
+                      : searchedAreaLabel
+                      ? `Showing registered VISROSLOT stores matching "${searchedAreaLabel}".`
+                      : location.source === "area_search"
+                      ? `Showing registered VISROSLOT stores in ${manualLocationSummary}.`
+                      : "Shows only registered VISROSLOT businesses automatically matched to your live GPS location."}
                   </p>
                 </div>
 
@@ -525,6 +571,12 @@ function DiscoverMarketplaceInner({
                 location={location}
                 radiusKm={radiusKm}
                 fromSlug={fromSlug || undefined}
+                searchedPinCode={searchedPinCode}
+                searchedAreaLabel={searchedAreaLabel}
+                onClearSearch={() => {
+                  setSearchInput("");
+                  setActiveQuery("");
+                }}
                 onLocationChange={setLocation}
                 onRadiusChange={setRadiusKm}
                 onDetectingChange={setGeoDetecting}
@@ -535,7 +587,7 @@ function DiscoverMarketplaceInner({
                 geoDetecting ? (
                   <div className="py-16 flex flex-col items-center justify-center gap-3 text-sm text-[#66736A] dark:text-[#A6B5AD]">
                     <Loader2 className="w-6 h-6 animate-spin text-[#046A38]" />
-                    <span>Detecting your live GPS coordinates automatically...</span>
+                    <span>Finding your current location...</span>
                   </div>
                 ) : (
                   <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-8 text-center space-y-2">
@@ -687,22 +739,37 @@ function DiscoverMarketplaceInner({
                   {loading ? (
                     <div className="py-20 flex flex-col items-center justify-center gap-3 text-sm text-[#66736A]">
                       <Loader2 className="w-6 h-6 animate-spin text-[#046A38]" />
-                      <span>Searching registered VISROSLOT stores near {location.label}...</span>
+                      <span>
+                        {searchedPinCode
+                          ? `Loading stores for PIN code ${searchedPinCode}...`
+                          : searchedAreaLabel
+                          ? `Loading stores for "${searchedAreaLabel}"...`
+                          : activeQueryTrimmed
+                          ? `Searching VISROSLOT stores for "${activeQueryTrimmed}"...`
+                          : location.source === "area_search"
+                          ? `Loading stores in ${manualLocationSummary}...`
+                          : `Finding verified nearby stores near ${location.label}...`}
+                      </span>
                     </div>
                   ) : stores.length === 0 ? (
                     <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-10 text-center space-y-4">
                       <h2 className="font-display text-lg sm:text-xl font-bold text-[#202923] dark:text-white">
-                        No matching businesses found near your selected location.
+                        {searchedPinCode
+                          ? `No matching businesses found for PIN code ${searchedPinCode}.`
+                          : "No matching businesses found near your selected location."}
                       </h2>
                       <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD] max-w-lg mx-auto">
-                        No registered VISROSLOT businesses matching your search were found
-                        {radiusKm && radiusKm > 0 ? ` within ${radiusKm} km` : " nearby"}. Any future stores registered in your area will appear here automatically.
+                        {searchedPinCode
+                          ? `No registered VISROSLOT businesses matching PIN code ${searchedPinCode} were found. Any future stores registered in this PIN code will appear here automatically.`
+                          : `No registered VISROSLOT businesses matching your search were found${
+                              radiusKm && radiusKm > 0 ? ` within ${radiusKm} km` : " nearby"
+                            }. Any future stores registered in your area will appear here automatically.`}
                       </p>
                       <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
                         <button
                           type="button"
                           onClick={handleToggleAreaAlert}
-                          disabled={areaAlertSaving || location.addressLoading || (!location.postalCode && !location.city && !location.area)}
+                          disabled={areaAlertSaving || (!searchedPinCode && (location.addressLoading || (!location.postalCode && !location.city && !location.area)))}
                           className={`px-4 py-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 ${
                             areaAlertSubscribed
                               ? "bg-[#DDF3E5] dark:bg-[#046A38]/25 text-[#046A38] dark:text-[#9EF6B6] border-[#C6E6D2] dark:border-[#046A38]/40"
@@ -718,8 +785,8 @@ function DiscoverMarketplaceInner({
                           )}
                           <span>
                             {areaAlertSubscribed
-                              ? `Watching ${location.postalCode ? `PIN ${location.postalCode}` : location.city || "your area"} for new stores`
-                              : `Notify Me When Stores Join ${location.postalCode ? `PIN ${location.postalCode}` : location.city || "Near Me"}`}
+                              ? `Watching ${targetDisplayPinOrArea} for new stores`
+                              : `Notify Me When Stores Join ${searchedPinCode ? `PIN ${searchedPinCode}` : location.postalCode ? `PIN ${location.postalCode}` : location.city || "Near Me"}`}
                           </span>
                         </button>
                         <button
@@ -750,7 +817,14 @@ function DiscoverMarketplaceInner({
                         <span>
                           Showing <strong className="text-[#202923] dark:text-white">{stores.length}</strong> of{" "}
                           <strong className="text-[#202923] dark:text-white">{totalMatching}</strong> registered VISROSLOT store
-                          {totalMatching === 1 ? "" : "s"} near {location.label}
+                          {totalMatching === 1 ? "" : "s"}{" "}
+                          {searchedPinCode
+                            ? `for PIN code ${searchedPinCode}`
+                            : searchedAreaLabel
+                            ? `for "${searchedAreaLabel}"`
+                            : location.source === "area_search"
+                            ? `in ${manualLocationSummary}`
+                            : `near ${location.label}`}
                         </span>
                       </div>
 

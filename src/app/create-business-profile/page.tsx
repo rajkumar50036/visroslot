@@ -38,6 +38,7 @@ import {
   parseGoogleMapsCoords,
 } from "@/lib/location/googleMaps";
 import { useRandomExample } from "@/lib/examplePlaceholders";
+import { StateCitySelectFields } from "@/components/location/StateCitySelectFields";
 
 const CATEGORIES = [
   "Salon",
@@ -797,24 +798,23 @@ function CreateBusinessContent() {
                           className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
                         />
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                          City
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="e.g. Hyderabad"
-                          value={city}
-                          onChange={(e) => {
-                            setCity(e.target.value);
-                            setStoreLat(null);
-                            setStoreLng(null);
-                            setLocationStatusMsg(null);
-                          }}
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
-                        />
-                      </div>
+                      <StateCitySelectFields
+                        stateValue={stateName}
+                        cityValue={city}
+                        required
+                        onStateChange={(nextState) => {
+                          setStateName(nextState);
+                          setStoreLat(null);
+                          setStoreLng(null);
+                          setLocationStatusMsg(null);
+                        }}
+                        onCityChange={(nextCity) => {
+                          setCity(nextCity);
+                          setStoreLat(null);
+                          setStoreLng(null);
+                          setLocationStatusMsg(null);
+                        }}
+                      />
                       <div>
                         <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
                           District
@@ -825,24 +825,6 @@ function CreateBusinessContent() {
                           value={district}
                           onChange={(e) => {
                             setDistrict(e.target.value);
-                            setStoreLat(null);
-                            setStoreLng(null);
-                            setLocationStatusMsg(null);
-                          }}
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                          State
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="e.g. Telangana"
-                          value={stateName}
-                          onChange={(e) => {
-                            setStateName(e.target.value);
                             setStoreLat(null);
                             setStoreLng(null);
                             setLocationStatusMsg(null);

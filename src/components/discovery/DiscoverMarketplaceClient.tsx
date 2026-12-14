@@ -7,12 +7,12 @@ import {
   ArrowLeft,
   BadgeCheck,
   CalendarDays,
+  Compass,
   ExternalLink,
   List,
   Loader2,
   Lock,
   Map as MapIcon,
-  PlusCircle,
   Search,
   SlidersHorizontal,
   Star,
@@ -28,7 +28,6 @@ import {
 } from "@/types/database";
 import { LocationPickerBar, SelectedCustomerLocation } from "./LocationPickerBar";
 import { StoreRecommendationCard } from "./StoreRecommendationCard";
-import { SuggestStoreModal } from "./SuggestStoreModal";
 
 interface DiscoverMarketplaceClientProps {
   initialCategory?: string;
@@ -42,7 +41,6 @@ function DiscoverMarketplaceInner({
   const fromId = searchParams.get("fromId") || "";
   const initialServiceParam = searchParams.get("service") || "";
   const paramCategory = searchParams.get("category") || "";
-  const fallbackArea = searchParams.get("fallbackArea") || "";
 
   const [authStatus, setAuthStatus] = useState<"checking" | "authenticated" | "unauthenticated">(
     "checking"
@@ -54,29 +52,27 @@ function DiscoverMarketplaceInner({
   const initializedFromParamsRef = useRef(false);
 
   const [location, setLocation] = useState<SelectedCustomerLocation>({
-    label: "All Locations",
+    label: "Detecting location...",
     lat: null,
     lng: null,
     source: "none",
   });
-  const [radiusKm, setRadiusKm] = useState<number | null>(null);
+  const [radiusKm, setRadiusKm] = useState<number | null>(10);
   const [maxPrice, setMaxPrice] = useState<string>("");
-  const [sort, setSort] = useState<"recommended" | "nearest" | "price_low" | "rating_high">("recommended");
+  const [sort, setSort] = useState<"recommended" | "nearest" | "price_low" | "rating_high">("nearest");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [availableOnly, setAvailableOnly] = useState(false);
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
 
   const [stores, setStores] = useState<DiscoveryStoreCardItem[]>([]);
   const [comparisons, setComparisons] = useState<DiscoveryPriceComparisonGroup[]>([]);
-  const [availableCities, setAvailableCities] = useState<string[]>([]);
   const [availableServices, setAvailableServices] = useState<string[]>([]);
   const [totalMatching, setTotalMatching] = useState(0);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [focusedMapStore, setFocusedMapStore] = useState<DiscoveryStoreCardItem | null>(null);
-  const [suggestOpen, setSuggestOpen] = useState(false);
 
   // Preserve service / category context seamlessly from original booking link
   useEffect(() => {
@@ -96,7 +92,7 @@ function DiscoverMarketplaceInner({
     }
   }, [initialServiceParam, initialCategory, paramCategory]);
 
-  // Verify customer authentication before fetching any store data
+  // Verify customer authentication before searching stores
   useEffect(() => {
     const { auth, isConfigured } = getFirebaseClient();
     if (!isConfigured || !auth) {
@@ -142,11 +138,6 @@ function DiscoverMarketplaceInner({
       if (location.lat !== null && location.lng !== null) {
         sp.set("lat", String(location.lat));
         sp.set("lng", String(location.lng));
-      } else {
-        // Only apply text locality/city filters when coordinates aren't already handling radius
-        if (location.area) sp.set("area", location.area);
-        if (location.city) sp.set("city", location.city);
-        if (location.postalCode) sp.set("postalCode", location.postalCode);
       }
       if (radiusKm !== null && radiusKm > 0) sp.set("radiusKm", String(radiusKm));
       if (verifiedOnly) sp.set("verifiedOnly", "1");
@@ -160,7 +151,8 @@ function DiscoverMarketplaceInner({
       fromSlug,
       category,
       activeQuery,
-      location,
+      location.lat,
+      location.lng,
       radiusKm,
       sort,
       verifiedOnly,
@@ -169,8 +161,18 @@ function DiscoverMarketplaceInner({
     ]
   );
 
+  // Only fetch & show stores once GPS location has been automatically detected
   useEffect(() => {
     if (authStatus !== "authenticated") return;
+    if (location.source !== "gps" || location.lat === null || location.lng === null) {
+      setStores([]);
+      setComparisons([]);
+      setTotalMatching(0);
+      setHasMore(false);
+      setLoading(false);
+      return;
+    }
+
     let active = true;
     setLoading(true);
     setPage(1);
@@ -188,7 +190,6 @@ function DiscoverMarketplaceInner({
         const list: DiscoveryStoreCardItem[] = Array.isArray(data?.stores) ? data.stores : [];
         setStores(list);
         setComparisons(Array.isArray(data?.comparisons) ? data.comparisons : []);
-        if (Array.isArray(data?.availableCities)) setAvailableCities(data.availableCities);
         if (Array.isArray(data?.availableServices)) setAvailableServices(data.availableServices);
         setTotalMatching(Number(data?.totalMatching || 0));
         setHasMore(Boolean(data?.hasMore));
@@ -210,10 +211,17 @@ function DiscoverMarketplaceInner({
     return () => {
       active = false;
     };
-  }, [authStatus, buildQueryParams]);
+  }, [authStatus, location.source, location.lat, location.lng, buildQueryParams]);
 
   const handleLoadMore = async () => {
-    if (loadingMore || !hasMore || authStatus !== "authenticated") return;
+    if (
+      loadingMore ||
+      !hasMore ||
+      authStatus !== "authenticated" ||
+      location.source !== "gps"
+    ) {
+      return;
+    }
     const nextPage = page + 1;
     setLoadingMore(true);
     try {
@@ -276,7 +284,7 @@ function DiscoverMarketplaceInner({
                   Sign in to discover more businesses offering this service near you.
                 </h1>
                 <p className="text-sm text-[#66736A] dark:text-[#A6B5AD] leading-relaxed">
-                  Share your location or pick your city, compare genuine registered VISROSLOT stores, and book the business you prefer.
+                  Allow location access after signing in to automatically see registered VISROSLOT stores near you.
                 </p>
               </div>
 
@@ -322,7 +330,7 @@ function DiscoverMarketplaceInner({
                 </div>
               )}
 
-              {/* Simple Header & Search */}
+              {/* Simple Header & Service Search */}
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div className="space-y-1">
                   <div className="text-xs font-mono uppercase tracking-wider text-[#046A38] dark:text-[#9EF6B6] font-semibold">
@@ -330,16 +338,16 @@ function DiscoverMarketplaceInner({
                   </div>
                   <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#202923] dark:text-[#F2F4F2]">
                     {category === "all"
-                      ? "Find Nearby Registered Stores"
+                      ? "Nearby Registered Stores"
                       : `${getCategoryLabel(category)} Near You`}
                   </h1>
                   <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD]">
-                    Only active VISROSLOT registered businesses with real service pricing and live slot availability.
+                    Shows only registered VISROSLOT businesses automatically matched to your live GPS location.
                   </p>
                 </div>
 
-                {/* Service / Store Search + Quick Service Dropdown */}
-                <form onSubmit={handleSearchSubmit} className="w-full md:w-[440px] flex flex-wrap sm:flex-nowrap items-center gap-2">
+                {/* Service Search */}
+                <form onSubmit={handleSearchSubmit} className="w-full md:w-[420px] flex flex-wrap sm:flex-nowrap items-center gap-2">
                   <div className="relative flex-1 min-w-[200px]">
                     <Search className="w-4 h-4 text-[#66736A] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
@@ -382,394 +390,367 @@ function DiscoverMarketplaceInner({
                 </form>
               </div>
 
-              {/* Customer Area Selection ("Find Stores in Your Area") */}
+              {/* Automatic Location Bar */}
               <LocationPickerBar
                 location={location}
                 radiusKm={radiusKm}
-                fallbackArea={fallbackArea || null}
-                availableCities={availableCities}
                 onLocationChange={setLocation}
                 onRadiusChange={setRadiusKm}
               />
 
-              {/* Category Strip */}
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                {DISCOVERY_CATEGORIES.map((cat) => {
-                  const active = category === cat.slug;
-                  return (
-                    <button
-                      key={cat.slug}
-                      type="button"
-                      onClick={() => setCategory(cat.slug)}
-                      className={`px-3.5 py-2 rounded-full text-xs font-semibold border whitespace-nowrap transition-colors cursor-pointer ${
-                        active
-                          ? "bg-[#046A38] text-white border-[#046A38]"
-                          : "bg-[#FFFFFF] dark:bg-[#141F1C] text-[#202923] dark:text-[#D5DDD7] border-[#D8DED8] dark:border-[#22322D] hover:border-[#046A38]"
-                      }`}
-                    >
-                      {cat.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Sorting, Price & Eligibility Filters, View Toggle */}
-              <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 border-y border-[#E8EDE9] dark:border-[#22322D]">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1 text-[#66736A] dark:text-[#A6B5AD] mr-1">
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span>Filters:</span>
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => setVerifiedOnly((v) => !v)}
-                    className={`px-3 py-1.5 rounded-lg border font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                      verifiedOnly
-                        ? "bg-[#DDF3E5] dark:bg-[#046A38]/30 border-[#046A38] text-[#046A38] dark:text-[#9EF6B6]"
-                        : "bg-[#FFFFFF] dark:bg-[#141F1C] border-[#D8DED8] dark:border-[#22322D]"
-                    }`}
-                  >
-                    <BadgeCheck className="w-3.5 h-3.5" />
-                    <span>Verified Only</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setAvailableOnly((v) => !v)}
-                    className={`px-3 py-1.5 rounded-lg border font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                      availableOnly
-                        ? "bg-[#DDF3E5] dark:bg-[#046A38]/30 border-[#046A38] text-[#046A38] dark:text-[#9EF6B6]"
-                        : "bg-[#FFFFFF] dark:bg-[#141F1C] border-[#D8DED8] dark:border-[#22322D]"
-                    }`}
-                  >
-                    <CalendarDays className="w-3.5 h-3.5" />
-                    <span>Available Slots</span>
-                  </button>
-
-                  <select
-                    value={maxPrice}
-                    onChange={(e) => setMaxPrice(e.target.value)}
-                    aria-label="Maximum service price"
-                    className="px-3 py-1.5 rounded-lg border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#046A38]"
-                  >
-                    <option value="">Any Price</option>
-                    <option value="299">Under ₹299</option>
-                    <option value="500">Under ₹500</option>
-                    <option value="1000">Under ₹1,000</option>
-                    <option value="2500">Under ₹2,500</option>
-                  </select>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-[#66736A] dark:text-[#A6B5AD]">Sort:</span>
-                    <select
-                      value={sort}
-                      onChange={(e) => setSort(e.target.value as any)}
-                      className="px-3 py-1.5 rounded-lg border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#046A38]"
-                    >
-                      <option value="recommended">Recommended</option>
-                      <option value="nearest">Nearest First</option>
-                      <option value="price_low">Lowest Price</option>
-                      <option value="rating_high">Highest Rated</option>
-                    </select>
+              {/* If GPS is not yet granted, wait cleanly on Allow Location rather than showing faraway stores */}
+              {location.source !== "gps" ? (
+                <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-10 text-center space-y-3">
+                  <div className="w-11 h-11 rounded-2xl bg-[#DDF3E5] dark:bg-[#046A38]/25 text-[#046A38] dark:text-[#9EF6B6] flex items-center justify-center mx-auto border border-[#C6E6D2] dark:border-[#046A38]/40">
+                    <Compass className="w-5 h-5" />
                   </div>
-
-                  <div className="inline-flex rounded-lg border border-[#D8DED8] dark:border-[#22322D] overflow-hidden bg-[#FFFFFF] dark:bg-[#141F1C]">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode("list")}
-                      className={`px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
-                        viewMode === "list" ? "bg-[#046A38] text-white" : "text-[#66736A]"
-                      }`}
-                    >
-                      <List className="w-3.5 h-3.5" />
-                      <span>List</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode("map")}
-                      className={`px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
-                        viewMode === "map" ? "bg-[#046A38] text-white" : "text-[#66736A]"
-                      }`}
-                    >
-                      <MapIcon className="w-3.5 h-3.5" />
-                      <span>Map</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Results */}
-              {loading ? (
-                <div className="py-20 flex flex-col items-center justify-center gap-3 text-sm text-[#66736A]">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#046A38]" />
-                  <span>Checking registered VISROSLOT stores in your area...</span>
-                </div>
-              ) : stores.length === 0 ? (
-                <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-10 text-center space-y-4">
-                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#202923] dark:text-white">
-                    No store available in your area
+                  <h2 className="font-display text-lg font-bold text-[#202923] dark:text-white">
+                    Allow Location Access to Search Stores
                   </h2>
-                  <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD] max-w-lg mx-auto">
-                    {radiusKm !== null && location.source === "none"
-                      ? `Please allow GPS location permission or type your area/city to view stores within ${radiusKm} km.`
-                      : location.source !== "none"
-                      ? `No registered VISROSLOT businesses matching your search are currently within ${
-                          radiusKm ? `${radiusKm} km of ` : ""
-                        }${location.label}.`
-                      : "No registered VISROSLOT businesses matching your search were found."}
-                    {availableCities.length > 0
-                      ? ` Available VISROSLOT cities: ${availableCities.join(", ")}.`
-                      : ""}
+                  <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD] max-w-md mx-auto">
+                    VISROSLOT automatically detects your GPS location so you only see registered stores near you. Click <strong>Allow Location</strong> above when ready.
                   </p>
-                  <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCategory("all");
-                        setSearchInput("");
-                        setActiveQuery("");
-                        setMaxPrice("");
-                        setRadiusKm(null);
-                        setVerifiedOnly(false);
-                        setAvailableOnly(false);
-                        setLocation({ label: "All Locations", lat: null, lng: null, source: "none" });
-                      }}
-                      className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold cursor-pointer"
-                    >
-                      Show All Cities &amp; Reset Filters
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSuggestOpen(true)}
-                      className="px-4 py-2.5 rounded-xl border border-[#046A38]/40 bg-[#DDF3E5]/60 text-[#046A38] dark:text-[#9EF6B6] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <PlusCircle className="w-3.5 h-3.5" />
-                      <span>Suggest a Store</span>
-                    </button>
-                  </div>
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center justify-between text-xs text-[#66736A] dark:text-[#A6B5AD]">
-                    <span>
-                      Showing <strong className="text-[#202923] dark:text-white">{stores.length}</strong> of{" "}
-                      <strong className="text-[#202923] dark:text-white">{totalMatching}</strong> registered VISROSLOT store
-                      {totalMatching === 1 ? "" : "s"}
-                    </span>
+                  {/* Category Strip */}
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                    {DISCOVERY_CATEGORIES.map((cat) => {
+                      const active = category === cat.slug;
+                      return (
+                        <button
+                          key={cat.slug}
+                          type="button"
+                          onClick={() => setCategory(cat.slug)}
+                          className={`px-3.5 py-2 rounded-full text-xs font-semibold border whitespace-nowrap transition-colors cursor-pointer ${
+                            active
+                              ? "bg-[#046A38] text-white border-[#046A38]"
+                              : "bg-[#FFFFFF] dark:bg-[#141F1C] text-[#202923] dark:text-[#D5DDD7] border-[#D8DED8] dark:border-[#22322D] hover:border-[#046A38]"
+                          }`}
+                        >
+                          {cat.label}
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  {viewMode === "map" && (
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                      <div className="lg:col-span-2 rounded-2xl overflow-hidden border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] min-h-[380px] flex flex-col">
-                        {mapTarget && mapTarget.latitude !== null && mapTarget.longitude !== null ? (
-                          <>
-                            <div className="px-4 py-3 border-b border-[#E8EDE9] dark:border-[#22322D] flex items-center justify-between gap-2 text-xs">
-                              <span className="font-semibold truncate">
-                                {mapTarget.name} — {mapTarget.address}
-                              </span>
-                              <a
-                                href={mapTarget.directionsUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[#046A38] font-semibold shrink-0 hover:underline"
-                              >
-                                <span>Open in Google Maps</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            </div>
-                            <iframe
-                              title={`Map preview for ${mapTarget.name}`}
-                              className="w-full flex-1 min-h-[340px] border-0"
-                              loading="lazy"
-                              src={`https://www.openstreetmap.org/export/embed.html?bbox=${
-                                mapTarget.longitude - 0.025
-                              }%2C${mapTarget.latitude - 0.02}%2C${
-                                mapTarget.longitude + 0.025
-                              }%2C${mapTarget.latitude + 0.02}&layer=mapnik&marker=${
-                                mapTarget.latitude
-                              }%2C${mapTarget.longitude}`}
-                            />
-                          </>
-                        ) : (
-                          <div className="p-8 text-center text-xs text-[#66736A] my-auto">
-                            Map preview is shown when stores have exact coordinates. Use Directions links in List view anytime.
-                          </div>
-                        )}
-                      </div>
+                  {/* Sorting, Price & Eligibility Filters, View Toggle */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 border-y border-[#E8EDE9] dark:border-[#22322D]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1 text-[#66736A] dark:text-[#A6B5AD] mr-1">
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        <span>Filters:</span>
+                      </span>
 
-                      <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
-                        {stores.map((s) => (
-                          <div
-                            key={s.id}
-                            onClick={() => {
-                              if (s.latitude !== null && s.longitude !== null) {
-                                setFocusedMapStore(s);
-                              }
-                            }}
-                            className={`p-3.5 rounded-xl border cursor-pointer transition-colors ${
-                              mapTarget?.id === s.id
-                                ? "border-[#046A38] bg-[#DDF3E5]/40 dark:bg-[#046A38]/20"
-                                : "border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C]"
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-sm truncate">{s.name}</span>
-                              <span className="font-mono text-xs font-bold text-[#046A38] dark:text-[#9EF6B6]">
-                                {s.currencySymbol}
-                                {s.matchedService.price}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-[#66736A] dark:text-[#A6B5AD] truncate mt-0.5">
-                              {s.matchedService.name} • {s.address}
-                            </p>
-                            <div className="flex items-center gap-3 mt-2 text-[11px] font-semibold">
-                              <Link href={`/book/${s.slug}`} className="text-[#046A38] hover:underline">
-                                Book Now
-                              </Link>
-                              <a
-                                href={s.directionsUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-[#66736A] hover:underline"
-                              >
-                                Directions
-                              </a>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Store Cards Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    {stores.map((store) => (
-                      <StoreRecommendationCard key={store.id} store={store} />
-                    ))}
-                  </div>
-
-                  {hasMore && (
-                    <div className="pt-4 flex justify-center">
                       <button
                         type="button"
-                        onClick={handleLoadMore}
-                        disabled={loadingMore}
-                        className="px-6 py-3 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 shadow-xs"
+                        onClick={() => setVerifiedOnly((v) => !v)}
+                        className={`px-3 py-1.5 rounded-lg border font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          verifiedOnly
+                            ? "bg-[#DDF3E5] dark:bg-[#046A38]/30 border-[#046A38] text-[#046A38] dark:text-[#9EF6B6]"
+                            : "bg-[#FFFFFF] dark:bg-[#141F1C] border-[#D8DED8] dark:border-[#22322D]"
+                        }`}
                       >
-                        {loadingMore && <Loader2 className="w-4 h-4 animate-spin" />}
-                        <span>{loadingMore ? "Loading more stores..." : "View More Stores"}</span>
+                        <BadgeCheck className="w-3.5 h-3.5" />
+                        <span>Verified Only</span>
                       </button>
-                    </div>
-                  )}
 
-                  {/* Store Price Comparison Section */}
-                  {comparisons.length > 0 && (
-                    <section className="pt-6 space-y-4">
-                      <div>
-                        <h2 className="font-display text-xl font-bold text-[#202923] dark:text-white">
-                          Store Comparison
-                        </h2>
-                        <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD]">
-                          Compare real prices, distance, verification status and ratings across VISROSLOT businesses offering the same service.
-                        </p>
+                      <button
+                        type="button"
+                        onClick={() => setAvailableOnly((v) => !v)}
+                        className={`px-3 py-1.5 rounded-lg border font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          availableOnly
+                            ? "bg-[#DDF3E5] dark:bg-[#046A38]/30 border-[#046A38] text-[#046A38] dark:text-[#9EF6B6]"
+                            : "bg-[#FFFFFF] dark:bg-[#141F1C] border-[#D8DED8] dark:border-[#22322D]"
+                        }`}
+                      >
+                        <CalendarDays className="w-3.5 h-3.5" />
+                        <span>Available Slots</span>
+                      </button>
+
+                      <select
+                        value={maxPrice}
+                        onChange={(e) => setMaxPrice(e.target.value)}
+                        aria-label="Maximum service price"
+                        className="px-3 py-1.5 rounded-lg border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#046A38]"
+                      >
+                        <option value="">Any Price</option>
+                        <option value="299">Under ₹299</option>
+                        <option value="500">Under ₹500</option>
+                        <option value="1000">Under ₹1,000</option>
+                        <option value="2500">Under ₹2,500</option>
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="text-[#66736A] dark:text-[#A6B5AD]">Sort:</span>
+                        <select
+                          value={sort}
+                          onChange={(e) => setSort(e.target.value as any)}
+                          className="px-3 py-1.5 rounded-lg border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] text-xs font-medium focus:outline-none focus:border-[#046A38]"
+                        >
+                          <option value="nearest">Nearest First</option>
+                          <option value="recommended">Recommended</option>
+                          <option value="price_low">Lowest Price</option>
+                          <option value="rating_high">Highest Rated</option>
+                        </select>
                       </div>
 
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        {comparisons.map((grp) => (
-                          <div
-                            key={grp.serviceKey}
-                            className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-5 space-y-3"
-                          >
-                            <h3 className="font-display font-bold text-base text-[#202923] dark:text-white">
-                              {grp.serviceLabel}
-                            </h3>
-                            <div className="divide-y divide-[#E8EDE9] dark:divide-[#22322D]">
-                              {grp.entries.map((entry) => (
-                                <div
-                                  key={entry.businessId}
-                                  className="py-2.5 flex items-center justify-between gap-3 text-xs"
-                                >
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <Link
-                                        href={`/discover/store/${entry.slug}`}
-                                        className="font-semibold text-[#202923] dark:text-white hover:text-[#046A38] truncate"
-                                      >
-                                        {entry.businessName}
-                                      </Link>
-                                      {entry.verified && (
-                                        <BadgeCheck className="w-3.5 h-3.5 text-[#046A38] shrink-0" />
-                                      )}
-                                    </div>
-                                    <div className="text-[11px] text-[#66736A] dark:text-[#A6B5AD] flex items-center gap-2 mt-0.5">
-                                      <span>{entry.serviceName}</span>
-                                      {entry.distanceKm !== null && (
-                                        <span>• {entry.distanceKm.toFixed(1)} km</span>
-                                      )}
-                                      {entry.averageRating !== null && entry.totalReviews > 0 && (
-                                        <span className="inline-flex items-center gap-0.5">
-                                          • <Star className="w-3 h-3 fill-[#046A38] text-[#046A38]" />{" "}
-                                          {entry.averageRating.toFixed(1)} ({entry.totalReviews})
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
+                      <div className="inline-flex rounded-lg border border-[#D8DED8] dark:border-[#22322D] overflow-hidden bg-[#FFFFFF] dark:bg-[#141F1C]">
+                        <button
+                          type="button"
+                          onClick={() => setViewMode("list")}
+                          className={`px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                            viewMode === "list" ? "bg-[#046A38] text-white" : "text-[#66736A]"
+                          }`}
+                        >
+                          <List className="w-3.5 h-3.5" />
+                          <span>List</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode("map")}
+                          className={`px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                            viewMode === "map" ? "bg-[#046A38] text-white" : "text-[#66736A]"
+                          }`}
+                        >
+                          <MapIcon className="w-3.5 h-3.5" />
+                          <span>Map</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
 
-                                  <div className="flex items-center gap-3 shrink-0">
-                                    <span className="font-display text-sm font-bold text-[#046A38] dark:text-[#9EF6B6] tabular-nums">
-                                      {entry.currencySymbol}
-                                      {entry.price.toLocaleString("en-IN")}
-                                    </span>
-                                    <Link
-                                      href={`/book/${entry.slug}`}
-                                      className="px-3 py-1.5 rounded-lg bg-[#046A38] hover:bg-[#034D2B] text-white text-[11px] font-semibold"
-                                    >
-                                      Book Now
-                                    </Link>
-                                  </div>
+                  {/* Results */}
+                  {loading ? (
+                    <div className="py-20 flex flex-col items-center justify-center gap-3 text-sm text-[#66736A]">
+                      <Loader2 className="w-6 h-6 animate-spin text-[#046A38]" />
+                      <span>Searching registered VISROSLOT stores near {location.label}...</span>
+                    </div>
+                  ) : stores.length === 0 ? (
+                    <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-10 text-center space-y-4">
+                      <h2 className="font-display text-lg sm:text-xl font-bold text-[#202923] dark:text-white">
+                        No store available in your area
+                      </h2>
+                      <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD] max-w-lg mx-auto">
+                        No registered VISROSLOT businesses matching your search were found
+                        {radiusKm ? ` within ${radiusKm} km of ` : " near "}
+                        <strong>{location.label}</strong>. Try increasing the distance or clearing filters.
+                      </p>
+                      <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCategory("all");
+                            setSearchInput("");
+                            setActiveQuery("");
+                            setMaxPrice("");
+                            setRadiusKm(null);
+                            setVerifiedOnly(false);
+                            setAvailableOnly(false);
+                          }}
+                          className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Expand Distance &amp; Reset Filters
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between text-xs text-[#66736A] dark:text-[#A6B5AD]">
+                        <span>
+                          Showing <strong className="text-[#202923] dark:text-white">{stores.length}</strong> of{" "}
+                          <strong className="text-[#202923] dark:text-white">{totalMatching}</strong> registered VISROSLOT store
+                          {totalMatching === 1 ? "" : "s"} near {location.label}
+                        </span>
+                      </div>
+
+                      {viewMode === "map" && (
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                          <div className="lg:col-span-2 rounded-2xl overflow-hidden border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] min-h-[380px] flex flex-col">
+                            {mapTarget && mapTarget.latitude !== null && mapTarget.longitude !== null ? (
+                              <>
+                                <div className="px-4 py-3 border-b border-[#E8EDE9] dark:border-[#22322D] flex items-center justify-between gap-2 text-xs">
+                                  <span className="font-semibold truncate">
+                                    {mapTarget.name} — {mapTarget.address}
+                                  </span>
+                                  <a
+                                    href={mapTarget.directionsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-[#046A38] font-semibold shrink-0 hover:underline"
+                                  >
+                                    <span>Open in Google Maps</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
                                 </div>
-                              ))}
-                            </div>
+                                <iframe
+                                  title={`Map preview for ${mapTarget.name}`}
+                                  className="w-full flex-1 min-h-[340px] border-0"
+                                  loading="lazy"
+                                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${
+                                    mapTarget.longitude - 0.025
+                                  }%2C${mapTarget.latitude - 0.02}%2C${
+                                    mapTarget.longitude + 0.025
+                                  }%2C${mapTarget.latitude + 0.02}&layer=mapnik&marker=${
+                                    mapTarget.latitude
+                                  }%2C${mapTarget.longitude}`}
+                                />
+                              </>
+                            ) : (
+                              <div className="p-8 text-center text-xs text-[#66736A] my-auto">
+                                Map preview is shown when stores have coordinates. Use Directions links in List view anytime.
+                              </div>
+                            )}
                           </div>
+
+                          <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+                            {stores.map((s) => (
+                              <div
+                                key={s.id}
+                                onClick={() => {
+                                  if (s.latitude !== null && s.longitude !== null) {
+                                    setFocusedMapStore(s);
+                                  }
+                                }}
+                                className={`p-3.5 rounded-xl border cursor-pointer transition-colors ${
+                                  mapTarget?.id === s.id
+                                    ? "border-[#046A38] bg-[#DDF3E5]/40 dark:bg-[#046A38]/20"
+                                    : "border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C]"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-semibold text-sm truncate">{s.name}</span>
+                                  <span className="font-mono text-xs font-bold text-[#046A38] dark:text-[#9EF6B6]">
+                                    {s.currencySymbol}
+                                    {s.matchedService.price}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-[#66736A] dark:text-[#A6B5AD] truncate mt-0.5">
+                                  {s.matchedService.name} • {s.address}
+                                </p>
+                                <div className="flex items-center gap-3 mt-2 text-[11px] font-semibold">
+                                  <Link href={`/book/${s.slug}`} className="text-[#046A38] hover:underline">
+                                    Book Now
+                                  </Link>
+                                  <a
+                                    href={s.directionsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-[#66736A] hover:underline"
+                                  >
+                                    Directions
+                                  </a>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Store Cards Grid */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        {stores.map((store) => (
+                          <StoreRecommendationCard key={store.id} store={store} />
                         ))}
                       </div>
-                    </section>
+
+                      {hasMore && (
+                        <div className="pt-4 flex justify-center">
+                          <button
+                            type="button"
+                            onClick={handleLoadMore}
+                            disabled={loadingMore}
+                            className="px-6 py-3 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 shadow-xs"
+                          >
+                            {loadingMore && <Loader2 className="w-4 h-4 animate-spin" />}
+                            <span>{loadingMore ? "Loading more stores..." : "View More Stores"}</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Store Price Comparison Section */}
+                      {comparisons.length > 0 && (
+                        <section className="pt-6 space-y-4">
+                          <div>
+                            <h2 className="font-display text-xl font-bold text-[#202923] dark:text-white">
+                              Store Comparison
+                            </h2>
+                            <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD]">
+                              Compare real prices, distance, verification status and ratings across VISROSLOT businesses offering the same service.
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            {comparisons.map((grp) => (
+                              <div
+                                key={grp.serviceKey}
+                                className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-5 space-y-3"
+                              >
+                                <h3 className="font-display font-bold text-base text-[#202923] dark:text-white">
+                                  {grp.serviceLabel}
+                                </h3>
+                                <div className="divide-y divide-[#E8EDE9] dark:divide-[#22322D]">
+                                  {grp.entries.map((entry) => (
+                                    <div
+                                      key={entry.businessId}
+                                      className="py-2.5 flex items-center justify-between gap-3 text-xs"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                          <Link
+                                            href={`/discover/store/${entry.slug}`}
+                                            className="font-semibold text-[#202923] dark:text-white hover:text-[#046A38] truncate"
+                                          >
+                                            {entry.businessName}
+                                          </Link>
+                                          {entry.verified && (
+                                            <BadgeCheck className="w-3.5 h-3.5 text-[#046A38] shrink-0" />
+                                          )}
+                                        </div>
+                                        <div className="text-[11px] text-[#66736A] dark:text-[#A6B5AD] flex items-center gap-2 mt-0.5">
+                                          <span>{entry.serviceName}</span>
+                                          {entry.distanceKm !== null && (
+                                            <span>• {entry.distanceKm.toFixed(1)} km</span>
+                                          )}
+                                          {entry.averageRating !== null && entry.totalReviews > 0 && (
+                                            <span className="inline-flex items-center gap-0.5">
+                                              • <Star className="w-3 h-3 fill-[#046A38] text-[#046A38]" />{" "}
+                                              {entry.averageRating.toFixed(1)} ({entry.totalReviews})
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      <div className="flex items-center gap-3 shrink-0">
+                                        <span className="font-display text-sm font-bold text-[#046A38] dark:text-[#9EF6B6] tabular-nums">
+                                          {entry.currencySymbol}
+                                          {entry.price.toLocaleString("en-IN")}
+                                        </span>
+                                        <Link
+                                          href={`/book/${entry.slug}`}
+                                          className="px-3 py-1.5 rounded-lg bg-[#046A38] hover:bg-[#034D2B] text-white text-[11px] font-semibold"
+                                        >
+                                          Book Now
+                                        </Link>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </section>
+                      )}
+                    </>
                   )}
                 </>
               )}
-
-              {/* Suggest a Store CTA */}
-              <section className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div className="space-y-1">
-                  <h2 className="font-display text-base sm:text-lg font-bold text-[#202923] dark:text-white">
-                    Can&apos;t Find Your Favourite Store?
-                  </h2>
-                  <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD]">
-                    Suggest a local business and our team will review and invite them onto VISROSLOT.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSuggestOpen(true)}
-                  className="px-5 py-2.5 rounded-xl border border-[#046A38]/40 bg-[#DDF3E5]/60 dark:bg-[#046A38]/20 hover:bg-[#DDF3E5] text-[#046A38] dark:text-[#9EF6B6] text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  <span>Suggest a Store</span>
-                </button>
-              </section>
             </>
           )}
         </div>
       </main>
-
-      <SuggestStoreModal
-        open={suggestOpen}
-        defaultArea={location.area || location.city || ""}
-        onClose={() => setSuggestOpen(false)}
-      />
 
       <Footer />
     </div>

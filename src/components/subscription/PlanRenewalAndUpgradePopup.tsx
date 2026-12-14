@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Crown, Clock, Sparkles, X, ArrowRight, AlertTriangle } from "lucide-react";
+import { Crown, Clock, X, ArrowRight, AlertTriangle } from "lucide-react";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
 
 type PopupMode = null | "TRIAL_RENEW" | "STARTER_300_UPGRADE";
@@ -182,7 +182,6 @@ export function PlanRenewalAndUpgradePopup() {
           </div>
           <div>
             <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#046A38] dark:text-[#C6A15B]">
-              <Sparkles className="w-3 h-3" />
               Day 8 · AutoPay Off · Renew Required
             </span>
             <h3 className="font-display text-xl font-bold text-[#161B18] dark:text-white">

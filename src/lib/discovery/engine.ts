@@ -229,6 +229,115 @@ function addressMatchesArea(fullAddrLower: string, areaQuery: string): boolean {
   return false;
 }
 
+const NON_LOCATION_STOPWORDS = new Set([
+  "in",
+  "at",
+  "near",
+  "for",
+  "and",
+  "the",
+  "from",
+  "with",
+  "road",
+  "street",
+  "main",
+  "plot",
+  "shop",
+  "opp",
+  "service",
+  "services",
+  "store",
+  "stores",
+  "booking",
+  "appointment",
+  "salon",
+  "hair",
+  "haircut",
+  "haircuts",
+  "barber",
+  "barbershop",
+  "beard",
+  "shave",
+  "trim",
+  "grooming",
+  "spa",
+  "massage",
+  "wellness",
+  "beauty",
+  "facial",
+  "makeup",
+  "nail",
+  "skin",
+  "bridal",
+  "dental",
+  "dentist",
+  "teeth",
+  "cleaning",
+  "clinic",
+  "doctor",
+  "medical",
+  "physio",
+  "consultation",
+  "health",
+  "fitness",
+  "gym",
+  "yoga",
+  "pilates",
+  "trainer",
+  "workout",
+  "consulting",
+  "advisory",
+  "legal",
+  "tax",
+  "finance",
+  "tutor",
+  "coaching",
+  "tuition",
+  "classes",
+  "mentoring",
+]);
+
+function businessMatchesSearchBarLocation(
+  b: Record<string, any>,
+  searchQuery: string
+): boolean {
+  const q = String(searchQuery || "").trim().toLowerCase();
+  if (q.length < 2) return false;
+
+  const pinField = String(b.postal_code || b.pincode || "").trim().toLowerCase();
+  const structLoc = [b.address, b.area, b.city, b.district, b.state, pinField]
+    .map((x) => String(x || "").trim().toLowerCase())
+    .filter(Boolean)
+    .join(" ");
+  if (!structLoc) return false;
+
+  // 6-digit Indian PIN code anywhere in the search query enables All-India PIN match
+  const pinMatch = q.match(/\b(\d{6})\b/);
+  if (pinMatch) {
+    const pin = pinMatch[1];
+    return pinField === pin || structLoc.includes(pin);
+  }
+
+  // Non-service location words (area, city, district, state, street locality) enable All-India area match
+  const cleanedTokens = q
+    .replace(/[^a-z0-9\s]+/g, " ")
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 3 && !NON_LOCATION_STOPWORDS.has(t));
+
+  if (cleanedTokens.length === 0) return false;
+
+  const locWords = structLoc
+    .replace(/[^a-z0-9\s]+/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 3);
+  const compactLoc = structLoc.replace(/[^a-z0-9]+/g, "");
+
+  return cleanedTokens.some(
+    (tok) => locWords.some((lw) => lw === tok || (tok.length >= 4 && lw.includes(tok))) || (tok.length >= 5 && compactLoc.includes(tok))
+  );
+}
+
 export async function queryEligibleStores(
   params: DiscoveryQueryParams
 ): Promise<DiscoveryQueryResult> {
@@ -405,6 +514,7 @@ export async function queryEligibleStores(
     card: DiscoveryStoreCardItem;
     exactServiceMatch: boolean;
     matchesCity: boolean;
+    matchedBySearchLocation: boolean;
   }
 
   const candidates: CandidateRecord[] = [];
@@ -467,12 +577,15 @@ export async function queryEligibleStores(
         : fullAddrLower.includes(stateQuery)
       : false;
 
+    const matchedBySearchLocation =
+      !params.requireCoordinates && Boolean(searchQuery) && businessMatchesSearchBarLocation(b, searchQuery);
+
     const coordCheck = assessStoreCoordinateIntegrity(b);
     const coords = coordCheck.coords;
     const coordinatesVerified = coordCheck.coordinatesVerified;
 
-    // Strict same-state boundary on /discover: never show other-state stores
-    if (!params.requireCoordinates && stateQuery) {
+    // Strict same-state boundary on /discover unless customer searched a PIN/area in the search bar
+    if (!params.requireCoordinates && stateQuery && !matchedBySearchLocation) {
       if (bizStateLower) {
         if (!matchesState) continue;
       } else if (!matchesPostal && !matchesCity) {
@@ -482,8 +595,8 @@ export async function queryEligibleStores(
       }
     }
 
-    // Require confirmed location coordinates for strict radius searches; allow exact PIN match when owner GPS is not required
-    if (radiusKm !== null) {
+    // Require confirmed location coordinates for strict radius searches; allow exact PIN/search-bar area match
+    if (radiusKm !== null && !matchedBySearchLocation) {
       if (params.requireCoordinates || !hasCustomerCoords) {
         if (!coords || !coordinatesVerified || !hasCustomerCoords) continue;
       } else if (!coords || !coordinatesVerified) {
@@ -500,12 +613,12 @@ export async function queryEligibleStores(
     if (hasCustomerCoords && refLat !== null && refLng !== null) {
       if (!coords || !coordinatesVerified) {
         distanceKm = null;
-        distanceUnavailableReason = matchesPostal
-          ? "Same PIN area — exact distance unavailable"
+        distanceUnavailableReason = matchesPostal || matchedBySearchLocation
+          ? "Area/PIN match — exact distance unavailable"
           : "Distance unavailable — store location unconfirmed";
       } else {
         distanceKm = haversineDistanceKm(refLat, refLng, coords.latitude, coords.longitude);
-        if (radiusKm !== null && distanceKm > radiusKm && !(!params.requireCoordinates && matchesPostal && distanceKm <= 15)) {
+        if (radiusKm !== null && !matchedBySearchLocation && distanceKm > radiusKm && !(!params.requireCoordinates && matchesPostal && distanceKm <= 15)) {
           continue;
         }
       }
@@ -526,7 +639,6 @@ export async function queryEligibleStores(
     const hasLocalityTarget = Boolean(postalQuery || areaQuery || cityQuery || districtQuery || stateQuery);
     let isOutsideSelectedLocality = false;
     if (hasLocalityTarget) {
-      // Same area or same PIN code AND not unreasonably far away (if coords exist, must not be far out-of-metro)
       const notFarAway = distanceKm === null || distanceKm <= 25;
       const exactLocalityMatch = Boolean(
         notFarAway &&
@@ -536,7 +648,9 @@ export async function queryEligibleStores(
       );
 
       if (!exactLocalityMatch) {
-        if (hasCustomerCoords && distanceKm !== null) {
+        if (matchedBySearchLocation) {
+          isOutsideSelectedLocality = true;
+        } else if (hasCustomerCoords && distanceKm !== null) {
           isOutsideSelectedLocality = true;
         } else if ((cityQuery && matchesCity) || (districtQuery && matchesDistrict) || (stateQuery && matchesState && distanceKm === null && !postalQuery)) {
           isOutsideSelectedLocality = true;
@@ -560,7 +674,15 @@ export async function queryEligibleStores(
       ]
         .join(" ")
         .toLowerCase();
-      if (!searchable.includes(searchQuery)) continue;
+      const queryTokens = searchQuery
+        .replace(/[^a-z0-9\s]+/g, " ")
+        .split(/\s+/)
+        .filter((t) => t.length >= 2 && !["in", "at", "near", "the", "for", "and"].includes(t));
+      if (queryTokens.length > 0) {
+        if (!queryTokens.every((tok) => searchable.includes(tok))) continue;
+      } else if (!searchable.includes(searchQuery)) {
+        continue;
+      }
     }
 
     const { verificationStatus, publicProfileStatus } = resolveStatuses(b);
@@ -602,6 +724,7 @@ export async function queryEligibleStores(
       rawBiz: b,
       exactServiceMatch,
       matchesCity,
+      matchedBySearchLocation,
       card: {
         id: b.id,
         name: String(b.name).trim(),
@@ -711,9 +834,13 @@ export async function queryEligibleStores(
     return scoreB - scoreA;
   });
 
-  // Progressive Indian area & radius tiers (strictly within local area / same state — never nationwide):
-  // 1) Within 3 km (or exact Area/PIN) -> 2) Within 5 km -> 3) Within 10 km -> 4) Within 25 km / Same City -> 5) Empty
+  // Progressive Indian area & radius tiers (strictly within local area / same state — All-India unlocked only when search bar matches PIN/area):
   let effectiveCandidates = (() => {
+    const searchLocMatches = candidates.filter((c) => c.matchedBySearchLocation);
+    if (searchLocMatches.length > 0) {
+      return searchLocMatches;
+    }
+
     if (params.autoExpand && radiusKm === null && (hasCustomerCoords || postalQuery || areaQuery || cityQuery || districtQuery)) {
       const within3 = candidates.filter(
         (c) =>

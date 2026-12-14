@@ -148,7 +148,8 @@ function DiscoverMarketplaceInner({
       if (category && category !== "all") sp.set("category", category);
       if (activeQuery.trim()) {
         sp.set("q", activeQuery.trim());
-        sp.set("service", activeQuery.trim());
+      } else if (initialServiceParam) {
+        sp.set("service", initialServiceParam);
       }
       if (location.postalCode) sp.set("postalCode", location.postalCode);
       if (location.area) sp.set("area", location.area);
@@ -482,7 +483,7 @@ function DiscoverMarketplaceInner({
                         type="text"
                         value={searchInput}
                         onChange={(e) => setSearchInput(e.target.value)}
-                        placeholder="Which service or store? (e.g. Haircut)"
+                        placeholder="Search service, or All-India area / PIN code..."
                         className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] focus:outline-none focus:border-[#046A38]"
                       />
                     </div>

@@ -630,15 +630,9 @@ export function LocationPickerBar({
   const activeAreaOverride = !activePinOverride ? searchedAreaLabel || null : null;
   const locationChips = hasSelectedLocation
     ? activePinOverride
-      ? [
-          { label: "PIN Code", value: activePinOverride },
-          { label: "Scope", value: "All India" },
-        ]
+      ? [{ label: "PIN Code", value: activePinOverride }]
       : activeAreaOverride
-      ? [
-          { label: "Area / City", value: activeAreaOverride },
-          { label: "Scope", value: "All India" },
-        ]
+      ? [{ label: "Area / City", value: activeAreaOverride }]
       : [
           location.postalCode ? { label: "PIN Code", value: location.postalCode } : null,
           location.area ? { label: "Area", value: location.area } : null,

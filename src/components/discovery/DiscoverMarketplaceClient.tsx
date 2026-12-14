@@ -6,9 +6,7 @@ import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   BadgeCheck,
-  Bell,
   CalendarDays,
-  CheckCircle2,
   ExternalLink,
   List,
   Loader2,
@@ -77,12 +75,6 @@ function DiscoverMarketplaceInner({
   const [geoDetecting, setGeoDetecting] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const lastFetchedAtRef = useRef<number>(0);
-  const [areaAlertSubscribed, setAreaAlertSubscribed] = useState(false);
-  const [areaAlertSaving, setAreaAlertSaving] = useState(false);
-  const [areaAlertMsg, setAreaAlertMsg] = useState<string | null>(null);
-  const [newAreaStores, setNewAreaStores] = useState<
-    Array<{ id: string; name: string; slug: string; category: string; city: string; postalCode: string | null }>
-  >([]);
   const [focusedMapStore, setFocusedMapStore] = useState<DiscoveryStoreCardItem | null>(null);
 
   // Preserve service / category context seamlessly from original booking link
@@ -282,69 +274,6 @@ function DiscoverMarketplaceInner({
     };
   }, [authStatus, location.source]);
 
-  // Check customer's saved area alert & any newly registered stores in their area
-  useEffect(() => {
-    if (authStatus !== "authenticated") return;
-    let active = true;
-    authFetch("/api/discover/area-alerts", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!active || !d) return;
-        setAreaAlertSubscribed(Boolean(d.subscribed));
-        if (Array.isArray(d.newStoresMatched)) {
-          setNewAreaStores(d.newStoresMatched);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [authStatus, refreshNonce]);
-
-  const handleToggleAreaAlert = async () => {
-    if (areaAlertSaving || authStatus !== "authenticated") return;
-    setAreaAlertSaving(true);
-    setAreaAlertMsg(null);
-    try {
-      if (areaAlertSubscribed) {
-        const res = await authFetch("/api/discover/area-alerts", { method: "DELETE" });
-        if (res.ok) {
-          setAreaAlertSubscribed(false);
-          setNewAreaStores([]);
-          setAreaAlertMsg("New-store area alert turned off.");
-        }
-      } else {
-        const res = await authFetch("/api/discover/area-alerts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            postalCode: searchedPinCode || location.postalCode || "",
-            area: searchedPinCode ? "" : location.area || "",
-            city: searchedPinCode ? "" : location.city || "",
-            state: searchedPinCode ? "" : location.state || "",
-            category,
-            service: activeQuery.trim() || initialServiceParam || "",
-          }),
-        });
-        if (res.ok) {
-          const watchTargetLabel = searchedPinCode
-            ? `PIN ${searchedPinCode}`
-            : location.postalCode
-            ? `PIN ${location.postalCode}`
-            : location.city || location.area || "your area";
-          setAreaAlertSubscribed(true);
-          setAreaAlertMsg(
-            `Subscribed! You'll see full store details automatically as soon as businesses register near ${watchTargetLabel}.`
-          );
-        }
-      }
-    } catch {
-      setAreaAlertMsg("Could not update area alert right now. Please try again.");
-    } finally {
-      setAreaAlertSaving(false);
-    }
-  };
-
   const handleLoadMore = async () => {
     if (
       loadingMore ||
@@ -420,12 +349,6 @@ function DiscoverMarketplaceInner({
       : location.city && location.state
       ? `${location.city}, ${location.state}`
       : location.label;
-
-  const targetDisplayPinOrArea = searchedPinCode
-    ? `PIN ${searchedPinCode}`
-    : location.postalCode
-    ? `PIN ${location.postalCode}`
-    : location.city || "your area";
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0E1513] text-[#202923] dark:text-[#F2F4F2] flex flex-col">
@@ -710,31 +633,6 @@ function DiscoverMarketplaceInner({
                     </div>
                   </div>
 
-                  {/* Newly registered stores notification banner (when subscribed to area updates) */}
-                  {newAreaStores.length > 0 && (
-                    <div className="p-4 rounded-2xl bg-[#DDF3E5]/60 dark:bg-[#046A38]/20 border border-[#C6E6D2] dark:border-[#046A38]/40 space-y-2">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#046A38] dark:text-[#9EF6B6]">
-                        <Bell className="w-4 h-4 shrink-0" />
-                        <span>New VISROSLOT store{newAreaStores.length === 1 ? "" : "s"} registered in your area:</span>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {newAreaStores.map((ns) => (
-                          <Link
-                            key={ns.id}
-                            href={`/book/${ns.slug}`}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] text-xs font-semibold text-[#202923] dark:text-white hover:border-[#046A38]"
-                          >
-                            <span>{ns.name}</span>
-                            <span className="text-[#66736A] font-normal">
-                              ({ns.category}{ns.postalCode ? ` · ${ns.postalCode}` : ""})
-                            </span>
-                            <ExternalLink className="w-3 h-3 text-[#046A38]" />
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
                   {/* Results */}
                   {loading ? (
                     <div className="py-20 flex flex-col items-center justify-center gap-3 text-sm text-[#66736A]">
@@ -768,29 +666,6 @@ function DiscoverMarketplaceInner({
                       <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
                         <button
                           type="button"
-                          onClick={handleToggleAreaAlert}
-                          disabled={areaAlertSaving || (!searchedPinCode && (location.addressLoading || (!location.postalCode && !location.city && !location.area)))}
-                          className={`px-4 py-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 ${
-                            areaAlertSubscribed
-                              ? "bg-[#DDF3E5] dark:bg-[#046A38]/25 text-[#046A38] dark:text-[#9EF6B6] border-[#C6E6D2] dark:border-[#046A38]/40"
-                              : "bg-[#FFFFFF] dark:bg-[#141F1C] text-[#046A38] dark:text-[#9EF6B6] border-[#046A38] hover:bg-[#F8FAF8]"
-                          }`}
-                        >
-                          {areaAlertSaving ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : areaAlertSubscribed ? (
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                          ) : (
-                            <Bell className="w-3.5 h-3.5" />
-                          )}
-                          <span>
-                            {areaAlertSubscribed
-                              ? `Watching ${targetDisplayPinOrArea} for new stores`
-                              : `Notify Me When Stores Join ${searchedPinCode ? `PIN ${searchedPinCode}` : location.postalCode ? `PIN ${location.postalCode}` : location.city || "Near Me"}`}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
                           onClick={() => {
                             setCategory("all");
                             setSearchInput("");
@@ -805,11 +680,6 @@ function DiscoverMarketplaceInner({
                           Reset Filters
                         </button>
                       </div>
-                      {areaAlertMsg && (
-                        <p className="text-xs text-[#046A38] dark:text-[#9EF6B6] font-medium pt-1">
-                          {areaAlertMsg}
-                        </p>
-                      )}
                     </div>
                   ) : (
                     <>
@@ -829,89 +699,41 @@ function DiscoverMarketplaceInner({
                       </div>
 
                       {viewMode === "map" && (
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                          <div className="lg:col-span-2 rounded-2xl overflow-hidden border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] min-h-[380px] flex flex-col">
-                            {mapTarget && mapTarget.latitude !== null && mapTarget.longitude !== null ? (
-                              <>
-                                <div className="px-4 py-3 border-b border-[#E8EDE9] dark:border-[#22322D] flex items-center justify-between gap-2 text-xs">
-                                  <span className="font-semibold truncate">
-                                    {mapTarget.name} — {mapTarget.address}
-                                  </span>
-                                  <a
-                                    href={mapTarget.directionsUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-[#046A38] font-semibold shrink-0 hover:underline"
-                                  >
-                                    <span>Open in Google Maps</span>
-                                    <ExternalLink className="w-3 h-3" />
-                                  </a>
-                                </div>
-                                <iframe
-                                  title={`Map preview for ${mapTarget.name}`}
-                                  className="w-full flex-1 min-h-[340px] border-0"
-                                  loading="lazy"
-                                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${
-                                    mapTarget.longitude - 0.025
-                                  }%2C${mapTarget.latitude - 0.02}%2C${
-                                    mapTarget.longitude + 0.025
-                                  }%2C${mapTarget.latitude + 0.02}&layer=mapnik&marker=${
-                                    mapTarget.latitude
-                                  }%2C${mapTarget.longitude}`}
-                                />
-                              </>
-                            ) : (
-                              <div className="p-8 text-center text-xs text-[#66736A] my-auto">
-                                Map preview is shown when stores have coordinates. Use Directions links in List view anytime.
+                        <div className="rounded-2xl overflow-hidden border border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C] min-h-[380px] flex flex-col">
+                          {mapTarget && mapTarget.latitude !== null && mapTarget.longitude !== null ? (
+                            <>
+                              <div className="px-4 py-3 border-b border-[#E8EDE9] dark:border-[#22322D] flex items-center justify-between gap-2 text-xs">
+                                <span className="font-semibold truncate">
+                                  {mapTarget.name} — {mapTarget.address}
+                                </span>
+                                <a
+                                  href={mapTarget.directionsUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[#046A38] font-semibold shrink-0 hover:underline"
+                                >
+                                  <span>Open in Google Maps</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
                               </div>
-                            )}
-                          </div>
-
-                          <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
-                            {stores.map((s) => (
-                              <div
-                                key={s.id}
-                                onClick={() => {
-                                  if (s.latitude !== null && s.longitude !== null) {
-                                    setFocusedMapStore(s);
-                                  }
-                                }}
-                                className={`p-3.5 rounded-xl border cursor-pointer transition-colors ${
-                                  mapTarget?.id === s.id
-                                    ? "border-[#046A38] bg-[#DDF3E5]/40 dark:bg-[#046A38]/20"
-                                    : "border-[#D8DED8] dark:border-[#22322D] bg-[#FFFFFF] dark:bg-[#141F1C]"
-                                }`}
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-semibold text-sm truncate">{s.name}</span>
-                                  {s.services.length > 0 && s.matchedService.price >= 0 ? (
-                                    <span className="font-mono text-xs font-bold text-[#046A38] dark:text-[#9EF6B6]">
-                                      {s.currencySymbol}
-                                      {s.matchedService.price}
-                                    </span>
-                                  ) : (
-                                    <span className="font-mono text-[10px] text-[#66736A]">New</span>
-                                  )}
-                                </div>
-                                <p className="text-[11px] text-[#66736A] dark:text-[#A6B5AD] truncate mt-0.5">
-                                  {s.matchedService.name} • {s.address}
-                                </p>
-                                <div className="flex items-center gap-3 mt-2 text-[11px] font-semibold">
-                                  <Link href={`/book/${s.slug}`} className="text-[#046A38] hover:underline">
-                                    Book Now
-                                  </Link>
-                                  <a
-                                    href={s.directionsUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-[#66736A] hover:underline"
-                                  >
-                                    Directions
-                                  </a>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
+                              <iframe
+                                title={`Map preview for ${mapTarget.name}`}
+                                className="w-full flex-1 min-h-[340px] border-0"
+                                loading="lazy"
+                                src={`https://www.openstreetmap.org/export/embed.html?bbox=${
+                                  mapTarget.longitude - 0.025
+                                }%2C${mapTarget.latitude - 0.02}%2C${
+                                  mapTarget.longitude + 0.025
+                                }%2C${mapTarget.latitude + 0.02}&layer=mapnik&marker=${
+                                  mapTarget.latitude
+                                }%2C${mapTarget.longitude}`}
+                              />
+                            </>
+                          ) : (
+                            <div className="p-8 text-center text-xs text-[#66736A] my-auto">
+                              Map preview is shown when stores have coordinates. Use Directions links in List view anytime.
+                            </div>
+                          )}
                         </div>
                       )}
 

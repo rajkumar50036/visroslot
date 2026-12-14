@@ -20,7 +20,7 @@ import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { authFetch, syncServerSessionCookie } from "@/lib/auth/clientAuthFetch";
-import { DISCOVERY_CATEGORIES, getCategoryLabel } from "@/lib/discovery/geo";
+import { DISCOVERY_CATEGORIES, getCategoryLabel, normalizeCategorySlug } from "@/lib/discovery/geo";
 import {
   DiscoveryPriceComparisonGroup,
   DiscoveryStoreCardItem,
@@ -82,12 +82,17 @@ function DiscoverMarketplaceInner({
       setActiveQuery(initialServiceParam);
     }
     if (initialCategory === "all" && paramCategory) {
-      const matchedCat = DISCOVERY_CATEGORIES.find(
-        (c) =>
-          c.slug === paramCategory.toLowerCase() ||
-          c.label.toLowerCase().includes(paramCategory.toLowerCase())
-      );
-      if (matchedCat) setCategory(matchedCat.slug);
+      const normalized = normalizeCategorySlug(paramCategory);
+      if (normalized && normalized !== "all") {
+        setCategory(normalized);
+      } else {
+        const matchedCat = DISCOVERY_CATEGORIES.find(
+          (c) =>
+            c.slug === paramCategory.toLowerCase() ||
+            c.label.toLowerCase().includes(paramCategory.toLowerCase())
+        );
+        if (matchedCat) setCategory(matchedCat.slug);
+      }
     }
   }, [initialServiceParam, initialCategory, paramCategory]);
 

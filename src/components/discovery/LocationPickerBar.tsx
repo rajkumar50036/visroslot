@@ -538,9 +538,9 @@ export function LocationPickerBar({
       case "permission_denied":
         return {
           codeLabel: "Code 1 — Permission denied",
-          heading: "Location permission is blocked",
+          heading: "Location access is required",
           description:
-            "Location permission is blocked. Allow location access for VISROSLOT in your browser settings.",
+            "Location access is required to discover stores near you. Please allow location access and try again.",
           showWindowsSteps: false,
         };
       case "windows_unavailable":
@@ -550,30 +550,31 @@ export function LocationPickerBar({
             diagnostics.errorCode === 1
               ? "Code 1 — System location disabled"
               : "Code 2 — Position unavailable",
-          heading: "Device location unavailable",
+          heading: "Unable to detect your location",
           description:
-            "Your device could not detect your current location. Check Windows location services and try again.",
+            "Unable to detect your current location. Please check your device location settings and try again.",
           showWindowsSteps: true,
         };
       case "timeout":
         return {
           codeLabel: "Code 3 — Request timed out",
           heading: "Location detection timed out",
-          description: "Location detection is taking longer than expected. Please try again.",
+          description: "Location detection is taking longer than expected. Try again.",
           showWindowsSteps: false,
         };
       case "not_now":
         return {
           codeLabel: null,
-          heading: "Location is required for nearby stores",
-          description: "Turn on location access to discover businesses near you.",
+          heading: "Location access is required",
+          description:
+            "Location access is required to discover stores near you. Please allow location access and try again.",
           showWindowsSteps: false,
         };
       default:
         return {
           codeLabel: diagnostics.errorCode ? `Code ${diagnostics.errorCode}` : "Unknown error",
           heading: "Unable to detect location",
-          description: "We couldn't detect your location. Please try again.",
+          description: "Unable to detect your current location. Please check your device location settings and try again.",
           showWindowsSteps: false,
         };
     }

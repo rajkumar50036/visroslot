@@ -1343,6 +1343,22 @@ export default function SettingsPage() {
 
                 <div>
                   <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
+                    Landmark (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Near Metro Station / Temple / Mall"
+                    value={locForm.landmark}
+                    onChange={(e) => {
+                      setResolvedLocationPreview(null);
+                      setLocForm({ ...locForm, landmark: e.target.value, latitude: "", longitude: "" });
+                    }}
+                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 rounded-xl"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-700 dark:text-slate-300 font-bold mb-1">
                     Postal Code / PIN
                   </label>
                   <input

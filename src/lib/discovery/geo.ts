@@ -636,3 +636,381 @@ export function buildDirectionsUrlForBusiness(business: Record<string, any>): st
     formatted || undefined
   );
 }
+
+export interface PlaceCandidateSuggestion {
+  placeId: string;
+  provider: "photon" | "nominatim" | "cache";
+  name: string;
+  street?: string;
+  area?: string;
+  landmark?: string;
+  postalCode?: string;
+  city?: string;
+  district?: string;
+  state?: string;
+  country?: string;
+  formattedAddress: string;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+const PLACE_SEARCH_CACHE_KEY = "__visroslot_place_search_cache_v1__";
+
+function getPlaceSearchCache(): Map<string, { expiresAt: number; value: PlaceCandidateSuggestion[] }> {
+  const g = globalThis as any;
+  if (!g[PLACE_SEARCH_CACHE_KEY]) {
+    g[PLACE_SEARCH_CACHE_KEY] = new Map<string, { expiresAt: number; value: PlaceCandidateSuggestion[] }>();
+  }
+  return g[PLACE_SEARCH_CACHE_KEY];
+}
+
+function buildFormattedSuggestionAddress(parts: Array<string | undefined>): string {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of parts) {
+    const clean = cleanAddrStr(raw);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out.join(", ");
+}
+
+function mapPhotonFeature(feature: any, index: number): PlaceCandidateSuggestion | null {
+  const props = feature?.properties;
+  const coords = feature?.geometry?.coordinates;
+  if (!props || !Array.isArray(coords) || coords.length < 2) return null;
+  const lng = Number(coords[0]);
+  const lat = Number(coords[1]);
+  if (!isValidCoordinatePair(lat, lng)) return null;
+
+  const street = cleanAddrStr(
+    [props.housenumber, props.street].filter(Boolean).join(" ") || props.street
+  );
+  const area = cleanAddrStr(props.district || props.locality || props.suburb);
+  const city = cleanAddrStr(props.city || props.town || props.village);
+  const district = cleanAddrStr(props.county);
+  const state = cleanAddrStr(props.state);
+  const postalCode = cleanAddrStr(props.postcode);
+  const country = cleanAddrStr(props.country) || "India";
+  const name = cleanAddrStr(props.name) || street || area || city || "Location";
+
+  const formattedAddress = buildFormattedSuggestionAddress([
+    name,
+    street,
+    area,
+    city,
+    district && district.toLowerCase() !== city?.toLowerCase() ? district : undefined,
+    state,
+    postalCode,
+    country,
+  ]);
+
+  return {
+    placeId: `ph:${props.osm_type || "n"}:${props.osm_id || index}:${lat.toFixed(5)},${lng.toFixed(5)}`,
+    provider: "photon",
+    name,
+    ...(street ? { street } : {}),
+    ...(area ? { area } : {}),
+    ...(postalCode ? { postalCode } : {}),
+    ...(city ? { city } : {}),
+    ...(district ? { district } : {}),
+    ...(state ? { state } : {}),
+    country,
+    formattedAddress,
+    latitude: lat,
+    longitude: lng,
+  };
+}
+
+function mapNominatimPlace(item: any, index: number): PlaceCandidateSuggestion | null {
+  const lat = parseFloat(item?.lat);
+  const lng = parseFloat(item?.lon);
+  if (!isValidCoordinatePair(lat, lng)) return null;
+  const addr = item?.address || {};
+
+  const street = cleanAddrStr(
+    [addr.house_number, addr.road].filter(Boolean).join(" ") || addr.road
+  );
+  const area = cleanAddrStr(
+    addr.suburb || addr.neighbourhood || addr.quarter || addr.residential || addr.locality || addr.hamlet
+  );
+  const city = cleanAddrStr(addr.city || addr.town || addr.village || addr.municipality);
+  const district = cleanAddrStr(addr.state_district || addr.county);
+  const state = cleanAddrStr(addr.state);
+  const postalCode = cleanAddrStr(addr.postcode);
+  const country = cleanAddrStr(addr.country) || "India";
+  const buildingName = cleanAddrStr(item?.name || addr.building || addr.amenity || addr.shop);
+  const name = buildingName || street || area || city || cleanAddrStr(item?.display_name?.split(",")?.[0]) || "Location";
+
+  const formattedAddress = buildFormattedSuggestionAddress([
+    name,
+    street,
+    area,
+    city,
+    district && district.toLowerCase() !== city?.toLowerCase() ? district : undefined,
+    state,
+    postalCode,
+    country,
+  ]);
+
+  return {
+    placeId: `nom:${item?.place_id || index}:${lat.toFixed(5)},${lng.toFixed(5)}`,
+    provider: "nominatim",
+    name,
+    ...(street ? { street } : {}),
+    ...(area ? { area } : {}),
+    ...(postalCode ? { postalCode } : {}),
+    ...(city ? { city } : {}),
+    ...(district ? { district } : {}),
+    ...(state ? { state } : {}),
+    country,
+    formattedAddress,
+    latitude: lat,
+    longitude: lng,
+  };
+}
+
+function deduplicatePlaceSuggestions(items: PlaceCandidateSuggestion[]): PlaceCandidateSuggestion[] {
+  const seen = new Set<string>();
+  const out: PlaceCandidateSuggestion[] = [];
+  for (const item of items) {
+    const coordBucket =
+      item.latitude !== null && item.longitude !== null
+        ? `${item.latitude.toFixed(3)},${item.longitude.toFixed(3)}`
+        : "noc";
+    const key = `${item.name.toLowerCase()}|${(item.postalCode || item.city || "").toLowerCase()}|${coordBucket}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+async function queryPhotonPlaces(query: string, limit = 8): Promise<PlaceCandidateSuggestion[]> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    // Scope search gently with India bounding box without excluding all-India matches
+    const res = await fetch(
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=${limit}&bbox=68.1,6.5,97.4,35.6`,
+      {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": NOMINATIM_USER_AGENT,
+        },
+        signal: controller.signal,
+      }
+    );
+    if (!res.ok) return [];
+    const json = await res.json().catch(() => null);
+    const features = Array.isArray(json?.features) ? json.features : [];
+    return features
+      .map((f: any, idx: number) => mapPhotonFeature(f, idx))
+      .filter((x: PlaceCandidateSuggestion | null): x is PlaceCandidateSuggestion => Boolean(x));
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function queryNominatimPlaces(
+  query: string,
+  options?: { postalCode?: string; countryCode?: string; limit?: number }
+): Promise<PlaceCandidateSuggestion[]> {
+  const limit = options?.limit ?? 8;
+  const cc = options?.countryCode ?? "in";
+  try {
+    return await scheduleNominatimRequest(async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      try {
+        const params = new URLSearchParams({
+          format: "jsonv2",
+          addressdetails: "1",
+          limit: String(limit),
+          ...(cc ? { countrycodes: cc } : {}),
+        });
+        if (options?.postalCode) {
+          params.set("postalcode", options.postalCode);
+        } else {
+          params.set("q", query);
+        }
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?${params.toString()}`,
+          {
+            headers: {
+              Accept: "application/json",
+              "User-Agent": NOMINATIM_USER_AGENT,
+            },
+            signal: controller.signal,
+          }
+        );
+        if (!res.ok) return [];
+        const list = await res.json().catch(() => null);
+        if (!Array.isArray(list)) return [];
+        return list
+          .map((item: any, idx: number) => mapNominatimPlace(item, idx))
+          .filter((x: PlaceCandidateSuggestion | null): x is PlaceCandidateSuggestion => Boolean(x));
+      } finally {
+        clearTimeout(timer);
+      }
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Autocomplete and place search for VISROSLOT Area / PIN / Building fallbacks (cached cleanly for public queries).
+ */
+export async function searchPlacesAutocompleteServer(
+  rawQuery: string,
+  mode: "area" | "building" = "area"
+): Promise<PlaceCandidateSuggestion[]> {
+  const q = String(rawQuery || "").trim().slice(0, 140);
+  if (q.length < 2) return [];
+
+  const cacheKey = `${mode}:${q.toLowerCase()}`;
+  const cache = getPlaceSearchCache();
+  const cached = cache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value.map((s) => ({ ...s, provider: "cache" }));
+  }
+
+  const kv = getEdgeKvBinding();
+  const kvKey = `ps:v1:${cacheKey}`;
+  if (kv) {
+    try {
+      const rawKv = await kv.get(kvKey);
+      if (rawKv) {
+        const parsed = JSON.parse(rawKv) as PlaceCandidateSuggestion[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          cache.set(cacheKey, { expiresAt: Date.now() + REVERSE_CACHE_TTL_MS, value: parsed });
+          return parsed.map((s) => ({ ...s, provider: "cache" }));
+        }
+      }
+    } catch {
+      // Ignore cache miss
+    }
+  }
+
+  const isPinQuery = /^\d{6}$/.test(q);
+  let collected: PlaceCandidateSuggestion[] = [];
+
+  if (isPinQuery) {
+    const nomPin = await queryNominatimPlaces(q, { postalCode: q, countryCode: "in", limit: 6 });
+    collected.push(...nomPin);
+    if (collected.length === 0) {
+      collected.push(...(await queryPhotonPlaces(q, 6)));
+    }
+  } else {
+    const photonHits = await queryPhotonPlaces(q, 8);
+    collected.push(...photonHits);
+    if (collected.length < 3 || mode === "area") {
+      const nomHits = await queryNominatimPlaces(q, { countryCode: "in", limit: 6 });
+      collected.push(...nomHits);
+    }
+  }
+
+  const finalResults = deduplicatePlaceSuggestions(collected);
+  if (finalResults.length > 0) {
+    cache.set(cacheKey, { expiresAt: Date.now() + REVERSE_CACHE_TTL_MS, value: finalResults });
+    if (kv) {
+      kv.put(kvKey, JSON.stringify(finalResults), { expirationTtl: 86400 }).catch(() => {});
+    }
+  }
+  return finalResults;
+}
+
+/**
+ * Ephemeral private residential address resolver — never writes customer residential details to KV cache or logs.
+ */
+export async function resolvePrivateResidentialAddressServer(fields: {
+  houseFlat?: string;
+  building?: string;
+  street?: string;
+  area?: string;
+  landmark?: string;
+  postalCode?: string;
+  city?: string;
+  district?: string;
+  state?: string;
+  country?: string;
+}): Promise<{
+  resolvedCoords: boolean;
+  formattedAddress: string;
+  area?: string;
+  city?: string;
+  district?: string;
+  state?: string;
+  postalCode?: string;
+  country?: string;
+  latitude: number | null;
+  longitude: number | null;
+}> {
+  const houseFlat = cleanAddrStr(fields.houseFlat);
+  const building = cleanAddrStr(fields.building);
+  const street = cleanAddrStr(fields.street);
+  const area = cleanAddrStr(fields.area);
+  const landmark = cleanAddrStr(fields.landmark);
+  const postalCode = cleanAddrStr(fields.postalCode);
+  const city = cleanAddrStr(fields.city);
+  const district = cleanAddrStr(fields.district);
+  const state = cleanAddrStr(fields.state);
+  const country = cleanAddrStr(fields.country) || "India";
+
+  const formattedAddress = buildFormattedSuggestionAddress([
+    houseFlat,
+    building,
+    street,
+    area,
+    landmark,
+    city,
+    district && district.toLowerCase() !== city?.toLowerCase() ? district : undefined,
+    state,
+    postalCode,
+    country,
+  ]);
+
+  const queryLevels = [
+    [building, street, area, city, district, state, postalCode, country].filter(Boolean).join(", "),
+    [area, city, district, state, postalCode, country].filter(Boolean).join(", "),
+    [postalCode, city, country].filter(Boolean).join(", "),
+  ].filter((q) => q.length >= 3);
+
+  let foundCoords: { latitude: number; longitude: number } | null = null;
+  let resolvedMeta: PlaceCandidateSuggestion | null = null;
+
+  for (const levelQuery of queryLevels) {
+    const hits = await queryNominatimPlaces(levelQuery, { countryCode: country.toLowerCase() === "india" ? "in" : "", limit: 1 });
+    if (hits[0] && hits[0].latitude !== null && hits[0].longitude !== null) {
+      foundCoords = { latitude: hits[0].latitude, longitude: hits[0].longitude };
+      resolvedMeta = hits[0];
+      break;
+    }
+    const photonHits = await queryPhotonPlaces(levelQuery, 2);
+    if (photonHits[0] && photonHits[0].latitude !== null && photonHits[0].longitude !== null) {
+      foundCoords = { latitude: photonHits[0].latitude, longitude: photonHits[0].longitude };
+      resolvedMeta = photonHits[0];
+      break;
+    }
+  }
+
+  return {
+    resolvedCoords: Boolean(foundCoords),
+    formattedAddress: formattedAddress || resolvedMeta?.formattedAddress || "Selected address",
+    area: area || resolvedMeta?.area,
+    city: city || resolvedMeta?.city,
+    district: district || resolvedMeta?.district,
+    state: state || resolvedMeta?.state,
+    postalCode: postalCode || resolvedMeta?.postalCode,
+    country: country || resolvedMeta?.country,
+    latitude: foundCoords?.latitude ?? null,
+    longitude: foundCoords?.longitude ?? null,
+  };
+}

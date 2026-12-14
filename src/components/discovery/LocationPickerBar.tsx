@@ -8,9 +8,12 @@ import {
   MapPin,
   MapPinOff,
   RefreshCw,
+  Search,
   Settings,
+  X,
 } from "lucide-react";
 import { authFetch } from "@/lib/auth/clientAuthFetch";
+import { ManualLocationFallback } from "./ManualLocationFallback";
 
 export interface SelectedCustomerLocation {
   label: string;
@@ -28,7 +31,9 @@ export interface SelectedCustomerLocation {
   coordsElapsedMs?: number;
   addressElapsedMs?: number;
   addressLoading?: boolean;
-  source: "gps" | "none";
+  source: "gps" | "area_search" | "residential" | "building_select" | "none";
+  placeId?: string;
+  formattedAddress?: string;
   reverseGeocodeNotice?: string;
 }
 
@@ -36,6 +41,7 @@ interface LocationPickerBarProps {
   location: SelectedCustomerLocation;
   radiusKm: number | null;
   fromSlug?: string;
+  openFallbackNonce?: number;
   onLocationChange: React.Dispatch<React.SetStateAction<SelectedCustomerLocation>>;
   onRadiusChange: (radiusKm: number | null) => void;
   onDetectingChange?: (detecting: boolean) => void;
@@ -148,6 +154,7 @@ function cleanStr(val: unknown): string | undefined {
 export function LocationPickerBar({
   location,
   radiusKm,
+  openFallbackNonce,
   onLocationChange,
   onRadiusChange,
   onDetectingChange,
@@ -158,6 +165,7 @@ export function LocationPickerBar({
     location.source === "gps" ? "detected" : "prompt"
   );
   const [showSettingsHelp, setShowSettingsHelp] = useState(false);
+  const [showManualFallback, setShowManualFallback] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [diagnostics, setDiagnostics] = useState<GeoDiagnosticsState>(() => ({
     isSecureContext: typeof window !== "undefined" ? Boolean(window.isSecureContext) : false,
@@ -188,6 +196,12 @@ export function LocationPickerBar({
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (openFallbackNonce && openFallbackNonce > 0) {
+      setShowManualFallback(true);
+    }
+  }, [openFallbackNonce]);
 
   useEffect(() => {
     onDetectingChange?.(geoLoading);
@@ -553,7 +567,7 @@ export function LocationPickerBar({
           setBrowserPermState(st);
           setDiagnostics((prev) => ({ ...prev, permissionState: st }));
 
-          if (!autoCheckedOnMountRef.current && location.source !== "gps") {
+          if (!autoCheckedOnMountRef.current && location.source === "none") {
             autoCheckedOnMountRef.current = true;
             if (st === "granted") {
               writeGrantedFlag(true);
@@ -574,7 +588,7 @@ export function LocationPickerBar({
                 : "unsupported";
             setBrowserPermState(nextState);
             setDiagnostics((prev) => ({ ...prev, permissionState: nextState }));
-            if (nextState === "granted") {
+            if (nextState === "granted" && location.source === "none") {
               writeGrantedFlag(true);
               triggerLocationRequest(false);
             } else if (nextState === "denied") {
@@ -587,12 +601,12 @@ export function LocationPickerBar({
           if (!active) return;
           setBrowserPermState("unsupported");
           // Never interpret unsupported Permissions API as denied; auto-retry only if previously granted
-          if (!autoCheckedOnMountRef.current && location.source !== "gps" && readGrantedFlag()) {
+          if (!autoCheckedOnMountRef.current && location.source === "none" && readGrantedFlag()) {
             autoCheckedOnMountRef.current = true;
             triggerLocationRequest(false);
           }
         });
-    } else if (!autoCheckedOnMountRef.current && location.source !== "gps" && readGrantedFlag()) {
+    } else if (!autoCheckedOnMountRef.current && location.source === "none" && readGrantedFlag()) {
       autoCheckedOnMountRef.current = true;
       triggerLocationRequest(false);
     }
@@ -604,18 +618,18 @@ export function LocationPickerBar({
   }, [location.source, triggerLocationRequest]);
 
   // Unified inline bar (zero standalone/blocking permission page!)
-  const locationChips =
-    location.source === "gps"
-      ? [
-          location.postalCode ? { label: "PIN Code", value: location.postalCode } : null,
-          location.area ? { label: "Area", value: location.area } : null,
-          location.city ? { label: "City", value: location.city } : null,
-          location.district && location.district.toLowerCase() !== location.city?.toLowerCase()
-            ? { label: "District", value: location.district }
-            : null,
-          location.state ? { label: "State", value: location.state } : null,
-        ].filter((item): item is { label: string; value: string } => Boolean(item))
-      : [];
+  const hasSelectedLocation = location.source !== "none";
+  const locationChips = hasSelectedLocation
+    ? [
+        location.postalCode ? { label: "PIN Code", value: location.postalCode } : null,
+        location.area ? { label: "Area", value: location.area } : null,
+        location.city ? { label: "City", value: location.city } : null,
+        location.district && location.district.toLowerCase() !== location.city?.toLowerCase()
+          ? { label: "District", value: location.district }
+          : null,
+        location.state ? { label: "State", value: location.state } : null,
+      ].filter((item): item is { label: string; value: string } => Boolean(item))
+    : [];
 
   const isErrorState =
     statusMode === "permission_denied" ||
@@ -646,7 +660,7 @@ export function LocationPickerBar({
       aria-label="Location Detection and Distance Filters"
       className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-4 sm:p-5 shadow-xs space-y-3"
     >
-      {location.source === "gps" ? (
+      {hasSelectedLocation ? (
         <>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
@@ -656,8 +670,16 @@ export function LocationPickerBar({
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-mono uppercase tracking-wider font-semibold text-[#046A38] dark:text-[#9EF6B6]">
-                    Your detected location:{" "}
-                    {location.area && location.city
+                    {location.source === "gps"
+                      ? "Your detected location:"
+                      : location.source === "building_select"
+                      ? "Selected building:"
+                      : location.source === "residential"
+                      ? "Selected residential area:"
+                      : "Selected search area:"}{" "}
+                    {location.source === "residential"
+                      ? [location.area, location.city, location.postalCode].filter(Boolean).join(", ") || location.label
+                      : location.area && location.city
                       ? `${location.area}, ${location.city}`
                       : location.label}
                   </span>
@@ -689,20 +711,44 @@ export function LocationPickerBar({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => triggerLocationRequest(true)}
-              disabled={geoLoading}
-              title="Refresh detected location"
-              className="px-3.5 py-2 rounded-xl border border-[#D8DED8] dark:border-[#22322D] hover:border-[#046A38] text-xs font-semibold text-[#046A38] dark:text-[#9EF6B6] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
-            >
-              {geoLoading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="w-3.5 h-3.5" />
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => triggerLocationRequest(true)}
+                disabled={geoLoading}
+                title="Refresh or switch to live GPS"
+                className="px-3.5 py-2 rounded-xl border border-[#D8DED8] dark:border-[#22322D] hover:border-[#046A38] text-xs font-semibold text-[#046A38] dark:text-[#9EF6B6] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {geoLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                <span>{location.source === "gps" ? (geoLoading ? "Refreshing..." : "Refresh Location") : "Use Live GPS"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowManualFallback((v) => !v)}
+                className="px-3 py-2 rounded-xl border border-[#D8DED8] dark:border-[#22322D] hover:border-[#046A38] text-xs font-medium text-[#202923] dark:text-[#F2F4F2] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5 text-[#046A38] dark:text-[#9EF6B6]" />
+                <span>{showManualFallback ? "Hide Search" : "Change Location"}</span>
+              </button>
+              {location.source !== "gps" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onLocationChange({ label: "", lat: null, lng: null, source: "none" });
+                    setShowManualFallback(true);
+                  }}
+                  title="Clear selected address"
+                  className="px-2.5 py-2 rounded-xl border border-[#D8DED8] dark:border-[#22322D] hover:border-rose-500 text-xs text-[#66736A] hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Clear</span>
+                </button>
               )}
-              <span>{geoLoading ? "Refreshing..." : "Refresh Location"}</span>
-            </button>
+            </div>
           </div>
 
           {location.reverseGeocodeNotice && !location.addressLoading && (
@@ -711,6 +757,16 @@ export function LocationPickerBar({
               <span>{location.reverseGeocodeNotice}</span>
             </div>
           )}
+
+          {showManualFallback && (
+            <ManualLocationFallback
+              onSelectLocation={(nextLoc) => {
+                onLocationChange(nextLoc);
+                setShowManualFallback(false);
+              }}
+              onCancel={() => setShowManualFallback(false)}
+            />
+          )}
         </>
       ) : geoLoading || statusMode === "detecting" ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -718,6 +774,13 @@ export function LocationPickerBar({
             <Loader2 className="w-4 h-4 animate-spin text-[#046A38] dark:text-[#9EF6B6] shrink-0" />
             <span>Detecting your live location automatically...</span>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowManualFallback((v) => !v)}
+            className="text-xs font-semibold text-[#046A38] dark:text-[#9EF6B6] hover:underline cursor-pointer"
+          >
+            Enter Area or PIN Instead
+          </button>
         </div>
       ) : isErrorState ? (
         <div className="space-y-3">
@@ -788,32 +851,61 @@ export function LocationPickerBar({
               )}
             </div>
           )}
+
+          {/* Always provide Method 2, 3 & 4 fallbacks immediately whenever GPS fails */}
+          <ManualLocationFallback
+            onSelectLocation={(nextLoc) => {
+              onLocationChange(nextLoc);
+              setShowManualFallback(false);
+            }}
+          />
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-[#DDF3E5] dark:bg-[#046A38]/30 text-[#046A38] dark:text-[#9EF6B6] flex items-center justify-center shrink-0">
-              <MapPin className="w-4 h-4" />
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-full bg-[#DDF3E5] dark:bg-[#046A38]/30 text-[#046A38] dark:text-[#9EF6B6] flex items-center justify-center shrink-0">
+                <MapPin className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-xs sm:text-sm font-semibold text-[#202923] dark:text-[#F2F4F2]">
+                  Turn on location once to discover registered stores near you
+                </div>
+                <div className="text-[11px] text-[#66736A] dark:text-[#A6B5AD]">
+                  Once allowed, VISROSLOT automatically detects fresh GPS coordinates on future visits without asking again.
+                </div>
+              </div>
             </div>
-            <div>
-              <div className="text-xs sm:text-sm font-semibold text-[#202923] dark:text-[#F2F4F2]">
-                Turn on location once to discover registered stores near you
-              </div>
-              <div className="text-[11px] text-[#66736A] dark:text-[#A6B5AD]">
-                Once allowed, VISROSLOT automatically detects fresh GPS coordinates on future visits without asking again.
-              </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => triggerLocationRequest(true)}
+                disabled={geoLoading}
+                className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-xs"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>Allow Location</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowManualFallback((v) => !v)}
+                className="px-3.5 py-2.5 rounded-xl border border-[#D8DED8] dark:border-[#22322D] text-xs font-semibold text-[#202923] dark:text-[#F2F4F2] hover:border-[#046A38] cursor-pointer"
+              >
+                {showManualFallback ? "Hide Manual Search" : "Enter Area / PIN"}
+              </button>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => triggerLocationRequest(true)}
-            disabled={geoLoading}
-            className="px-4 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0 shadow-xs"
-          >
-            <MapPin className="w-3.5 h-3.5" />
-            <span>Allow Location</span>
-          </button>
+          {showManualFallback && (
+            <ManualLocationFallback
+              onSelectLocation={(nextLoc) => {
+                onLocationChange(nextLoc);
+                setShowManualFallback(false);
+              }}
+              onCancel={() => setShowManualFallback(false)}
+            />
+          )}
         </div>
       )}
 

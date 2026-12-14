@@ -75,6 +75,7 @@ function DiscoverMarketplaceInner({
   const [loadingMore, setLoadingMore] = useState(false);
   const [geoDetecting, setGeoDetecting] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [openFallbackNonce, setOpenFallbackNonce] = useState(0);
   const lastFetchedAtRef = useRef<number>(0);
   const [areaAlertSubscribed, setAreaAlertSubscribed] = useState(false);
   const [areaAlertSaving, setAreaAlertSaving] = useState(false);
@@ -192,10 +193,10 @@ function DiscoverMarketplaceInner({
     ]
   );
 
-  // Automatically fetch & display nearby stores strictly from GPS coordinates (never waits for reverse geocoding)
+  // Automatically fetch & display nearby stores immediately when customer location is set
   useEffect(() => {
     if (authStatus !== "authenticated") return;
-    if (location.source !== "gps" || location.lat === null || location.lng === null) {
+    if (location.source === "none" || (location.source === "gps" && (location.lat === null || location.lng === null))) {
       setStores([]);
       setComparisons([]);
       setTotalMatching(0);
@@ -519,18 +520,19 @@ function DiscoverMarketplaceInner({
                 </form>
               </div>
 
-              {/* Integrated Inline Location Bar (no separate standalone location page) */}
+              {/* Integrated Inline Location Bar (GPS primary + Area/PIN/Address/Building fallbacks) */}
               <LocationPickerBar
                 location={location}
                 radiusKm={radiusKm}
                 fromSlug={fromSlug || undefined}
+                openFallbackNonce={openFallbackNonce}
                 onLocationChange={setLocation}
                 onRadiusChange={setRadiusKm}
                 onDetectingChange={setGeoDetecting}
               />
 
-              {/* Show matching stores ONLY after genuine customer coordinates are resolved */}
-              {location.source !== "gps" ? (
+              {/* Show matching stores for any selected location (GPS, Area/PIN, Residential, or Building) */}
+              {location.source === "none" ? (
                 geoDetecting ? (
                   <div className="py-16 flex flex-col items-center justify-center gap-3 text-sm text-[#66736A] dark:text-[#A6B5AD]">
                     <Loader2 className="w-6 h-6 animate-spin text-[#046A38]" />
@@ -539,7 +541,7 @@ function DiscoverMarketplaceInner({
                 ) : (
                   <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-8 text-center space-y-2">
                     <p className="text-sm font-semibold text-[#202923] dark:text-[#F2F4F2]">
-                      Nearby stores appear automatically once location access is enabled above.
+                      Nearby stores appear automatically once you enable location or select an area above.
                     </p>
                     <p className="text-xs text-[#66736A] dark:text-[#A6B5AD]">
                       VISROSLOT never displays unverified distances or guessed locations.
@@ -691,13 +693,20 @@ function DiscoverMarketplaceInner({
                   ) : stores.length === 0 ? (
                     <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-10 text-center space-y-4">
                       <h2 className="font-display text-lg sm:text-xl font-bold text-[#202923] dark:text-white">
-                        No matching businesses found near your current location.
+                        No matching businesses found near your selected location.
                       </h2>
                       <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD] max-w-lg mx-auto">
                         No registered VISROSLOT businesses matching your search were found
-                        {radiusKm ? ` within ${radiusKm} km` : " nearby"}. Any future stores registered in your area will appear here automatically.
+                        {radiusKm && radiusKm > 0 ? ` within ${radiusKm} km` : " nearby"}. Any future stores registered in your area will appear here automatically.
                       </p>
                       <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setOpenFallbackNonce((n) => n + 1)}
+                          className="px-4 py-2.5 rounded-xl border border-[#D8DED8] dark:border-[#22322D] text-xs font-semibold hover:border-[#046A38] cursor-pointer"
+                        >
+                          Change Location / Search Another Area
+                        </button>
                         <button
                           type="button"
                           onClick={handleToggleAreaAlert}

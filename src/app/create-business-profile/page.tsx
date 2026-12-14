@@ -80,6 +80,7 @@ function CreateBusinessContent() {
   const [city, setCity] = useState("");
   const [district, setDistrict] = useState("");
   const [areaName, setAreaName] = useState("");
+  const [landmark, setLandmark] = useState("");
   const [stateName, setStateName] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [countryName, setCountryName] = useState("India");
@@ -285,6 +286,7 @@ function CreateBusinessContent() {
             email: currentUser?.email,
             address: resolvedAddress,
             area: areaName.trim(),
+            landmark: landmark.trim(),
             city: city.trim(),
             district: district.trim(),
             state: stateName.trim(),
@@ -761,6 +763,18 @@ function CreateBusinessContent() {
                             setStoreLng(null);
                             setLocationStatusMsg(null);
                           }}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                          Landmark (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Near Metro Station"
+                          value={landmark}
+                          onChange={(e) => setLandmark(e.target.value)}
                           className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
                         />
                       </div>

@@ -453,16 +453,19 @@ export async function queryEligibleStores(
         addressMatchesArea(fullAddrLower, areaQuery)
       : false;
     const matchesCity = cityQuery
-      ? Boolean(bizCityLower && (bizCityLower.includes(cityQuery) || cityQuery.includes(bizCityLower))) ||
-        fullAddrLower.includes(cityQuery)
+      ? bizCityLower
+        ? bizCityLower.includes(cityQuery) || cityQuery.includes(bizCityLower)
+        : fullAddrLower.includes(cityQuery)
       : false;
     const matchesDistrict = districtQuery
-      ? Boolean(bizDistrictLower && (bizDistrictLower.includes(districtQuery) || districtQuery.includes(bizDistrictLower))) ||
-        fullAddrLower.includes(districtQuery)
+      ? bizDistrictLower
+        ? bizDistrictLower.includes(districtQuery) || districtQuery.includes(bizDistrictLower)
+        : fullAddrLower.includes(districtQuery)
       : false;
     const matchesState = stateQuery
-      ? Boolean(bizStateLower && (bizStateLower.includes(stateQuery) || stateQuery.includes(bizStateLower))) ||
-        fullAddrLower.includes(stateQuery)
+      ? bizStateLower
+        ? bizStateLower.includes(stateQuery) || stateQuery.includes(bizStateLower)
+        : fullAddrLower.includes(stateQuery)
       : false;
 
     const coordCheck = assessStoreCoordinateIntegrity(b);

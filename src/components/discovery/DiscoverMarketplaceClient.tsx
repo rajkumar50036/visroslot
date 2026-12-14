@@ -520,7 +520,7 @@ function DiscoverMarketplaceInner({
                 </form>
               </div>
 
-              {/* Integrated Inline Location Bar (GPS primary + Area/PIN/Address/Building fallbacks) */}
+              {/* Integrated Inline Location Bar (GPS primary + Area/PIN fallback) */}
               <LocationPickerBar
                 location={location}
                 radiusKm={radiusKm}
@@ -531,7 +531,7 @@ function DiscoverMarketplaceInner({
                 onDetectingChange={setGeoDetecting}
               />
 
-              {/* Show matching stores for any selected location (GPS, Area/PIN, Residential, or Building) */}
+              {/* Show matching stores for GPS or selected Area/PIN */}
               {location.source === "none" ? (
                 geoDetecting ? (
                   <div className="py-16 flex flex-col items-center justify-center gap-3 text-sm text-[#66736A] dark:text-[#A6B5AD]">

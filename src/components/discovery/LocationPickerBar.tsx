@@ -31,9 +31,7 @@ export interface SelectedCustomerLocation {
   coordsElapsedMs?: number;
   addressElapsedMs?: number;
   addressLoading?: boolean;
-  source: "gps" | "area_search" | "residential" | "building_select" | "none";
-  placeId?: string;
-  formattedAddress?: string;
+  source: "gps" | "area_search" | "none";
   reverseGeocodeNotice?: string;
 }
 
@@ -672,14 +670,8 @@ export function LocationPickerBar({
                   <span className="text-[11px] font-mono uppercase tracking-wider font-semibold text-[#046A38] dark:text-[#9EF6B6]">
                     {location.source === "gps"
                       ? "Your detected location:"
-                      : location.source === "building_select"
-                      ? "Selected building:"
-                      : location.source === "residential"
-                      ? "Selected residential area:"
                       : "Selected search area:"}{" "}
-                    {location.source === "residential"
-                      ? [location.area, location.city, location.postalCode].filter(Boolean).join(", ") || location.label
-                      : location.area && location.city
+                    {location.area && location.city
                       ? `${location.area}, ${location.city}`
                       : location.label}
                   </span>

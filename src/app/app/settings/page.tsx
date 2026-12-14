@@ -609,14 +609,37 @@ export default function SettingsPage() {
       }
 
       try {
-        await updateDoc(doc(db, "businesses", business.id), updatedBusinessData);
-      } catch {
         const patchRes = await authFetch("/api/business/context", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ businessId: business.id, updates: updatedBusinessData }),
         });
         if (!patchRes.ok) {
+          throw new Error("API fallback");
+        }
+        const patchJson = await patchRes.json().catch(() => null);
+        if (patchJson?.updates) {
+          Object.assign(updatedBusinessData, patchJson.updates);
+          setLocForm((prev) => ({
+            ...prev,
+            address: patchJson.updates.address ?? prev.address,
+            city: patchJson.updates.city ?? prev.city,
+            state: patchJson.updates.state ?? prev.state,
+            postal_code: patchJson.updates.postal_code ?? prev.postal_code,
+            latitude:
+              patchJson.updates.latitude !== undefined && patchJson.updates.latitude !== null
+                ? String(patchJson.updates.latitude)
+                : prev.latitude,
+            longitude:
+              patchJson.updates.longitude !== undefined && patchJson.updates.longitude !== null
+                ? String(patchJson.updates.longitude)
+                : prev.longitude,
+          }));
+        }
+      } catch {
+        try {
+          await updateDoc(doc(db, "businesses", business.id), updatedBusinessData);
+        } catch {
           throw new Error("Failed to save business settings.");
         }
       }
@@ -674,6 +697,31 @@ export default function SettingsPage() {
         : {}),
       ...(placeHint && !prev.address.trim() ? { address: placeHint } : {}),
     }));
+
+    if (rawVal.trim() && isValidGoogleMapsUrl(rawVal) && !parsedCoords) {
+      authFetch("/api/business/resolve-maps-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: rawVal.trim() }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d?.coords) return;
+          setLocForm((prev) => {
+            if (prev.google_maps_url.trim() !== rawVal.trim()) return prev;
+            return {
+              ...prev,
+              latitude: String(d.coords.latitude),
+              longitude: String(d.coords.longitude),
+              address: prev.address.trim() || d.address || "",
+              city: prev.city.trim() || d.city || "",
+              state: prev.state.trim() || d.state || "",
+              postal_code: prev.postal_code.trim() || d.postalCode || "",
+            };
+          });
+        })
+        .catch(() => {});
+    }
   };
 
   const handleSignOut = async () => {

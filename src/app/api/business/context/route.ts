@@ -8,7 +8,10 @@ import { checkBusinessBookingQuota } from "@/lib/subscription/quota";
 import {
   isValidCoordinatePair,
   resolveBusinessCoordinates,
+  resolveOrGeocodeBusinessCoordinates,
+  reverseGeocodeCoordinatesServer,
 } from "@/lib/discovery/geo";
+import { resolveGoogleMapsLinkServer } from "@/lib/location/googleMaps";
 
 export const dynamic = "force-dynamic";
 
@@ -198,12 +201,20 @@ export async function PATCH(req: NextRequest) {
       updates.maxCustomersPerSlot = clamped;
     }
 
-    // Resolve and track coordinate provenance without claiming unverified address geocodes as exact pins
+    // Resolve coordinates cleanly whether owner used GPS, Google Maps link (short or full), or Manual Address
     const hasExplicitCoords = isValidCoordinatePair(updates.latitude, updates.longitude);
-    const parsedMapCoords = resolveBusinessCoordinates({
+    const mapUrlRaw = updates.google_maps_url || updates.googleMapsUrl;
+    let parsedMapCoords = resolveBusinessCoordinates({
       google_maps_url: updates.google_maps_url,
       googleMapsUrl: updates.googleMapsUrl,
     });
+
+    if (!hasExplicitCoords && !parsedMapCoords && mapUrlRaw) {
+      const expanded = await resolveGoogleMapsLinkServer(mapUrlRaw);
+      if (expanded.coords) {
+        parsedMapCoords = expanded.coords;
+      }
+    }
 
     if (hasExplicitCoords) {
       updates.coordinate_verified = updates.coordinate_verified === false ? false : true;
@@ -213,9 +224,31 @@ export async function PATCH(req: NextRequest) {
       updates.longitude = parsedMapCoords.longitude;
       updates.coordinate_verified = true;
       updates.coordinate_source = "google_maps_pin";
-    } else if (updates.address || updates.city || updates.google_maps_url || updates.googleMapsUrl) {
-      updates.coordinate_verified = false;
-      updates.coordinate_source = "unverified_address";
+      if (!updates.city || !updates.postal_code || !updates.state) {
+        const rev = await reverseGeocodeCoordinatesServer(
+          parsedMapCoords.latitude,
+          parsedMapCoords.longitude
+        ).catch(() => null);
+        if (rev) {
+          if (!updates.city && rev.city) updates.city = rev.city;
+          if (!updates.state && rev.state) updates.state = rev.state;
+          if (!updates.postal_code && rev.postalCode) updates.postal_code = rev.postalCode;
+          if (!updates.address && (rev.area || rev.city)) {
+            updates.address = [rev.area, rev.city].filter(Boolean).join(", ");
+          }
+        }
+      }
+    } else if (updates.address || updates.city || updates.postal_code) {
+      const geocoded = await resolveOrGeocodeBusinessCoordinates(updates).catch(() => null);
+      if (geocoded) {
+        updates.latitude = geocoded.latitude;
+        updates.longitude = geocoded.longitude;
+        updates.coordinate_verified = false;
+        updates.coordinate_source = "address_geocode";
+      } else {
+        updates.coordinate_verified = false;
+        updates.coordinate_source = "unverified_address";
+      }
     }
 
     const nowIso = new Date().toISOString();

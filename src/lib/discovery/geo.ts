@@ -80,7 +80,21 @@ export function assessStoreCoordinateIntegrity(
   }
 
   const src = String(business.coordinate_source || "").toLowerCase();
+  const addrTokens = String(business.address || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const cleanPostal = String(business.postal_code || business.pincode || "").trim();
+  const hasFullIndianPin = /^\d{6}$/.test(cleanPostal);
+
   if (src === "address_geocode" || src === "unverified_address") {
+    if (src === "address_geocode" && hasFullIndianPin && addrTokens.length >= 2 && Boolean(business.city)) {
+      return {
+        coords,
+        coordinatesVerified: true,
+        validationStatus: "verified_indian_pin_geocode",
+      };
+    }
     return {
       coords,
       coordinatesVerified: false,
@@ -97,11 +111,7 @@ export function assessStoreCoordinateIntegrity(
   }
 
   // Legacy records without coordinate_verified flag: require a multi-word street address or PIN code
-  const addrTokens = String(business.address || "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  const hasPostal = Boolean(String(business.postal_code || business.pincode || "").trim());
+  const hasPostal = Boolean(cleanPostal);
   if (addrTokens.length < 2 && !hasPostal) {
     return {
       coords,

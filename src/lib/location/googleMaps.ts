@@ -119,3 +119,69 @@ export function resolveBusinessDirectionsUrl(
   const fallbackQuery = formattedAddress || business?.name || "India";
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fallbackQuery)}`;
 }
+
+/**
+ * Server-side resolver for shortened Google Maps share links (e.g. https://maps.app.goo.gl/...).
+ * Strictly restricts outbound fetch to allowlisted Google Maps hosts to prevent SSRF.
+ */
+export async function resolveGoogleMapsLinkServer(raw?: string | null): Promise<{
+  resolvedUrl: string | null;
+  coords: { latitude: number; longitude: number } | null;
+  placeHint: string | null;
+}> {
+  const normalized = normalizeGoogleMapsUrl(raw);
+  if (!normalized) return { resolvedUrl: null, coords: null, placeHint: null };
+
+  const directCoords = parseGoogleMapsCoords(normalized);
+  const directHint = extractPlaceHintFromGoogleMapsUrl(normalized);
+  if (directCoords) {
+    return { resolvedUrl: normalized, coords: directCoords, placeHint: directHint };
+  }
+
+  // Only perform server redirect expansion for short-link / redirect hosts
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+      const res = await fetch(normalized, {
+        method: "GET",
+        redirect: "follow",
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; VISROSLOT/1.0; +https://visroslot.com)",
+          Accept: "text/html,application/xhtml+xml",
+        },
+        signal: controller.signal,
+      });
+
+      const expandedUrl = normalizeGoogleMapsUrl(res.url) || normalized;
+      let coords = parseGoogleMapsCoords(expandedUrl);
+      let hint = extractPlaceHintFromGoogleMapsUrl(expandedUrl);
+
+      if (!coords) {
+        const html = await res.text().catch(() => "");
+        const matchMeta =
+          html.match(/content=["'](https?:\/\/[^"']*google\.[^"']*\/maps[^"']*)["']/i)?.[1] ||
+          html.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)?.[0] ||
+          html.match(/ll=(-?\d+\.\d+),(-?\d+\.\d+)/)?.[0];
+        if (matchMeta) {
+          coords = parseGoogleMapsCoords(
+            matchMeta.startsWith("http") ? matchMeta : `https://www.google.com/maps/${matchMeta}`
+          );
+          if (!hint && matchMeta.startsWith("http")) {
+            hint = extractPlaceHintFromGoogleMapsUrl(matchMeta);
+          }
+        }
+      }
+
+      return {
+        resolvedUrl: expandedUrl,
+        coords,
+        placeHint: hint || directHint,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return { resolvedUrl: normalized, coords: null, placeHint: directHint };
+  }
+}

@@ -13,10 +13,12 @@ import {
   extractPlaceHintFromGoogleMapsUrl,
   normalizeGoogleMapsUrl,
   parseGoogleMapsCoords,
+  resolveGoogleMapsLinkServer,
 } from "@/lib/location/googleMaps";
 import {
   buildSearchableCategories,
   isValidCoordinatePair,
+  reverseGeocodeCoordinatesServer,
   resolveOrGeocodeBusinessCoordinates,
 } from "@/lib/discovery/geo";
 
@@ -234,9 +236,16 @@ export async function POST(req: NextRequest) {
     const isUnlimited = activePlan === "business" || subData?.is_unlimited === true;
 
     const normalizedMapUrl = normalizeGoogleMapsUrl(validated.googleMapsUrl);
-    const parsedCoords = normalizedMapUrl ? parseGoogleMapsCoords(normalizedMapUrl) : null;
-    const placeHint = normalizedMapUrl ? extractPlaceHintFromGoogleMapsUrl(normalizedMapUrl) : null;
-    const finalAddress =
+    let parsedCoords = normalizedMapUrl ? parseGoogleMapsCoords(normalizedMapUrl) : null;
+    let placeHint = normalizedMapUrl ? extractPlaceHintFromGoogleMapsUrl(normalizedMapUrl) : null;
+
+    if (normalizedMapUrl && !parsedCoords) {
+      const expanded = await resolveGoogleMapsLinkServer(normalizedMapUrl);
+      if (expanded.coords) parsedCoords = expanded.coords;
+      if (expanded.placeHint && !placeHint) placeHint = expanded.placeHint;
+    }
+
+    let finalAddress =
       validated.address?.trim() ||
       placeHint ||
       validated.city?.trim() ||
@@ -256,13 +265,28 @@ export async function POST(req: NextRequest) {
       : null;
     const isExplicitVerified = Boolean(finalCoords);
 
-    const postalClean = (validated.postalCode || validated.postal_code || "").trim();
+    let cityClean = validated.city?.trim() || "";
+    let stateClean = validated.state?.trim() || "";
+    let postalClean = (validated.postalCode || validated.postal_code || "").trim();
+
+    // When owner provided GPS or Google Maps link without typing full City/State/PIN, fill via reverse geocoding
+    if (finalCoords && (!cityClean || !postalClean || !stateClean || finalAddress === "View on Google Maps" || finalAddress === "India")) {
+      const rev = await reverseGeocodeCoordinatesServer(finalCoords.latitude, finalCoords.longitude).catch(() => null);
+      if (rev) {
+        if (!cityClean && rev.city) cityClean = rev.city;
+        if (!stateClean && rev.state) stateClean = rev.state;
+        if (!postalClean && rev.postalCode) postalClean = rev.postalCode;
+        if ((finalAddress === "View on Google Maps" || finalAddress === "India") && (rev.area || rev.city)) {
+          finalAddress = [rev.area, rev.city].filter(Boolean).join(", ");
+        }
+      }
+    }
 
     if (!finalCoords) {
       finalCoords = await resolveOrGeocodeBusinessCoordinates({
         address: finalAddress,
-        city: validated.city?.trim() || "",
-        state: validated.state?.trim() || "",
+        city: cityClean,
+        state: stateClean,
         postal_code: postalClean,
         google_maps_url: normalizedMapUrl,
       });
@@ -280,8 +304,8 @@ export async function POST(req: NextRequest) {
       phone: validated.phone.trim(),
       email: validated.email ? validated.email.trim() : userEmail,
       address: finalAddress,
-      city: validated.city?.trim() || "",
-      state: validated.state?.trim() || "",
+      city: cityClean,
+      state: stateClean,
       postal_code: postalClean || null,
       country: validated.country?.trim() || "India",
       google_maps_url: normalizedMapUrl,
@@ -320,6 +344,7 @@ export async function POST(req: NextRequest) {
       verification_status: isOwner ? "approved" : "pending",
       public_profile_status: "approved",
       searchable_service_categories: buildSearchableCategories(validated.category, []),
+      created_at: nowIso,
       updated_at: nowIso,
       updatedAt: nowIso,
     };
@@ -439,6 +464,50 @@ export async function POST(req: NextRequest) {
       } catch (batchErr) {
         console.warn("Notice updating linked sub references:", batchErr);
       }
+    }
+
+    // 6. Non-blocking email alert to customers watching this PIN code or city (if email key configured)
+    if (db && businessData.discovery_enabled !== false && (postalClean || businessData.city)) {
+      Promise.resolve()
+        .then(async () => {
+          const alertsSnap = await db
+            .collection("discovery_area_alerts")
+            .where("active", "==", true)
+            .get()
+            .catch(() => ({ docs: [] }));
+          const resendKey = process.env.RESEND_API_KEY;
+          const fromEmail = process.env.EMAIL_FROM || "VISROSLOT <onboarding@resend.dev>";
+          if (!resendKey || resendKey.includes("placeholder")) return;
+
+          const bCityLower = String(businessData.city || "").trim().toLowerCase();
+          const matchedEmails = new Set<string>();
+          for (const d of alertsSnap.docs || []) {
+            const al = d.data() || {};
+            if (!al.email || !String(al.email).includes("@")) continue;
+            const alPostal = String(al.postal_code || "").trim();
+            const alCity = String(al.city || "").trim().toLowerCase();
+            const postalMatch = Boolean(postalClean && alPostal && alPostal === postalClean);
+            const cityMatch = Boolean(bCityLower && alCity && (bCityLower.includes(alCity) || alCity.includes(bCityLower)));
+            if (postalMatch || cityMatch) matchedEmails.add(String(al.email).trim());
+          }
+
+          for (const toEmail of Array.from(matchedEmails).slice(0, 20)) {
+            await fetch("https://api.resend.com/emails", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${resendKey}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                from: fromEmail,
+                to: [toEmail],
+                subject: `New ${businessData.category} registered near you on VISROSLOT: ${businessData.name}`,
+                html: `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:20px;border:1px solid #D8DED8;border-radius:14px;"><h2 style="color:#046A38;margin-top:0;">New Store Registered Nearby</h2><p><strong>${businessData.name}</strong> (${businessData.category}) just registered in <strong>${businessData.city || ""}${postalClean ? ` · PIN ${postalClean}` : ""}</strong>.</p><p>View live services, prices, and slots:</p><p><a href="${bookingUrl}" style="display:inline-block;padding:10px 18px;background:#046A38;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;">Open Store &amp; Book Appointment</a></p></div>`,
+              }),
+            }).catch(() => {});
+          }
+        })
+        .catch(() => {});
     }
 
     return NextResponse.json({

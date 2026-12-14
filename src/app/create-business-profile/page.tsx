@@ -349,6 +349,8 @@ function CreateBusinessContent() {
             onboarding_complete: true,
             sharingLinkUnlocked: true,
             publicBookingStatus: "ACTIVE",
+            discovery_enabled: true,
+            public_profile_status: "approved",
             plan: selectedPlan,
             is_unlimited: selectedPlan === "business",
             is_active: true,
@@ -686,7 +688,34 @@ function CreateBusinessContent() {
                         required
                         placeholder="https://maps.app.goo.gl/... or https://www.google.com/maps/..."
                         value={googleMapsUrl}
-                        onChange={(e) => setGoogleMapsUrl(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setGoogleMapsUrl(val);
+                          const direct = parseGoogleMapsCoords(val);
+                          if (direct) {
+                            setStoreLat(direct.latitude);
+                            setStoreLng(direct.longitude);
+                            setGpsStatusMsg("Google Maps pin coordinates verified automatically.");
+                          } else if (val.trim() && isValidGoogleMapsUrl(val)) {
+                            authFetch("/api/business/resolve-maps-link", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ url: val.trim() }),
+                            })
+                              .then((r) => (r.ok ? r.json() : null))
+                              .then((d) => {
+                                if (!d?.coords) return;
+                                setStoreLat(d.coords.latitude);
+                                setStoreLng(d.coords.longitude);
+                                if (d.city && !city.trim()) setCity(d.city);
+                                if (d.state && !stateName.trim()) setStateName(d.state);
+                                if (d.postalCode && !postalCode.trim()) setPostalCode(d.postalCode);
+                                if (d.address && !address.trim()) setAddress(d.address);
+                                setGpsStatusMsg("Short Google Maps link expanded & coordinates verified.");
+                              })
+                              .catch(() => {});
+                          }
+                        }}
                         className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
                       />
                       {googleMapsUrl.trim() && (

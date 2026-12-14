@@ -478,5 +478,9 @@ service cloud.firestore {
       );
       allow write: if false; // Append-only via Server Admin SDK
     }
+    match /discovery_area_alerts/{alertId} {
+      allow read: if isSuperAdmin() || (isAuthenticated() && resource.data.user_id == request.auth.uid);
+      allow write: if false; // Managed strictly via Server Admin SDK
+    }
   }
 }

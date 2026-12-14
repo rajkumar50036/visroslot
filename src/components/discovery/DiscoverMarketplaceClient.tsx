@@ -161,10 +161,10 @@ function DiscoverMarketplaceInner({
     ]
   );
 
-  // Only fetch & show stores once GPS location has been automatically detected
+  // Only fetch & show stores once GPS or network location has been automatically detected
   useEffect(() => {
     if (authStatus !== "authenticated") return;
-    if (location.source !== "gps" || location.lat === null || location.lng === null) {
+    if (location.source === "none" || location.lat === null || location.lng === null) {
       setStores([]);
       setComparisons([]);
       setTotalMatching(0);
@@ -218,7 +218,7 @@ function DiscoverMarketplaceInner({
       loadingMore ||
       !hasMore ||
       authStatus !== "authenticated" ||
-      location.source !== "gps"
+      location.source === "none"
     ) {
       return;
     }
@@ -398,8 +398,8 @@ function DiscoverMarketplaceInner({
                 onRadiusChange={setRadiusKm}
               />
 
-              {/* If GPS is not yet granted, wait cleanly on Allow Location rather than showing faraway stores */}
-              {location.source !== "gps" ? (
+              {/* If location has not yet been detected, wait cleanly on Allow Location */}
+              {location.source === "none" ? (
                 <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#141F1C] border border-[#D8DED8] dark:border-[#22322D] p-10 text-center space-y-3">
                   <div className="w-11 h-11 rounded-2xl bg-[#DDF3E5] dark:bg-[#046A38]/25 text-[#046A38] dark:text-[#9EF6B6] flex items-center justify-center mx-auto border border-[#C6E6D2] dark:border-[#046A38]/40">
                     <Compass className="w-5 h-5" />

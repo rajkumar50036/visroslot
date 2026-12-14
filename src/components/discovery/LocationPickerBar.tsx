@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Compass, Loader2, MapPin, RefreshCw } from "lucide-react";
+import { authFetch } from "@/lib/auth/clientAuthFetch";
 
 export interface SelectedCustomerLocation {
   label: string;
@@ -10,7 +11,7 @@ export interface SelectedCustomerLocation {
   postalCode?: string;
   lat: number | null;
   lng: number | null;
-  source: "gps" | "none";
+  source: "gps" | "network" | "none";
 }
 
 interface LocationPickerBarProps {
@@ -35,97 +36,161 @@ export function LocationPickerBar({
   onRadiusChange,
 }: LocationPickerBarProps) {
   const [geoLoading, setGeoLoading] = useState(false);
-  const [geoError, setGeoError] = useState<string | null>(null);
+  const [geoNotice, setGeoNotice] = useState<string | null>(null);
+  const [permissionState, setPermissionState] = useState<"unknown" | "prompt" | "granted" | "denied">("unknown");
   const [customRadiusInput, setCustomRadiusInput] = useState<string>(
     radiusKm && ![2, 5, 10, 20].includes(radiusKm) ? String(radiusKm) : ""
   );
   const [showCustomRadius, setShowCustomRadius] = useState(
     Boolean(radiusKm && ![2, 5, 10, 20].includes(radiusKm))
   );
-  const autoPromptedRef = useRef(false);
+  const checkedOnMountRef = useRef(false);
 
-  const detectLocationAutomatically = useCallback(() => {
-    setGeoError(null);
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGeoError("Location permission is not supported in this browser.");
-      return;
-    }
-
-    setGeoLoading(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        let label = "Current GPS location";
-        let area: string | undefined;
-        let city: string | undefined;
-        let postalCode: string | undefined;
-
-        try {
-          const revRes = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${encodeURIComponent(
-              lat
-            )}&lon=${encodeURIComponent(lng)}`,
-            { headers: { Accept: "application/json" } }
+  const fallbackToNetworkLocation = useCallback(
+    async (blockedByBrowser: boolean) => {
+      try {
+        const res = await authFetch("/api/discover/edge-location", { cache: "no-store" });
+        const json = await res.json().catch(() => null);
+        if (res.ok && json?.available && typeof json.lat === "number" && typeof json.lng === "number") {
+          setGeoNotice(
+            blockedByBrowser
+              ? "Browser GPS permission is blocked here — showing stores from your approximate network location. To get the browser location popup & exact GPS, allow Location in your browser URL bar or open VISROSLOT in Chrome."
+              : "Using your approximate network location. Click Allow Location for exact GPS."
           );
-          if (revRes.ok) {
-            const revJson = await revRes.json();
-            const addr = revJson?.address || {};
-            area =
-              addr.suburb ||
-              addr.neighbourhood ||
-              addr.quarter ||
-              addr.village ||
-              addr.town ||
-              addr.city_district ||
-              undefined;
-            city = addr.city || addr.town || addr.state_district || addr.county || undefined;
-            postalCode = addr.postcode || undefined;
-            const parts = [area, city].filter(
-              (p, idx, arr) =>
-                Boolean(p) && arr.findIndex((x) => x?.toLowerCase() === p?.toLowerCase()) === idx
+          onLocationChange({
+            label: json.label || "Network location",
+            city: json.city,
+            postalCode: json.postalCode,
+            lat: json.lat,
+            lng: json.lng,
+            source: "network",
+          });
+          if (radiusKm === null) onRadiusChange(10);
+          return true;
+        }
+      } catch {
+        // Non-blocking
+      }
+      return false;
+    },
+    [onLocationChange, onRadiusChange, radiusKm]
+  );
+
+  // Invoked on direct user click ("Allow Location") or automatically when already granted
+  const detectBrowserGps = useCallback(
+    (fromUserClick: boolean) => {
+      setGeoNotice(null);
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
+        setPermissionState("denied");
+        setGeoLoading(true);
+        fallbackToNetworkLocation(true).finally(() => setGeoLoading(false));
+        return;
+      }
+
+      setGeoLoading(true);
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          setPermissionState("granted");
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          let label = "Current GPS location";
+          let area: string | undefined;
+          let city: string | undefined;
+          let postalCode: string | undefined;
+
+          try {
+            const revRes = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${encodeURIComponent(
+                lat
+              )}&lon=${encodeURIComponent(lng)}`,
+              { headers: { Accept: "application/json" } }
             );
-            if (parts.length > 0) label = parts.join(", ");
+            if (revRes.ok) {
+              const revJson = await revRes.json();
+              const addr = revJson?.address || {};
+              area =
+                addr.suburb ||
+                addr.neighbourhood ||
+                addr.quarter ||
+                addr.village ||
+                addr.town ||
+                addr.city_district ||
+                undefined;
+              city = addr.city || addr.town || addr.state_district || addr.county || undefined;
+              postalCode = addr.postcode || undefined;
+              const parts = [area, city].filter(
+                (p, idx, arr) =>
+                  Boolean(p) && arr.findIndex((x) => x?.toLowerCase() === p?.toLowerCase()) === idx
+              );
+              if (parts.length > 0) label = parts.join(", ");
+            }
+          } catch {
+            // Keep clean GPS label without raw coords
           }
-        } catch {
-          // Keep clean GPS label without exposing raw numbers
-        }
 
-        setGeoLoading(false);
-        setGeoError(null);
-        onLocationChange({
-          label,
-          area,
-          city,
-          postalCode,
-          lat,
-          lng,
-          source: "gps",
-        });
-        if (radiusKm === null) onRadiusChange(10);
-      },
-      (err) => {
-        setGeoLoading(false);
-        if (err?.code === 1) {
-          setGeoError(
-            "Location permission is blocked. Please allow location in your browser settings and click Allow Location."
-          );
-        } else {
-          setGeoError(
-            "Could not detect your GPS location yet. Please click Allow Location to try again."
-          );
-        }
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
-    );
-  }, [onLocationChange, onRadiusChange, radiusKm]);
+          setGeoLoading(false);
+          setGeoNotice(null);
+          onLocationChange({
+            label,
+            area,
+            city,
+            postalCode,
+            lat,
+            lng,
+            source: "gps",
+          });
+          if (radiusKm === null) onRadiusChange(10);
+        },
+        async (err) => {
+          if (err?.code === 1) {
+            setPermissionState("denied");
+          }
+          const ok = await fallbackToNetworkLocation(err?.code === 1);
+          setGeoLoading(false);
+          if (!ok) {
+            setGeoNotice(
+              fromUserClick
+                ? "Browser blocked location permission. Click the site settings icon beside the URL bar -> Location -> Allow (or open in Chrome)."
+                : "Click Allow Location above so your browser prompts to enable location."
+            );
+          }
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      );
+    },
+    [fallbackToNetworkLocation, onLocationChange, onRadiusChange, radiusKm]
+  );
 
-  // Automatically ask for browser location permission & detect live GPS on load
+  // Check Permission API cleanly: auto-detect GPS when already granted; preserve user gesture for browser popup when "prompt"
   useEffect(() => {
-    if (autoPromptedRef.current) return;
-    autoPromptedRef.current = true;
-    detectLocationAutomatically();
-  }, [detectLocationAutomatically]);
+    if (checkedOnMountRef.current) return;
+    checkedOnMountRef.current = true;
+
+    if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: "geolocation" as PermissionName })
+        .then((status) => {
+          setPermissionState(status.state);
+          if (status.state === "granted") {
+            detectBrowserGps(false);
+          } else if (status.state === "denied") {
+            setGeoLoading(true);
+            fallbackToNetworkLocation(true).finally(() => setGeoLoading(false));
+          } else {
+            // "prompt": wait cleanly or trigger if allowed by browser — calling on mount inside webviews may deny without gesture,
+            // so try once; if browser allows unprompted popup it prompts immediately, otherwise falls back cleanly while keeping Allow button active.
+            detectBrowserGps(false);
+          }
+        })
+        .catch(() => {
+          detectBrowserGps(false);
+        });
+    } else {
+      detectBrowserGps(false);
+    }
+  }, [detectBrowserGps, fallbackToNetworkLocation]);
+
+  const hasDetectedLocation = location.source === "gps" || location.source === "network";
 
   return (
     <section
@@ -139,6 +204,8 @@ export function LocationPickerBar({
             <h2 className="font-display text-base sm:text-lg font-bold text-[#202923] dark:text-[#F2F4F2]">
               {location.source === "gps"
                 ? `Detected location: ${location.label}`
+                : location.source === "network"
+                ? `Network location: ${location.label}`
                 : geoLoading
                 ? "Detecting your location..."
                 : "Allow Location to Find Nearby Stores"}
@@ -147,36 +214,40 @@ export function LocationPickerBar({
           <p className="text-xs sm:text-sm text-[#66736A] dark:text-[#A6B5AD]">
             {location.source === "gps"
               ? "Using your live GPS location to show VISROSLOT registered stores near you."
-              : "Allow browser location access so we can automatically detect your location and search nearby stores."}
+              : location.source === "network"
+              ? "Approximate location detected automatically. Click Retry Browser GPS in Chrome to enable exact GPS."
+              : "Click Allow Location to receive the browser permission popup and automatically detect stores near you."}
           </p>
         </div>
 
         <button
           type="button"
-          onClick={detectLocationAutomatically}
+          onClick={() => detectBrowserGps(true)}
           disabled={geoLoading}
           className="px-5 py-2.5 rounded-xl bg-[#046A38] hover:bg-[#034D2B] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60 shadow-xs"
         >
           {geoLoading ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : location.source === "gps" ? (
+          ) : hasDetectedLocation ? (
             <RefreshCw className="w-3.5 h-3.5" />
           ) : (
             <Compass className="w-3.5 h-3.5" />
           )}
           <span>
             {geoLoading
-              ? "Detecting Location..."
+              ? "Detecting..."
+              : permissionState === "denied"
+              ? "Retry Browser GPS"
               : location.source === "gps"
-              ? "Refresh Location"
+              ? "Refresh GPS"
               : "Allow Location"}
           </span>
         </button>
       </div>
 
-      {geoError && (
+      {geoNotice && (
         <p className="text-xs text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-3 py-2 rounded-lg">
-          {geoError}
+          {geoNotice}
         </p>
       )}
 
@@ -194,7 +265,7 @@ export function LocationPickerBar({
               onClick={() => {
                 setShowCustomRadius(false);
                 onRadiusChange(preset.value);
-                if (location.source !== "gps") detectLocationAutomatically();
+                if (!hasDetectedLocation) detectBrowserGps(true);
               }}
               className={`px-3 py-1.5 rounded-full border font-medium transition-colors cursor-pointer ${
                 active
@@ -214,7 +285,7 @@ export function LocationPickerBar({
             const parsed = Number(customRadiusInput) || 15;
             setCustomRadiusInput(String(parsed));
             onRadiusChange(Math.min(100, Math.max(1, parsed)));
-            if (location.source !== "gps") detectLocationAutomatically();
+            if (!hasDetectedLocation) detectBrowserGps(true);
           }}
           className={`px-3 py-1.5 rounded-full border font-medium transition-colors cursor-pointer ${
             showCustomRadius

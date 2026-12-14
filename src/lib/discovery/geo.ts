@@ -8,8 +8,7 @@ export interface CategoryMeta {
 
 export const DISCOVERY_CATEGORIES: CategoryMeta[] = [
   { slug: "all", label: "All Services", keywords: [] },
-  { slug: "salon", label: "Salon & Hair", keywords: ["salon", "hair", "haircut", "styling", "keratin", "parlour", "parlor"] },
-  { slug: "barbershop", label: "Barbershop", keywords: ["barber", "barbershop", "beard", "shave", "grooming"] },
+  { slug: "salon", label: "Salon & Hair", keywords: ["salon", "hair", "haircut", "styling", "keratin", "parlour", "parlor", "barber", "barbershop", "beard", "shave", "grooming"] },
   { slug: "spa", label: "Spa & Wellness", keywords: ["spa", "massage", "wellness", "aromatherapy", "therapy"] },
   { slug: "beauty", label: "Beauty & Aesthetics", keywords: ["beauty", "aesthetics", "facial", "makeup", "nail", "skin", "bridal"] },
   { slug: "dental", label: "Dental Clinic", keywords: ["dental", "dentist", "orthodontic", "teeth", "cleaning"] },

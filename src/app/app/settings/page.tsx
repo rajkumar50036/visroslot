@@ -225,7 +225,6 @@ export default function SettingsPage() {
 
   const businessCategories = [
     "Salon",
-    "Barbershop",
     "Spa",
     "Beauty & Aesthetics",
     "Clinic",
@@ -287,7 +286,7 @@ export default function SettingsPage() {
             setBizForm({
               name: bus.name || "",
               slug: bus.slug || "",
-              category: bus.category || "Salon",
+              category: bus.category === "Barbershop" ? "Salon" : (bus.category || "Salon"),
               email: bus.email || "",
               phone: bus.phone || "",
               description: bus.description || "",

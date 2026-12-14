@@ -41,7 +41,6 @@ import { useRandomExample } from "@/lib/examplePlaceholders";
 
 const CATEGORIES = [
   "Salon",
-  "Barbershop",
   "Spa",
   "Beauty & Aesthetics",
   "Clinic",

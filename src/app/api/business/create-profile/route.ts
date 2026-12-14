@@ -43,6 +43,8 @@ const CreateProfileSchema = z.object({
   longitude: z.number().min(-180).max(180).optional().nullable(),
   city: z.string().optional(),
   state: z.string().optional(),
+  postalCode: z.string().max(12).optional(),
+  postal_code: z.string().max(12).optional(),
   country: z.string().default("India"),
   website: z.string().optional(),
   description: z.string().min(3, "Description must be at least 3 characters").max(1000),
@@ -254,11 +256,14 @@ export async function POST(req: NextRequest) {
       : null;
     const isExplicitVerified = Boolean(finalCoords);
 
+    const postalClean = (validated.postalCode || validated.postal_code || "").trim();
+
     if (!finalCoords) {
       finalCoords = await resolveOrGeocodeBusinessCoordinates({
         address: finalAddress,
         city: validated.city?.trim() || "",
         state: validated.state?.trim() || "",
+        postal_code: postalClean,
         google_maps_url: normalizedMapUrl,
       });
     }
@@ -277,6 +282,7 @@ export async function POST(req: NextRequest) {
       address: finalAddress,
       city: validated.city?.trim() || "",
       state: validated.state?.trim() || "",
+      postal_code: postalClean || null,
       country: validated.country?.trim() || "India",
       google_maps_url: normalizedMapUrl,
       googleMapsUrl: normalizedMapUrl,

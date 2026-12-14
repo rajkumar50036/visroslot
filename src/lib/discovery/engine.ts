@@ -568,51 +568,14 @@ export async function queryEligibleStores(
     };
   }
 
-  // Resolve real live slot availability & working hours open/closed status (bound concurrency to max 24 candidates)
-  const slotCheckPool = candidates.slice(0, 24);
-  await Promise.all(
-    slotCheckPool.map(async (entry) => {
-      try {
-        const res = await findNextConfirmedSlotAndStatusForBusiness(
-          db,
-          entry.rawBiz,
-          entry.card.matchedService.duration_minutes,
-          3
-        );
-        entry.card.nextAvailableSlot = res.nextAvailableSlot;
-        entry.card.isOpenNow = res.isOpenNow;
-        entry.card.hoursLabel = res.hoursLabel;
-      } catch {
-        entry.card.nextAvailableSlot = null;
-        entry.card.isOpenNow = null;
-        entry.card.hoursLabel = null;
-      }
-    })
-  );
-
-  const filteredCandidates = params.availableOnly
-    ? candidates.filter((c) => c.card.nextAvailableSlot !== null)
-    : candidates;
-
-  if (filteredCandidates.length === 0) {
-    return {
-      stores: [],
-      totalMatching: 0,
-      page,
-      limit,
-      hasMore: false,
-      comparisons: [],
-      availableCities,
-      availableServices,
-    };
-  }
-
-  const prices = filteredCandidates.map((c) => c.card.matchedService.price);
+  const prices = candidates.map((c) => c.card.matchedService.price);
   const minPriceInPool = Math.min(...prices);
   const maxPriceInPool = Math.max(...prices);
   const sortMode: DiscoverySortMode = params.sort || "recommended";
 
-  filteredCandidates.sort((a, b) => {
+  // Sort ALL eligible candidates by nearest Haversine distance / score BEFORE checking slots & hours
+  // so newly registered nearby stores anywhere in India are never missed past arbitrary pool slices.
+  candidates.sort((a, b) => {
     if (sortMode === "nearest") {
       const da = a.card.distanceKm ?? Number.MAX_SAFE_INTEGER;
       const dbDist = b.card.distanceKm ?? Number.MAX_SAFE_INTEGER;
@@ -638,7 +601,7 @@ export async function queryEligibleStores(
       distanceKm: a.card.distanceKm,
       averageRating: a.card.averageRating,
       totalReviews: a.card.totalReviews,
-      hasConfirmedSlot: Boolean(a.card.nextAvailableSlot),
+      hasConfirmedSlot: false,
       price: a.card.matchedService.price,
       minPriceInPool,
       maxPriceInPool,
@@ -650,7 +613,7 @@ export async function queryEligibleStores(
       distanceKm: b.card.distanceKm,
       averageRating: b.card.averageRating,
       totalReviews: b.card.totalReviews,
-      hasConfirmedSlot: Boolean(b.card.nextAvailableSlot),
+      hasConfirmedSlot: false,
       price: b.card.matchedService.price,
       minPriceInPool,
       maxPriceInPool,
@@ -660,18 +623,67 @@ export async function queryEligibleStores(
     return scoreB - scoreA;
   });
 
-  const effectiveCandidates = (() => {
+  // Progressive Indian radius tiers: <=10 km (covers 3km/5km/10km) -> <=25 km metro/mandal -> nationwide
+  let effectiveCandidates = (() => {
     if (params.autoExpand && radiusKm === null && hasCustomerCoords) {
-      const withinTenKm = filteredCandidates.filter(
+      const withinTenKm = candidates.filter(
         (c) => c.card.distanceKm !== null && c.card.distanceKm <= 10
       );
       if (withinTenKm.length > 0) return withinTenKm;
+
+      const withinTwentyFiveKm = candidates.filter(
+        (c) => c.card.distanceKm !== null && c.card.distanceKm <= 25
+      );
+      if (withinTwentyFiveKm.length > 0) return withinTwentyFiveKm;
     }
-    return filteredCandidates;
+    return candidates;
   })();
 
-  const totalMatching = effectiveCandidates.length;
   const startIdx = (page - 1) * limit;
+
+  // Fetch live slot availability & working-hours open/closed status AFTER distance sorting
+  const slotTargets = params.availableOnly
+    ? effectiveCandidates.slice(0, 24)
+    : effectiveCandidates.slice(startIdx, startIdx + limit);
+
+  await Promise.all(
+    slotTargets.map(async (entry) => {
+      try {
+        const res = await findNextConfirmedSlotAndStatusForBusiness(
+          db,
+          entry.rawBiz,
+          entry.card.matchedService.duration_minutes,
+          3
+        );
+        entry.card.nextAvailableSlot = res.nextAvailableSlot;
+        entry.card.isOpenNow = res.isOpenNow;
+        entry.card.hoursLabel = res.hoursLabel;
+      } catch {
+        entry.card.nextAvailableSlot = null;
+        entry.card.isOpenNow = null;
+        entry.card.hoursLabel = null;
+      }
+    })
+  );
+
+  if (params.availableOnly) {
+    effectiveCandidates = effectiveCandidates.filter((c) => c.card.nextAvailableSlot !== null);
+  }
+
+  if (effectiveCandidates.length === 0) {
+    return {
+      stores: [],
+      totalMatching: 0,
+      page,
+      limit,
+      hasMore: false,
+      comparisons: [],
+      availableCities,
+      availableServices,
+    };
+  }
+
+  const totalMatching = effectiveCandidates.length;
   const paged = effectiveCandidates.slice(startIdx, startIdx + limit).map((c) => c.card);
   const hasMore = startIdx + paged.length < totalMatching;
 

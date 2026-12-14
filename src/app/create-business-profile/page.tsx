@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Link2,
   Loader2,
+  MapPin,
   AlertCircle,
 } from "lucide-react";
 import {
@@ -77,7 +78,13 @@ function CreateBusinessContent() {
   const [locationMode, setLocationMode] = useState<"manual" | "map_link">("manual");
   const [googleMapsUrl, setGoogleMapsUrl] = useState("");
   const [city, setCity] = useState("");
+  const [stateName, setStateName] = useState("");
+  const [postalCode, setPostalCode] = useState("");
   const [address, setAddress] = useState("");
+  const [storeLat, setStoreLat] = useState<number | null>(null);
+  const [storeLng, setStoreLng] = useState<number | null>(null);
+  const [detectingGps, setDetectingGps] = useState(false);
+  const [gpsStatusMsg, setGpsStatusMsg] = useState<string | null>(null);
   const [slugChecking, setSlugChecking] = useState(false);
   const [slugAvailable, setSlugAvailable] = useState<boolean | null>(null);
 
@@ -248,6 +255,9 @@ function CreateBusinessContent() {
     }
 
     const extractedCoords = normalizedMapLink ? parseGoogleMapsCoords(normalizedMapLink) : null;
+    const finalLat = storeLat ?? extractedCoords?.latitude ?? null;
+    const finalLng = storeLng ?? extractedCoords?.longitude ?? null;
+    const hasVerifiedPinCoords = finalLat !== null && finalLng !== null;
     const extractedPlace = normalizedMapLink ? extractPlaceHintFromGoogleMapsUrl(normalizedMapLink) : null;
     const resolvedAddress = address.trim() || extractedPlace || city.trim() || (normalizedMapLink ? "View on Google Maps" : "India");
 
@@ -270,9 +280,11 @@ function CreateBusinessContent() {
             email: currentUser?.email,
             address: resolvedAddress,
             city: city.trim(),
+            state: stateName.trim(),
+            postalCode: postalCode.trim(),
             googleMapsUrl: normalizedMapLink,
-            latitude: extractedCoords?.latitude ?? null,
-            longitude: extractedCoords?.longitude ?? null,
+            latitude: finalLat,
+            longitude: finalLng,
             country: "India",
             description: `${name.trim()} online appointment booking via VISROSLOT.`,
             workingHours: "9:00 AM - 7:00 PM (Monday - Saturday)",
@@ -315,9 +327,18 @@ function CreateBusinessContent() {
             email: currentUser?.email || "",
             address: resolvedAddress,
             city: city.trim(),
+            state: stateName.trim(),
+            postal_code: postalCode.trim() || null,
             google_maps_url: normalizedMapLink,
             googleMapsUrl: normalizedMapLink,
-            ...(extractedCoords ? { latitude: extractedCoords.latitude, longitude: extractedCoords.longitude } : {}),
+            ...(hasVerifiedPinCoords
+              ? {
+                  latitude: finalLat,
+                  longitude: finalLng,
+                  coordinate_verified: true,
+                  coordinate_source: storeLat !== null ? "owner_gps" : "google_maps_pin",
+                }
+              : {}),
             country: "India",
             timezone: "Asia/Kolkata",
             slug: cleanSlug,
@@ -572,31 +593,87 @@ function CreateBusinessContent() {
                   <span className="text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2]">
                     Business Location
                   </span>
-                  <div className="inline-flex rounded-lg bg-[#FAF9F6] dark:bg-[#0E1513] p-1 border border-[#E6EBE5] dark:border-[#22322D]">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setLocationMode("manual")}
-                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                        locationMode === "manual"
-                          ? "bg-[#123C30] text-white"
-                          : "text-[#161B18]/70 dark:text-[#F2F4F2]/70 hover:text-[#161B18]"
-                      }`}
+                      disabled={detectingGps}
+                      onClick={() => {
+                        setErrorMsg(null);
+                        setGpsStatusMsg(null);
+                        if (typeof navigator === "undefined" || !navigator.geolocation) {
+                          setGpsStatusMsg("Browser GPS is unavailable. Enter address/PIN or paste a Google Maps link.");
+                          return;
+                        }
+                        setDetectingGps(true);
+                        navigator.geolocation.getCurrentPosition(
+                          async (pos) => {
+                            const lat = Number(pos.coords.latitude.toFixed(6));
+                            const lng = Number(pos.coords.longitude.toFixed(6));
+                            setStoreLat(lat);
+                            setStoreLng(lng);
+                            try {
+                              await syncServerSessionCookie();
+                              const revRes = await authFetch("/api/discover/reverse-geocode", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ lat, lng }),
+                              });
+                              if (revRes.ok) {
+                                const revJson = await revRes.json();
+                                if (revJson?.city && !city.trim()) setCity(revJson.city);
+                                if (revJson?.state && !stateName.trim()) setStateName(revJson.state);
+                                if (revJson?.postalCode && !postalCode.trim()) setPostalCode(revJson.postalCode);
+                                if (revJson?.area && !address.trim()) setAddress(revJson.area);
+                              }
+                            } catch {
+                              // Coordinates remain saved cleanly
+                            }
+                            setDetectingGps(false);
+                            setGpsStatusMsg("Exact store GPS captured for accurate nearby customer distance.");
+                          },
+                          () => {
+                            setDetectingGps(false);
+                            setGpsStatusMsg("Could not detect store GPS. Enable location permission or enter PIN code & Google Maps link.");
+                          },
+                          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                        );
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#DDF3E5] dark:bg-[#046A38]/30 text-[#046A38] dark:text-[#9EF6B6] border border-[#C6E6D2] dark:border-[#046A38]/40 text-xs font-semibold hover:brightness-95 cursor-pointer disabled:opacity-60"
                     >
-                      Enter Manually
+                      {detectingGps ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MapPin className="w-3.5 h-3.5" />}
+                      <span>{detectingGps ? "Detecting GPS..." : "Detect Store GPS"}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setLocationMode("map_link")}
-                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                        locationMode === "map_link"
-                          ? "bg-[#123C30] text-white"
-                          : "text-[#161B18]/70 dark:text-[#F2F4F2]/70 hover:text-[#161B18]"
-                      }`}
-                    >
-                      Google Maps Link
-                    </button>
+                    <div className="inline-flex rounded-lg bg-[#FAF9F6] dark:bg-[#0E1513] p-1 border border-[#E6EBE5] dark:border-[#22322D]">
+                      <button
+                        type="button"
+                        onClick={() => setLocationMode("manual")}
+                        className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                          locationMode === "manual"
+                            ? "bg-[#123C30] text-white"
+                            : "text-[#161B18]/70 dark:text-[#F2F4F2]/70 hover:text-[#161B18]"
+                        }`}
+                      >
+                        Enter Manually
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLocationMode("map_link")}
+                        className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                          locationMode === "map_link"
+                            ? "bg-[#123C30] text-white"
+                            : "text-[#161B18]/70 dark:text-[#F2F4F2]/70 hover:text-[#161B18]"
+                        }`}
+                      >
+                        Google Maps Link
+                      </button>
+                    </div>
                   </div>
                 </div>
+                {gpsStatusMsg && (
+                  <p className="text-xs text-[#046A38] dark:text-[#9EF6B6] font-medium">
+                    {gpsStatusMsg}
+                  </p>
+                )}
 
                 {locationMode === "map_link" ? (
                   <div className="space-y-3">
@@ -679,13 +756,39 @@ function CreateBusinessContent() {
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
-                        Area / Address
+                        Area / Street Address
                       </label>
                       <input
                         type="text"
-                        placeholder="Shop no., street"
+                        placeholder="Shop no., street, landmark"
                         value={address}
                         onChange={(e) => setAddress(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                        6-Digit PIN Code
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="e.g. 500040"
+                        value={postalCode}
+                        onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#161B18] dark:text-[#F2F4F2] mb-1.5">
+                        State
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Telangana"
+                        value={stateName}
+                        onChange={(e) => setStateName(e.target.value)}
                         className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] dark:bg-[#0E1513] border border-[#E6EBE5] dark:border-[#22322D] rounded-lg focus:outline-none focus:border-[#123C30]"
                       />
                     </div>

@@ -368,10 +368,12 @@ export async function reverseGeocodeCoordinatesServer(
             addr.quarter ||
             addr.residential ||
             addr.hamlet ||
+            addr.locality ||
+            addr.subdistrict ||
             addr.city_district ||
             addr.road,
           city: addr.city || addr.town || addr.village || addr.municipality || addr.state_district,
-          district: addr.state_district || addr.county,
+          district: addr.state_district || addr.county || addr.subdistrict,
           state: addr.state,
           postalCode: addr.postcode,
           country: addr.country,
@@ -401,14 +403,18 @@ export async function reverseGeocodeCoordinatesServer(
   return fallback;
 }
 
-async function fetchNominatimOnce(query: string): Promise<{ latitude: number; longitude: number } | null> {
+async function fetchNominatimOnce(
+  query: string,
+  countryCode = "in"
+): Promise<{ latitude: number; longitude: number } | null> {
   try {
     return await scheduleNominatimRequest(async () => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 4000);
       try {
+        const ccParam = countryCode ? `&countrycodes=${encodeURIComponent(countryCode)}` : "";
         const res = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`,
+          `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1${ccParam}&q=${encodeURIComponent(query)}`,
           {
             headers: {
               Accept: "application/json",
@@ -439,7 +445,7 @@ async function fetchNominatimOnce(query: string): Promise<{ latitude: number; lo
 
 /**
  * Resolves coordinates from saved latitude/longitude/Google Maps URL first,
- * and falls back cleanly to cached geocoding of the business's registered address & city.
+ * and falls back cleanly to India-scoped geocoding when full address/PIN/city exist.
  */
 export async function resolveOrGeocodeBusinessCoordinates(
   business: Record<string, any> | null | undefined
@@ -448,7 +454,8 @@ export async function resolveOrGeocodeBusinessCoordinates(
   if (direct) return direct;
   if (!business) return null;
 
-  const fullParts = [business.address, business.city, business.state, "India"]
+  const postal = String(business.postal_code || business.pincode || "").trim();
+  const fullParts = [business.address, business.city, business.state, postal, "India"]
     .map((p) => String(p || "").trim())
     .filter(Boolean);
   if (fullParts.length <= 1) return null;
@@ -459,20 +466,16 @@ export async function resolveOrGeocodeBusinessCoordinates(
     return cache.get(cacheKey) ?? null;
   }
 
-  let found = await fetchNominatimOnce(fullParts.join(", "));
+  let found = await fetchNominatimOnce(fullParts.join(", "), "in");
+  if (!found && postal && business.city) {
+    found = await fetchNominatimOnce([postal, business.city, business.state, "India"].filter(Boolean).join(", "), "in");
+  }
   if (!found && (business.city || business.address)) {
     const cityFallback = [business.address, business.city, "India"]
       .map((p) => String(p || "").trim())
       .filter(Boolean)
       .join(", ");
-    found = await fetchNominatimOnce(cityFallback);
-  }
-  if (!found && business.city) {
-    const cityOnly = [business.city, business.state, "India"]
-      .map((p) => String(p || "").trim())
-      .filter(Boolean)
-      .join(", ");
-    found = await fetchNominatimOnce(cityOnly);
+    found = await fetchNominatimOnce(cityFallback, "in");
   }
 
   cache.set(cacheKey, found);

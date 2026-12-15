@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
-import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 import { DiscoverySortMode, queryEligibleStores } from "@/lib/discovery/engine";
 
@@ -21,21 +20,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const { db } = getFirebaseAdmin();
-    const authUser = await resolveAuthenticatedUser(req, db);
-    if (!authUser) {
-      return NextResponse.json(
-        {
-          error: "AUTH_REQUIRED",
-          message: "Sign in to discover more businesses offering this service near you.",
-          stores: [],
-          comparisons: [],
-          totalMatching: 0,
-          hasMore: false,
-        },
-        { status: 401, headers: { "Cache-Control": "private, no-store" } }
-      );
-    }
+    getFirebaseAdmin();
 
     const sp = req.nextUrl.searchParams;
     const rawLat = sp.get("lat");

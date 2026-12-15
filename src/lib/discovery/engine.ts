@@ -445,7 +445,7 @@ export async function queryEligibleStores(
         (isTrial && Boolean(trialEndStr) && new Date(trialEndStr) < now) ||
         (!isTrial && Boolean(paidUntilStr) && new Date(paidUntilStr) < now));
 
-    return !isExpired && isSubscriptionEligible(b);
+    return !isExpired && (withinActiveTrial || isPaidActive || isSubscriptionEligible(b));
   };
 
   // Index active services AND total service doc counts per business
@@ -651,7 +651,7 @@ export async function queryEligibleStores(
           isOutsideSelectedLocality = true;
         } else if (hasCustomerCoords && distanceKm !== null) {
           isOutsideSelectedLocality = true;
-        } else if ((cityQuery && matchesCity) || (districtQuery && matchesDistrict) || (stateQuery && matchesState && distanceKm === null && !postalQuery)) {
+        } else if (matchesPostal || (cityQuery && matchesCity) || (districtQuery && matchesDistrict) || (stateQuery && matchesState && distanceKm === null && !postalQuery)) {
           isOutsideSelectedLocality = true;
         } else {
           continue;

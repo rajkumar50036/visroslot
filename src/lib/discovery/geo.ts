@@ -463,7 +463,9 @@ export async function resolveOrGeocodeBusinessCoordinates(
   if (direct) return direct;
   if (!business) return null;
 
-  const postal = String(business.postal_code || business.pincode || "").trim();
+  const postal =
+    String(business.postal_code || business.pincode || "").trim() ||
+    (String(business.address || "").match(/\b(\d{6})\b/)?.[1] || "");
   const fullParts = [business.address, business.city, business.state, postal, "India"]
     .map((p) => String(p || "").trim())
     .filter(Boolean);

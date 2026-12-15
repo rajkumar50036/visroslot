@@ -600,7 +600,7 @@ export async function queryEligibleStores(
       if (params.requireCoordinates || !hasCustomerCoords) {
         if (!coords || !coordinatesVerified || !hasCustomerCoords) continue;
       } else if (!coords || !coordinatesVerified) {
-        const allowManualSameArea = matchesPostal || (radiusKm >= 10 && matchesArea);
+        const allowManualSameArea = matchesPostal || matchesArea || (radiusKm >= 10 && (matchesCity || matchesDistrict));
         if (!allowManualSameArea) continue;
       }
     }

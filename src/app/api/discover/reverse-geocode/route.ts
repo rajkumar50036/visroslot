@@ -21,14 +21,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { db } = getFirebaseAdmin();
-    const authUser = await resolveAuthenticatedUser(req, db);
-    if (!authUser) {
-      return NextResponse.json(
-        { error: "AUTH_REQUIRED", message: "Sign in to detect your discovery area." },
-        { status: 401, headers: { "Cache-Control": "private, no-store" } }
-      );
-    }
+    // Public reverse-geocode for discovery (works for both guests and logged-in users)
 
     const body = await req.json().catch(() => null);
     const lat = Number(body?.lat);

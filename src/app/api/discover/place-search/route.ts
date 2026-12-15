@@ -22,11 +22,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "RATE_LIMITED" }, { status: 429 });
     }
 
-    const { db } = getFirebaseAdmin();
-    const authUser = await resolveAuthenticatedUser(req, db);
-    if (!authUser) {
-      return NextResponse.json({ error: "AUTH_REQUIRED" }, { status: 401 });
-    }
+    // Public place-search for discovery (works for both guests and logged-in users)
 
     const sp = req.nextUrl.searchParams;
     const q = cleanStr(sp.get("q"), 140);

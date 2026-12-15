@@ -913,6 +913,13 @@ export function LocationPickerBar({
                 <MapPin className="w-3.5 h-3.5" />
                 <span>Allow Location</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setShowManualFallback((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8E2DC] bg-white px-3.5 py-2 text-xs font-semibold text-[#1A2A22] hover:bg-[#F4F7F5] transition"
+              >
+                <span>Select Location Manually</span>
+              </button>
             </div>
           </div>
 

@@ -9,6 +9,7 @@ import {
   isValidCoordinatePair,
   normalizeCategorySlug,
   normalizeServiceComparisonKey,
+  resolveOrGeocodeBusinessCoordinates,
 } from "@/lib/discovery/geo";
 import {
   BusinessVerificationStatus,
@@ -580,12 +581,33 @@ export async function queryEligibleStores(
       !params.requireCoordinates && Boolean(searchQuery) && businessMatchesSearchBarLocation(b, searchQuery);
 
     const coordCheck = assessStoreCoordinateIntegrity(b);
-    const coords = coordCheck.coords;
-    const coordinatesVerified = coordCheck.coordinatesVerified;
+    let coords = coordCheck.coords;
+    let coordinatesVerified = coordCheck.coordinatesVerified;
+
+    // Auto-resolve missing coordinates from Google Maps link or address so owners never have to re-enter them
+    if (!coords || !coordinatesVerified) {
+      const resolved = await Promise.race([
+        resolveOrGeocodeBusinessCoordinates(b).catch(() => null),
+        new Promise<null>((r) => setTimeout(() => r(null), 3500)),
+      ]);
+      if (resolved && isValidCoordinatePair(resolved.latitude, resolved.longitude)) {
+        coords = { latitude: resolved.latitude, longitude: resolved.longitude };
+        coordinatesVerified = true;
+        db.collection("businesses")
+          .doc(b.id)
+          .update({
+            latitude: resolved.latitude,
+            longitude: resolved.longitude,
+            coordinate_verified: true,
+            coordinate_source: "auto_geocoded",
+          })
+          .catch(() => {});
+      }
+    }
 
     // Strict same-state boundary on /discover unless customer searched a PIN/area in the search bar
     if (!params.requireCoordinates && stateQuery && !matchedBySearchLocation) {
-      if (bizStateLower) {
+      if (bizStateLower || matchesState) {
         if (!matchesState) continue;
       } else if (!matchesPostal && !matchesCity) {
         if (!hasCustomerCoords || !coords || !coordinatesVerified) continue;
@@ -599,7 +621,7 @@ export async function queryEligibleStores(
       if (params.requireCoordinates || !hasCustomerCoords) {
         if (!coords || !coordinatesVerified || !hasCustomerCoords) continue;
       } else if (!coords || !coordinatesVerified) {
-        const allowManualSameArea = matchesPostal || matchesArea || (radiusKm >= 10 && (matchesCity || matchesDistrict));
+        const allowManualSameArea = matchesPostal || matchesArea || (radiusKm >= 10 && (matchesCity || matchesDistrict || matchesState));
         if (!allowManualSameArea) continue;
       }
     }
@@ -651,7 +673,7 @@ export async function queryEligibleStores(
           isOutsideSelectedLocality = true;
         } else if (hasCustomerCoords && distanceKm !== null) {
           isOutsideSelectedLocality = true;
-        } else if (matchesPostal || (cityQuery && matchesCity) || (districtQuery && matchesDistrict) || (stateQuery && matchesState && distanceKm === null && !postalQuery)) {
+        } else if (matchesPostal || (cityQuery && matchesCity) || (districtQuery && matchesDistrict) || (stateQuery && matchesState && distanceKm === null)) {
           isOutsideSelectedLocality = true;
         } else {
           continue;
@@ -869,7 +891,7 @@ export async function queryEligibleStores(
       );
       if (within25OrCity.length > 0) return within25OrCity;
 
-      return [];
+      return candidates;
     }
     return candidates;
   })();

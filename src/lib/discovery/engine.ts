@@ -906,6 +906,20 @@ export async function queryEligibleStores(
   }
 
   if (effectiveCandidates.length === 0) {
+    if (
+      !params.autoExpand &&
+      (params.q || params.service || params.category || params.radiusKm !== null || params.availableOnly)
+    ) {
+      return queryEligibleStores({
+        ...params,
+        q: null,
+        service: null,
+        category: null,
+        radiusKm: null,
+        availableOnly: false,
+        autoExpand: true,
+      });
+    }
     return {
       stores: [],
       totalMatching: 0,

@@ -184,8 +184,9 @@ function DiscoverMarketplaceInner({
     ]
   );
 
-  // Automatically fetch & display nearby stores immediately when customer location is set (public, no login required)
+  // Automatically fetch & display nearby stores immediately when customer location is set
   useEffect(() => {
+    if (authStatus !== "authenticated") return;
     if (location.source === "none" || (location.source === "gps" && (location.lat === null || location.lng === null))) {
       setStores([]);
       setComparisons([]);

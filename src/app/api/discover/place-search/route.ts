@@ -22,7 +22,16 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "RATE_LIMITED" }, { status: 429 });
     }
 
-    // Public place-search for discovery (works for both guests and logged-in users)
+    const { db } = getFirebaseAdmin();
+    const authUser = await resolveAuthenticatedUser(req, db);
+    if (!authUser) {
+      return NextResponse.json({ error: "AUTH_REQUIRED" }, { status: 401 });
+    }
+    const authRecord = authUser as unknown as Record<string, unknown>;
+    const roleLower = String(authRecord.role || "").toLowerCase();
+    if (roleLower === "owner" || roleLower === "business" || Boolean(authRecord.businessId)) {
+      return NextResponse.json({ error: "OWNER_FORBIDDEN" }, { status: 403 });
+    }
 
     const sp = req.nextUrl.searchParams;
     const q = cleanStr(sp.get("q"), 140);

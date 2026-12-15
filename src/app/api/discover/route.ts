@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { resolveAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 import { DiscoverySortMode, queryEligibleStores } from "@/lib/discovery/engine";
 
@@ -20,7 +21,22 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    getFirebaseAdmin();
+    const { db } = getFirebaseAdmin();
+    const authUser = await resolveAuthenticatedUser(req, db);
+    if (!authUser) {
+      return NextResponse.json(
+        { error: "AUTH_REQUIRED", message: "Customer login is required for discovery." },
+        { status: 401, headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
+    const authRecord = authUser as unknown as Record<string, unknown>;
+    const roleLower = String(authRecord.role || "").toLowerCase();
+    if (roleLower === "owner" || roleLower === "business" || Boolean(authRecord.businessId)) {
+      return NextResponse.json(
+        { error: "OWNER_FORBIDDEN", message: "Business owner accounts cannot access customer discovery." },
+        { status: 403, headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
 
     const sp = req.nextUrl.searchParams;
     const rawLat = sp.get("lat");

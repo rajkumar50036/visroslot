@@ -21,7 +21,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Public reverse-geocode for discovery (works for both guests and logged-in users)
+    const { db } = getFirebaseAdmin();
+    const authUser = await resolveAuthenticatedUser(req, db);
+    if (!authUser) {
+      return NextResponse.json(
+        { error: "AUTH_REQUIRED", message: "Sign in to detect your discovery area." },
+        { status: 401, headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
+    const authRecord = authUser as unknown as Record<string, unknown>;
+    const roleLower = String(authRecord.role || "").toLowerCase();
+    if (roleLower === "owner" || roleLower === "business" || Boolean(authRecord.businessId)) {
+      return NextResponse.json(
+        { error: "OWNER_FORBIDDEN", message: "Business owner accounts cannot access customer discovery." },
+        { status: 403, headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
 
     const body = await req.json().catch(() => null);
     const lat = Number(body?.lat);

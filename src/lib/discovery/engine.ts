@@ -105,9 +105,8 @@ function isBusinessEligibleForPublicDiscovery(b: Record<string, any>): boolean {
   if (verificationStatus === "suspended" || verificationStatus === "rejected") return false;
   // Only block if public_profile_status was explicitly set to pending/rejected/suspended
   if (
-    b.public_profile_status !== undefined &&
-    b.public_profile_status !== null &&
-    publicProfileStatus !== "approved"
+    publicProfileStatus === "rejected" ||
+    publicProfileStatus === "suspended"
   ) {
     return false;
   }

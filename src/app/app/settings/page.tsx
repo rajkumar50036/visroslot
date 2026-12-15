@@ -1466,17 +1466,6 @@ export default function SettingsPage() {
                     <span className="text-xs font-bold text-slate-900 dark:text-white">
                       Show My Business in Nearby Discovery
                     </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-mono uppercase font-semibold ${
-                        verificationStatus === "approved"
-                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                          : verificationStatus === "rejected" || verificationStatus === "suspended"
-                          ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
-                          : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                      }`}
-                    >
-                      Verification: {verificationStatus}
-                    </span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase font-semibold bg-slate-200/70 dark:bg-navy-800 text-slate-700 dark:text-slate-300">
                       Profile: {publicProfileStatus}
                     </span>

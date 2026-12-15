@@ -29,14 +29,6 @@ export async function POST(req: NextRequest) {
         { status: 401, headers: { "Cache-Control": "private, no-store" } }
       );
     }
-    const authRecord = authUser as unknown as Record<string, unknown>;
-    const roleLower = String(authRecord.role || "").toLowerCase();
-    if (roleLower === "owner" || roleLower === "business" || Boolean(authRecord.businessId)) {
-      return NextResponse.json(
-        { error: "OWNER_FORBIDDEN", message: "Business owner accounts cannot access customer discovery." },
-        { status: 403, headers: { "Cache-Control": "private, no-store" } }
-      );
-    }
 
     const body = await req.json().catch(() => null);
     const lat = Number(body?.lat);

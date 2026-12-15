@@ -25,16 +25,8 @@ export async function GET(req: NextRequest) {
     const authUser = await resolveAuthenticatedUser(req, db);
     if (!authUser) {
       return NextResponse.json(
-        { error: "AUTH_REQUIRED", message: "Customer login is required for discovery." },
+        { error: "AUTH_REQUIRED", message: "Login is required for discovery." },
         { status: 401, headers: { "Cache-Control": "private, no-store" } }
-      );
-    }
-    const authRecord = authUser as unknown as Record<string, unknown>;
-    const roleLower = String(authRecord.role || "").toLowerCase();
-    if (roleLower === "owner" || roleLower === "business" || Boolean(authRecord.businessId)) {
-      return NextResponse.json(
-        { error: "OWNER_FORBIDDEN", message: "Business owner accounts cannot access customer discovery." },
-        { status: 403, headers: { "Cache-Control": "private, no-store" } }
       );
     }
 

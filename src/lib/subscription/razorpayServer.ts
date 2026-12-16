@@ -466,6 +466,7 @@ export async function refundRazorpayPayment(params: {
     }
 
     const body: any = {
+      speed: "optimum",
       notes: params.notes || {
         reason: "VISROSLOT 7-day free trial mandate verification token automatic refund",
       },

@@ -63,28 +63,21 @@ export async function GET(request: Request) {
     const startIso = startDate.toISOString();
     const endIso = customEnd ? new Date(customEnd).toISOString() : now.toISOString();
 
-    // 2. Fetch Live Firestore Records in parallel
-    const [
-      businessesSnap,
-      subscriptionsSnap,
-      paymentsSnap,
-      appointmentsSnap,
-      analyticsSnap,
-      auditLogsSnap,
-      autopaySnap,
-      refundTxSnap,
-      usersSnap,
-      storeSuggestionsSnap,
-    ] = await Promise.all([
+    // 2. Fetch Live Firestore Records in batches (staying within Cloudflare Workers' 6-connection limit)
+    const [businessesSnap, subscriptionsSnap, paymentsSnap, usersSnap] = await Promise.all([
       db.collection("businesses").get(),
       db.collection("subscriptions").get(),
       db.collection("payments").get(),
+      db.collection("users").get(),
+    ]);
+    const [appointmentsSnap, analyticsSnap, auditLogsSnap, autopaySnap] = await Promise.all([
       db.collection("appointments").get(),
       db.collection("analytics_events").get(),
       db.collection("admin_audit_logs").orderBy("created_at", "desc").limit(50).get(),
       db.collection("autopay_verifications").get(),
+    ]);
+    const [refundTxSnap, storeSuggestionsSnap] = await Promise.all([
       db.collection("refund_transactions").get(),
-      db.collection("users").get(),
       db.collection("store_suggestions").get().catch(() => ({ docs: [] })),
     ]);
 

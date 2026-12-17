@@ -8,6 +8,22 @@ const PROJECT_ID =
   process.env.FIREBASE_PROJECT_ID ||
   "visroslot";
 
+function getActiveProjectId(): string {
+  const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST?.trim();
+  if (emulatorHost) {
+    const isLocal = emulatorHost.startsWith("127.0.0.1") || emulatorHost.startsWith("localhost");
+    if (!isLocal) {
+      throw new Error(`Unsafe FIRESTORE_EMULATOR_HOST: ${emulatorHost}`);
+    }
+    const emuProject = process.env.FIREBASE_EMULATOR_PROJECT_ID?.trim();
+    if (!emuProject) {
+      throw new Error("FIREBASE_EMULATOR_PROJECT_ID must be set when FIRESTORE_EMULATOR_HOST is enabled.");
+    }
+    return emuProject;
+  }
+  return PROJECT_ID;
+}
+
 const UPDATE_TIME_SYM = Symbol.for("visroslot_firestore_update_time");
 
 export interface FirestoreFieldObj {
@@ -155,7 +171,20 @@ async function firestoreFetch(
   path: string,
   init: RequestInit = {}
 ): Promise<Response> {
-  const baseUrl = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents${path}`;
+  const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST?.trim();
+  if (emulatorHost) {
+    const isLocal = emulatorHost.startsWith("127.0.0.1") || emulatorHost.startsWith("localhost");
+    if (!isLocal) {
+      throw new Error(`Unsafe FIRESTORE_EMULATOR_HOST: ${emulatorHost}`);
+    }
+    const emulatorProject = process.env.FIREBASE_EMULATOR_PROJECT_ID || "demo-visroslot";
+    const emulatorUrl = `http://${emulatorHost}/v1/projects/${emulatorProject}/databases/(default)/documents${path}`;
+    const headers = new Headers(init.headers || undefined);
+    headers.set("Authorization", "Bearer owner");
+    return fetch(emulatorUrl, { ...init, headers });
+  }
+
+  const baseUrl = `https://firestore.googleapis.com/v1/projects/${getActiveProjectId()}/databases/(default)/documents${path}`;
   const accessToken = await getGoogleServiceAccountAccessToken();
 
   if (accessToken) {
@@ -257,7 +286,7 @@ export function toFirestoreFields(obj: Record<string, any>): Record<string, any>
 }
 
 function docResourceName(collectionName: string, docId: string): string {
-  return `projects/${PROJECT_ID}/databases/(default)/documents/${collectionName}/${docId}`;
+  return `projects/${getActiveProjectId()}/databases/(default)/documents/${collectionName}/${docId}`;
 }
 
 export interface AtomicWriteOp {

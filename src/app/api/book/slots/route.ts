@@ -140,6 +140,8 @@ export async function GET(request: Request) {
     const interval = business.slot_interval_minutes || 30;
     const maxCustomersPerSlot = resolveMaxCustomersPerSlot(business);
     const timeZone = resolveBusinessTimezone(business);
+    const minAdvanceMinutes = Math.max(0, Number(business.min_advance_minutes ?? 0) || 0);
+    const bufferMinutes = Math.max(0, Number(business.buffer_minutes ?? 0) || 0);
 
     // 3. Check for Holiday
     if (!holidaySnap.empty) {
@@ -193,6 +195,60 @@ export async function GET(request: Request) {
     }));
 
     const isSpecificStaff = Boolean(staffId && staffId !== "any" && staffId !== "all");
+    if (isSpecificStaff) {
+      const selectedStaffDoc = staffSnap.docs.find((d: any) => d.id === staffId)?.data();
+      if (selectedStaffDoc) {
+        if (
+          Array.isArray(selectedStaffDoc.service_ids) &&
+          selectedStaffDoc.service_ids.length > 0 &&
+          !selectedStaffDoc.service_ids.includes(serviceId)
+        ) {
+          return NextResponse.json(
+            { available: false, reason: "Selected specialist does not perform this service.", slots: [], maxCustomersPerSlot },
+            { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" } }
+          );
+        }
+        if (Array.isArray(selectedStaffDoc.leave_dates) && selectedStaffDoc.leave_dates.includes(normalizedDate)) {
+          return NextResponse.json(
+            { available: false, reason: "Selected specialist is on leave on this date.", slots: [], maxCustomersPerSlot },
+            { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" } }
+          );
+        }
+        const staffDay = selectedStaffDoc.weekly_hours?.[String(dayOfWeek)];
+        if (staffDay) {
+          if (staffDay.is_open === false) {
+            return NextResponse.json(
+              { available: false, reason: "Selected specialist is off on this day.", slots: [], maxCustomersPerSlot },
+              { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" } }
+            );
+          }
+          if (staffDay.open_time) openTimeStr = staffDay.open_time;
+          if (staffDay.close_time) closeTimeStr = staffDay.close_time;
+        }
+        if (Array.isArray(selectedStaffDoc.breaks)) {
+          for (const sb of selectedStaffDoc.breaks) {
+            if (sb?.start_time && sb?.end_time) {
+              breakRanges.push({
+                start: timeToMinutes(sb.start_time),
+                end: timeToMinutes(sb.end_time),
+              });
+            }
+          }
+        }
+        const partialBlocks = [
+          ...(Array.isArray(selectedStaffDoc.partial_leaves) ? selectedStaffDoc.partial_leaves : []),
+          ...(Array.isArray(selectedStaffDoc.unavailable_periods) ? selectedStaffDoc.unavailable_periods : []),
+        ];
+        for (const pb of partialBlocks) {
+          if (pb?.is_active !== false && pb?.date === normalizedDate && pb?.start_time && pb?.end_time) {
+            breakRanges.push({
+              start: timeToMinutes(pb.start_time),
+              end: timeToMinutes(pb.end_time),
+            });
+          }
+        }
+      }
+    }
     const activeAppts = apptsSnap.docs
       .map((d: any) => ({ id: d.id, ...d.data() }))
       .filter((a: any) => !excludeAppointmentId || a.id !== excludeAppointmentId)
@@ -244,12 +300,12 @@ export async function GET(request: Request) {
       const inBreak = breakRanges.some((b: any) => slotStart < b.end && slotEnd > b.start);
       if (inBreak) continue;
 
-      // Enforce per-slot customer capacity limit (default 2, customizable per business)
+      // Enforce per-slot customer capacity limit (default 2, customizable per business) + bufferMinutes
       const { bookedCount } = countOverlappingActiveAppointments(
         activeAppts,
         slotStart,
         slotEnd,
-        0
+        bufferMinutes
       );
       const remainingSpots = Math.max(0, maxCustomersPerSlot - bookedCount);
 

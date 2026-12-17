@@ -49,6 +49,22 @@ export default function StaffManagementPage() {
   const [formPhone, setFormPhone] = useState("");
   const [formRole, setFormRole] = useState("Specialist");
   const [formActive, setFormActive] = useState(true);
+  const [formWeeklyHours, setFormWeeklyHours] = useState<Record<string, { is_open: boolean; open_time: string; close_time: string }>>({
+    "1": { is_open: true, open_time: "09:00", close_time: "19:00" },
+    "2": { is_open: true, open_time: "09:00", close_time: "19:00" },
+    "3": { is_open: true, open_time: "09:00", close_time: "19:00" },
+    "4": { is_open: true, open_time: "09:00", close_time: "19:00" },
+    "5": { is_open: true, open_time: "09:00", close_time: "19:00" },
+    "6": { is_open: true, open_time: "09:00", close_time: "19:00" },
+    "0": { is_open: false, open_time: "09:00", close_time: "19:00" },
+  });
+  const [formBreaks, setFormBreaks] = useState<Array<{ start_time: string; end_time: string }>>([]);
+  const [formLeaveDates, setFormLeaveDates] = useState<string[]>([]);
+  const [newLeaveDate, setNewLeaveDate] = useState("");
+  const [formPartialLeaves, setFormPartialLeaves] = useState<Array<{ date: string; start_time: string; end_time: string; reason?: string; is_active?: boolean }>>([]);
+  const [formUnavailablePeriods, setFormUnavailablePeriods] = useState<Array<{ date: string; start_time: string; end_time: string; reason?: string; is_active?: boolean }>>([]);
+  const [formServiceIds, setFormServiceIds] = useState<string[]>([]);
+  const [servicesList, setServicesList] = useState<Array<{ id: string; name: string }>>([]);
   const [formPermissions, setFormPermissions] = useState({
     can_view_customers: true,
     can_view_all_notes: true,
@@ -140,6 +156,14 @@ export default function StaffManagementPage() {
 
   useEffect(() => {
     loadStaff();
+    authFetch("/api/service")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.services)) {
+          setServicesList(d.services.map((s: any) => ({ id: s.id, name: s.name || "Service" })));
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const openAddModal = () => {
@@ -167,6 +191,23 @@ export default function StaffManagementPage() {
     setFormPhone(s.phone || "");
     setFormRole((s as any).role || "Specialist");
     setFormActive(s.is_active !== false);
+    const sAny = s as any;
+    setFormWeeklyHours(
+      sAny.weekly_hours || {
+        "1": { is_open: true, open_time: "09:00", close_time: "19:00" },
+        "2": { is_open: true, open_time: "09:00", close_time: "19:00" },
+        "3": { is_open: true, open_time: "09:00", close_time: "19:00" },
+        "4": { is_open: true, open_time: "09:00", close_time: "19:00" },
+        "5": { is_open: true, open_time: "09:00", close_time: "19:00" },
+        "6": { is_open: true, open_time: "09:00", close_time: "19:00" },
+        "0": { is_open: false, open_time: "09:00", close_time: "19:00" },
+      }
+    );
+    setFormBreaks(Array.isArray(sAny.breaks) ? sAny.breaks : []);
+    setFormLeaveDates(Array.isArray(sAny.leave_dates) ? sAny.leave_dates : []);
+    setFormPartialLeaves(Array.isArray(sAny.partial_leaves) ? sAny.partial_leaves : []);
+    setFormUnavailablePeriods(Array.isArray(sAny.unavailable_periods) ? sAny.unavailable_periods : []);
+    setFormServiceIds(Array.isArray(sAny.service_ids) ? sAny.service_ids : []);
     const p = s.permissions || {};
     setFormPermissions({
       can_view_customers: p.can_view_customers !== false,
@@ -195,6 +236,12 @@ export default function StaffManagementPage() {
         role: formRole.trim(),
         is_active: formActive,
         permissions: formPermissions,
+        weekly_hours: formWeeklyHours,
+        breaks: formBreaks,
+        leave_dates: formLeaveDates,
+        partial_leaves: formPartialLeaves,
+        unavailable_periods: formUnavailablePeriods,
+        service_ids: formServiceIds,
       };
 
       let res: Response;
@@ -538,6 +585,235 @@ export default function StaffManagementPage() {
                     />
                     <span>Access Owner-Restricted Private Notes</span>
                   </label>
+                </div>
+              </div>
+
+              {/* Schedule & Leave Controls */}
+              <div className="pt-4 border-t border-navy-100 space-y-4">
+                <div className="text-xs font-mono font-bold uppercase tracking-wider text-navy-700">
+                  Weekly Schedule, Breaks & Leave
+                </div>
+
+                {/* Weekly Hours */}
+                <div className="space-y-1.5">
+                  {[
+                    ["1", "Mon"],
+                    ["2", "Tue"],
+                    ["3", "Wed"],
+                    ["4", "Thu"],
+                    ["5", "Fri"],
+                    ["6", "Sat"],
+                    ["0", "Sun"],
+                  ].map(([dayKey, label]) => {
+                    const d = formWeeklyHours[dayKey] || { is_open: true, open_time: "09:00", close_time: "19:00" };
+                    return (
+                      <div key={dayKey} className="flex flex-wrap items-center gap-2 text-xs">
+                        <label className="w-16 flex items-center gap-1.5 font-medium">
+                          <input
+                            type="checkbox"
+                            checked={d.is_open !== false}
+                            onChange={(e) =>
+                              setFormWeeklyHours((prev) => ({
+                                ...prev,
+                                [dayKey]: { ...d, is_open: e.target.checked },
+                              }))
+                            }
+                          />
+                          <span>{label}</span>
+                        </label>
+                        {d.is_open !== false && (
+                          <>
+                            <input
+                              type="time"
+                              value={d.open_time || "09:00"}
+                              onChange={(e) =>
+                                setFormWeeklyHours((prev) => ({
+                                  ...prev,
+                                  [dayKey]: { ...d, open_time: e.target.value },
+                                }))
+                              }
+                              className="px-2 py-1 rounded border text-xs"
+                            />
+                            <span>–</span>
+                            <input
+                              type="time"
+                              value={d.close_time || "19:00"}
+                              onChange={(e) =>
+                                setFormWeeklyHours((prev) => ({
+                                  ...prev,
+                                  [dayKey]: { ...d, close_time: e.target.value },
+                                }))
+                              }
+                              className="px-2 py-1 rounded border text-xs"
+                            />
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Breaks */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span>Daily Breaks</span>
+                    <button
+                      type="button"
+                      onClick={() => setFormBreaks((prev) => [...prev, { start_time: "13:00", end_time: "14:00" }])}
+                      className="px-2 py-1 rounded border text-[11px] hover:bg-navy-50"
+                    >
+                      + Add Break
+                    </button>
+                  </div>
+                  {formBreaks.map((b, idx) => (
+                    <div key={idx} className="flex items-center gap-2 text-xs">
+                      <input
+                        type="time"
+                        value={b.start_time}
+                        onChange={(e) =>
+                          setFormBreaks((prev) => prev.map((x, i) => (i === idx ? { ...x, start_time: e.target.value } : x)))
+                        }
+                        className="px-2 py-1 rounded border"
+                      />
+                      <span>–</span>
+                      <input
+                        type="time"
+                        value={b.end_time}
+                        onChange={(e) =>
+                          setFormBreaks((prev) => prev.map((x, i) => (i === idx ? { ...x, end_time: e.target.value } : x)))
+                        }
+                        className="px-2 py-1 rounded border"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setFormBreaks((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-red-600 text-[11px]"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Full-Day Leave */}
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold">Full-Day Leave Dates</div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="date"
+                      value={newLeaveDate}
+                      onChange={(e) => setNewLeaveDate(e.target.value)}
+                      className="px-2 py-1 rounded border text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (newLeaveDate && !formLeaveDates.includes(newLeaveDate)) {
+                          setFormLeaveDates((prev) => [...prev, newLeaveDate]);
+                          setNewLeaveDate("");
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded border text-xs hover:bg-navy-50"
+                    >
+                      Add Leave
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {formLeaveDates.map((d) => (
+                      <span key={d} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px]">
+                        {d}
+                        <button
+                          type="button"
+                          onClick={() => setFormLeaveDates((prev) => prev.filter((x) => x !== d))}
+                          className="text-red-600 font-bold"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Partial-Day Leave */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span>Partial-Day Leave / Unavailable Periods</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormPartialLeaves((prev) => [
+                          ...prev,
+                          { date: new Date().toISOString().slice(0, 10), start_time: "14:00", end_time: "16:00", reason: "", is_active: true },
+                        ])
+                      }
+                      className="px-2 py-1 rounded border text-[11px] hover:bg-navy-50"
+                    >
+                      + Add Partial Leave
+                    </button>
+                  </div>
+                  {formPartialLeaves.map((pl, idx) => (
+                    <div key={idx} className="flex flex-wrap items-center gap-2 text-xs">
+                      <input
+                        type="date"
+                        value={pl.date}
+                        onChange={(e) =>
+                          setFormPartialLeaves((prev) => prev.map((x, i) => (i === idx ? { ...x, date: e.target.value } : x)))
+                        }
+                        className="px-2 py-1 rounded border"
+                      />
+                      <input
+                        type="time"
+                        value={pl.start_time}
+                        onChange={(e) =>
+                          setFormPartialLeaves((prev) => prev.map((x, i) => (i === idx ? { ...x, start_time: e.target.value } : x)))
+                        }
+                        className="px-2 py-1 rounded border"
+                      />
+                      <span>–</span>
+                      <input
+                        type="time"
+                        value={pl.end_time}
+                        onChange={(e) =>
+                          setFormPartialLeaves((prev) => prev.map((x, i) => (i === idx ? { ...x, end_time: e.target.value } : x)))
+                        }
+                        className="px-2 py-1 rounded border"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setFormPartialLeaves((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-red-600 text-[11px]"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                {/* Assigned Services */}
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold">Assigned Services (leave all unchecked for all services)</div>
+                  {servicesList.length === 0 ? (
+                    <p className="text-[11px] text-navy-500">No services found for this business.</p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                      {servicesList.map((srv) => {
+                        const checked = formServiceIds.includes(srv.id);
+                        return (
+                          <label key={srv.id} className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                setFormServiceIds((prev) =>
+                                  e.target.checked ? [...prev, srv.id] : prev.filter((id) => id !== srv.id)
+                                );
+                              }}
+                            />
+                            <span className="truncate">{srv.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
 

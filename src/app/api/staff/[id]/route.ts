@@ -52,6 +52,18 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (body.phone !== undefined) updatePayload.phone = (body.phone || "").trim();
     if (body.role !== undefined) updatePayload.role = (body.role || "Specialist").trim();
     if (body.is_active !== undefined) updatePayload.is_active = Boolean(body.is_active);
+    if (body.weekly_hours !== undefined && typeof body.weekly_hours === "object" && body.weekly_hours !== null) {
+      updatePayload.weekly_hours = body.weekly_hours;
+    }
+    if (Array.isArray(body.breaks)) updatePayload.breaks = body.breaks;
+    if (Array.isArray(body.leave_dates)) {
+      updatePayload.leave_dates = body.leave_dates.filter((d: unknown) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d));
+    }
+    if (Array.isArray(body.partial_leaves)) updatePayload.partial_leaves = body.partial_leaves;
+    if (Array.isArray(body.unavailable_periods)) updatePayload.unavailable_periods = body.unavailable_periods;
+    if (Array.isArray(body.service_ids)) {
+      updatePayload.service_ids = body.service_ids.filter((id: unknown) => typeof id === "string" && id.trim().length > 0);
+    }
     if (body.permissions && typeof body.permissions === "object") {
       updatePayload.permissions = {
         can_view_customers: body.permissions.can_view_customers !== false,

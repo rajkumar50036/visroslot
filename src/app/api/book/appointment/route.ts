@@ -276,7 +276,20 @@ export async function POST(request: Request) {
 
         const timeZone = resolveBusinessTimezone(busData);
         const maxCustomersPerSlot = resolveMaxCustomersPerSlot(busData);
-        const minAdvanceHours = Number(busData?.min_advance_hours ?? 0);
+        const minAdvanceHours =
+          Number(busData?.min_advance_hours ?? 0) ||
+          (Number(busData?.min_advance_minutes ?? 0) || 0) / 60;
+        const maxAdvanceDays = Math.max(1, Number(busData?.max_advance_days ?? 90) || 90);
+        const todayTz = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+        const diffDays = Math.round(
+          (new Date(`${validated.appointmentDate}T00:00:00Z`).getTime() -
+            new Date(`${todayTz}T00:00:00Z`).getTime()) /
+            86400000
+        );
+        if (diffDays > maxAdvanceDays) {
+          throw new Error(`BOOKING_WINDOW_EXCEEDED:Bookings are only open up to ${maxAdvanceDays} days in advance.`);
+        }
+        const bufferMinutes = Math.max(0, Number(busData?.buffer_minutes ?? 0) || 0);
         const expiryCheck = isSlotExpired({
           appointmentDate: validated.appointmentDate,
           slotStartMin: reqStartMin,
@@ -349,6 +362,64 @@ export async function POST(request: Request) {
         const isSpecificStaff = Boolean(
           validated.staffId && validated.staffId !== "any" && validated.staffId !== "all"
         );
+        if (isSpecificStaff && validated.staffId) {
+          const staffDocSnap = await transaction.get(db.collection("staff").doc(validated.staffId));
+          if (staffDocSnap.exists) {
+            const staffData = staffDocSnap.data() || {};
+            if (
+              Array.isArray(staffData.service_ids) &&
+              staffData.service_ids.length > 0 &&
+              !staffData.service_ids.includes(validated.serviceId)
+            ) {
+              throw new Error("STAFF_UNAVAILABLE:Selected specialist does not perform this service.");
+            }
+            if (Array.isArray(staffData.leave_dates) && staffData.leave_dates.includes(validated.appointmentDate)) {
+              throw new Error("STAFF_UNAVAILABLE:Selected specialist is on leave on this date.");
+            }
+            const dayOfWeek = new Date(`${validated.appointmentDate}T00:00:00Z`).getUTCDay();
+            const staffDay = staffData.weekly_hours?.[String(dayOfWeek)];
+            if (staffDay) {
+              if (staffDay.is_open === false) {
+                throw new Error("STAFF_UNAVAILABLE:Selected specialist is off on this day.");
+              }
+              if (staffDay.open_time && reqStartMin < timeToMinutes(staffDay.open_time)) {
+                throw new Error("STAFF_UNAVAILABLE:Selected time is before specialist working hours.");
+              }
+              if (staffDay.close_time && reqEndMin > timeToMinutes(staffDay.close_time)) {
+                throw new Error("STAFF_UNAVAILABLE:Selected time is after specialist working hours.");
+              }
+            }
+            if (Array.isArray(staffData.breaks)) {
+              for (const sb of staffData.breaks) {
+                if (sb?.start_time && sb?.end_time) {
+                  const bStart = timeToMinutes(sb.start_time);
+                  const bEnd = timeToMinutes(sb.end_time);
+                  if (reqStartMin < bEnd && reqEndMin > bStart) {
+                    throw new Error("STAFF_UNAVAILABLE:Selected time overlaps specialist break.");
+                  }
+                }
+              }
+            }
+            const partialBlocks = [
+              ...(Array.isArray(staffData.partial_leaves) ? staffData.partial_leaves : []),
+              ...(Array.isArray(staffData.unavailable_periods) ? staffData.unavailable_periods : []),
+            ];
+            for (const pb of partialBlocks) {
+              if (
+                pb?.is_active !== false &&
+                pb?.date === validated.appointmentDate &&
+                pb?.start_time &&
+                pb?.end_time
+              ) {
+                const uStart = timeToMinutes(pb.start_time);
+                const uEnd = timeToMinutes(pb.end_time);
+                if (reqStartMin < uEnd && reqEndMin > uStart) {
+                  throw new Error("STAFF_UNAVAILABLE:Selected time overlaps specialist leave or unavailable period.");
+                }
+              }
+            }
+          }
+        }
         const scopedDocs = isSpecificStaff
           ? conflictQuery.docs.filter((doc: any) => {
               const sId = doc.data()?.staff_id;
@@ -360,7 +431,7 @@ export async function POST(request: Request) {
           scopedDocs,
           reqStartMin,
           reqEndMin,
-          0
+          bufferMinutes
         );
 
         if (bookedCount >= maxCustomersPerSlot) {
@@ -620,6 +691,16 @@ export async function POST(request: Request) {
           details: err.errors,
         },
         { status: 400 }
+      );
+    }
+
+    if (String(err?.message || "").includes("FIRESTORE_TX_CONFLICT")) {
+      return NextResponse.json(
+        {
+          error: "SLOT_CAPACITY_REACHED",
+          message: "This time slot is no longer available. Please select another time.",
+        },
+        { status: 409 }
       );
     }
 

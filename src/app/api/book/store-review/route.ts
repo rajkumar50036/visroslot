@@ -5,12 +5,31 @@ import { checkDistributedRateLimit } from "@/lib/security/rateLimit";
 
 export const dynamic = "force-dynamic";
 
+const CategoryRatingsSchema = z
+  .object({
+    serviceQuality: z.number().int().min(1).max(5).optional(),
+    staffBehaviour: z.number().int().min(1).max(5).optional(),
+    cleanliness: z.number().int().min(1).max(5).optional(),
+    valueForMoney: z.number().int().min(1).max(5).optional(),
+    waitingTime: z.number().int().min(1).max(5).optional(),
+  })
+  .optional();
+
+const EMOJI_LABELS: Record<number, string> = {
+  1: "Terrible",
+  2: "Bad",
+  3: "Okay",
+  4: "Good",
+  5: "Excellent",
+};
+
 const StoreReviewSchema = z.object({
   businessId: z.string().min(1),
   bookingReference: z.string().min(1),
   customerName: z.string().min(1).max(120),
   serviceName: z.string().max(160).optional().default("Appointment"),
   rating: z.number().int().min(1).max(5),
+  categoryRatings: CategoryRatingsSchema,
   feedback: z.string().max(1000).optional().default(""),
 });
 
@@ -38,7 +57,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { businessId, bookingReference, customerName, serviceName, rating, feedback } = parsed.data;
+    const { businessId, bookingReference, customerName, serviceName, rating, categoryRatings, feedback } = parsed.data;
     const { db } = getFirebaseAdmin();
 
     const apptSnap = await db
@@ -77,6 +96,8 @@ export async function POST(req: NextRequest) {
       customer_name: customerName.trim(),
       service_name: serviceName,
       rating,
+      emoji_label: EMOJI_LABELS[rating] || "Good",
+      category_ratings: categoryRatings || null,
       feedback: feedback.trim(),
       verified_booking: true,
       status: "PUBLISHED",

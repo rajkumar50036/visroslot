@@ -158,7 +158,9 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/super-admin") ||
     pathname.startsWith("/platform") ||
     pathname === "/admin/legal" ||
-    pathname.startsWith("/admin/legal/")
+    pathname.startsWith("/admin/legal/") ||
+    (process.env.NODE_ENV === "production" &&
+      (pathname === "/test" || pathname.startsWith("/test/")))
   ) {
     const adminSig = request.cookies.get("visroslot_admin_sig")?.value;
     const hasValidAdminSig = await verifyEdgeSignedToken(adminSig);

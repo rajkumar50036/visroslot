@@ -566,7 +566,7 @@ export async function POST(request: Request) {
       if (txErr.message === "DOUBLE_BOOKING_CONFLICT") {
         return NextResponse.json(
           {
-            error: "SLOT_UNAVAILABLE",
+            error: "SLOT_CAPACITY_REACHED",
             message: "This time slot is now full (maximum capacity reached). Please select another opening.",
           },
           { status: 409 }

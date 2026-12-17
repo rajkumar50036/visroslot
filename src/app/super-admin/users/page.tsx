@@ -502,15 +502,22 @@ export default function SuperAdminUsersPage() {
                             </div>
                           )}
                           <div className="mt-1.5 flex items-center gap-1.5">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                                isPaused
+                            {(() => {
+                              const hasBusiness = Boolean(u.businessId && u.businessSlug);
+                              const subInactive = String(u.subscription_status || "").toUpperCase() === "INACTIVE";
+                              const linkLabel = !hasBusiness || subInactive ? "Locked" : isPaused ? "Paused" : "Live";
+                              const badgeClass =
+                                !hasBusiness || subInactive
+                                  ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                  : isPaused
                                   ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-                                  : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                              }`}
-                            >
-                              Link: {isPaused ? "Paused" : "Live"}
-                            </span>
+                                  : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300";
+                              return (
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${badgeClass}`}>
+                                  Link: {linkLabel}
+                                </span>
+                              );
+                            })()}
                             {u.autoPay && (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-[#046A38]">
                                 AutoPay ON

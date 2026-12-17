@@ -84,7 +84,7 @@ export default function CustomersPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [segmentFilter, setSegmentFilter] = useState<
-    "all" | "new" | "returning" | "recent" | "upcoming" | "merge_pending"
+    "all" | "new" | "returning" | "recent" | "inactive" | "upcoming" | "merge_pending"
   >("all");
   const [sortBy, setSortBy] = useState<"recent" | "visits" | "name">("recent");
   const [tagFilter, setTagFilter] = useState<string>("");
@@ -151,6 +151,17 @@ export default function CustomersPage() {
       if (segmentFilter === "new" && c.is_returning_customer) return false;
       if (segmentFilter === "returning" && !c.is_returning_customer) return false;
       if (segmentFilter === "recent" && !c.recently_active) return false;
+      if (segmentFilter === "inactive") {
+        if ((c.completed_appointments || 0) <= 0) return false;
+        const rawLastVisit = (c as any).last_visit_at;
+        const lastVisitMs = rawLastVisit ? new Date(rawLastVisit).getTime() : NaN;
+        if (!Number.isFinite(lastVisitMs)) {
+          if (c.recently_active) return false;
+        } else {
+          const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+          if (Date.now() - lastVisitMs <= thirtyDaysMs) return false;
+        }
+      }
       if (segmentFilter === "upcoming" && c.upcoming_appointments === 0) return false;
       if (segmentFilter === "merge_pending" && !c.pending_merge_candidate) return false;
       if (tagFilter && hasPremiumCrm && !(Array.isArray((c as any).tags) && (c as any).tags.includes(tagFilter))) {
@@ -350,6 +361,7 @@ export default function CustomersPage() {
               { id: "returning", label: "Returning" },
               { id: "new", label: "New" },
               { id: "recent", label: "Recently Active" },
+              { id: "inactive", label: "Inactive" },
               { id: "upcoming", label: "Upcoming Appointments" },
               ...(kpis.pendingMerges > 0
                 ? [{ id: "merge_pending" as const, label: `Needs Merge Review (${kpis.pendingMerges})` }]

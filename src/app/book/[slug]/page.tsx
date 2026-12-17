@@ -1345,7 +1345,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
 
                 <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 flex items-center justify-between text-xs">
                   <span className="font-medium text-slate-700 dark:text-slate-300">Payment Method</span>
-                  <span className="font-bold text-[#046A38] dark:text-[#9EF6B6]">Pay on Store</span>
+                  <span className="font-bold text-[#046A38] dark:text-[#9EF6B6]">💵 Pay on Store</span>
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -1456,7 +1456,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
 
                 <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 flex items-center justify-between text-xs">
                   <span className="font-medium text-slate-700 dark:text-slate-300">Payment Method</span>
-                  <span className="font-bold text-[#046A38] dark:text-[#9EF6B6]">Pay on Store</span>
+                  <span className="font-bold text-[#046A38] dark:text-[#9EF6B6]">💵 Pay on Store</span>
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -1562,7 +1562,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs font-mono">
                   <div className="p-2.5 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40">
                     <div className="text-[10px] text-slate-500 uppercase">Appointment Mode</div>
-                    <div className="font-bold text-[#046A38] dark:text-[#9EF6B6]">Pay on Store</div>
+                    <div className="font-bold text-[#046A38] dark:text-[#9EF6B6]">💵 Pay on Store</div>
                   </div>
                   <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                     <div className="text-[10px] text-slate-500 uppercase">Cancellation Window</div>
@@ -1588,7 +1588,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
 
                 <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 flex items-center justify-between text-xs">
                   <span className="font-medium text-slate-700 dark:text-slate-300">Payment Method</span>
-                  <span className="font-bold text-[#046A38] dark:text-[#9EF6B6]">Pay on Store</span>
+                  <span className="font-bold text-[#046A38] dark:text-[#9EF6B6]">💵 Pay on Store</span>
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">

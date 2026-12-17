@@ -1,4 +1,5 @@
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { logNotificationDeliveryStatus } from "@/lib/notifications/deliveryLogger";
 import { getPlatformBaseUrl, getPlatformDisplayHost } from "@/lib/config/domain";
 
 export interface PaymentEmailParams {
@@ -282,10 +283,34 @@ export async function sendPaymentConfirmationEmail(
           createdAt: new Date().toISOString(),
         });
       }
+      const errCat =
+        response.status === 401 || response.status === 403
+          ? "AUTH_ERROR"
+          : response.status === 429
+          ? "RATE_LIMITED"
+          : response.status >= 400 && response.status < 500
+          ? "PROVIDER_REJECTED"
+          : "PROVIDER_ERROR";
+      await logNotificationDeliveryStatus({
+        notificationId: idempotencyKey,
+        businessId: (params as any).businessId || "platform",
+        channel: "email",
+        eventType: emailType,
+        status: "FAILED",
+        errorCategory: errCat,
+      });
       return { success: false, error: resData?.message || "Email dispatch failed" };
     }
 
     const providerMessageId = resData.id;
+    await logNotificationDeliveryStatus({
+      notificationId: idempotencyKey,
+      businessId: (params as any).businessId || "platform",
+      channel: "email",
+      eventType: emailType,
+      status: "SENT",
+      providerRefId: providerMessageId || null,
+    });
 
     if (db) {
       await db.collection("email_notifications").doc(idempotencyKey).set({

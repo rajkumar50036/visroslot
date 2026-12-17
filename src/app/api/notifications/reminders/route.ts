@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logNotificationDeliveryStatus } from "@/lib/notifications/deliveryLogger";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { resolveAuthorizedBusiness } from "@/lib/auth/serverAuth";
 import { checkBusinessPremiumAccess } from "@/lib/subscription/planEntitlements";
@@ -141,6 +142,8 @@ export async function POST(req: NextRequest) {
 
     if (mode === "REMINDER" || mode === "ALL") {
       for (const a of upcomingEligible.slice(0, 25)) {
+        let remStatus: "SENT" | "FAILED" = "SENT";
+        let remErr: string | null = null;
         await sendAppointmentNotification("REMINDER", {
           appointmentId: a.id,
           bookingReference: a.booking_reference || a.id,
@@ -156,7 +159,19 @@ export async function POST(req: NextRequest) {
           endTime: a.end_time,
           staffName: a.staff_name,
           managementToken: a.management_token,
-        }).catch(() => {});
+        }).catch(() => {
+          remStatus = "FAILED";
+          remErr = "DISPATCH_ERROR";
+        });
+        await logNotificationDeliveryStatus({
+          notificationId: `rem_${a.id}`,
+          businessId: auth.businessId,
+          appointmentId: a.id,
+          channel: "email",
+          eventType: "REMINDER",
+          status: remStatus,
+          errorCategory: remErr,
+        });
         await a.ref.update({ reminder_sent_at: nowIso, updated_at: nowIso }).catch(() => {});
         remindersSent++;
       }
@@ -164,6 +179,8 @@ export async function POST(req: NextRequest) {
 
     if (mode === "FOLLOW_UP" || mode === "ALL") {
       for (const a of followUpEligible.slice(0, 25)) {
+        let revStatus: "SENT" | "FAILED" = "SENT";
+        let revErr: string | null = null;
         await sendReviewInvitation({
           appointmentId: a.id,
           bookingReference: a.booking_reference || a.id,
@@ -179,7 +196,19 @@ export async function POST(req: NextRequest) {
           endTime: a.end_time,
           staffName: a.staff_name,
           managementToken: a.management_token,
-        }).catch(() => {});
+        }).catch(() => {
+          revStatus = "FAILED";
+          revErr = "DISPATCH_ERROR";
+        });
+        await logNotificationDeliveryStatus({
+          notificationId: `rev_${a.id}`,
+          businessId: auth.businessId,
+          appointmentId: a.id,
+          channel: "email",
+          eventType: "REVIEW_INVITATION",
+          status: revStatus,
+          errorCategory: revErr,
+        });
         await a.ref.update({ followup_sent_at: nowIso, updated_at: nowIso }).catch(() => {});
         followUpsSent++;
       }

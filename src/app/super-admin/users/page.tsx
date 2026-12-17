@@ -122,7 +122,9 @@ export default function SuperAdminUsersPage() {
         throw new Error(`HTTP ${res.status}`);
       }
       const json = await res.json();
-      setUsers(Array.isArray(json.users) ? json.users : []);
+      if (Array.isArray(json.users) && (json.users.length > 0 || users.length === 0)) {
+        setUsers(json.users);
+      }
       setPlanPurchases(
         Array.isArray(json.planPurchases) ? json.planPurchases : []
       );

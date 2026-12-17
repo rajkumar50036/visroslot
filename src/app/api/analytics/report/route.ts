@@ -72,9 +72,10 @@ export async function GET(req: NextRequest) {
       rawRange === "THIS_WEEK" || rawRange === "ALL_TIME" ? rawRange : "THIS_MONTH";
     const format = String(searchParams.get("format") || "json").toLowerCase();
 
-    const [apptsSnap, staffSnap] = await Promise.all([
+    const [apptsSnap, staffSnap, funnelSnap] = await Promise.all([
       db.collection("appointments").where("business_id", "==", auth.businessId).get(),
       db.collection("staff").where("business_id", "==", auth.businessId).get(),
+      db.collection("analytics_events").where("business_id", "==", auth.businessId).get().catch(() => ({ docs: [] })),
     ]);
 
     const now = new Date();
@@ -237,10 +238,23 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    const funnelCounts = { pageViews: 0, formStarts: 0, submissions: 0, confirmed: 0 };
+    for (const fd of funnelSnap.docs || []) {
+      const d = fd.data() || {};
+      const evDate = String(d.created_at || "").slice(0, 10);
+      if (!evDate || !isInDateRange(evDate, range, now)) continue;
+      const ev = d.event_name;
+      if (ev === "BOOKING_PAGE_VIEW") funnelCounts.pageViews++;
+      else if (ev === "BOOKING_FORM_STARTED") funnelCounts.formStarts++;
+      else if (ev === "BOOKING_SUBMITTED") funnelCounts.submissions++;
+      else if (ev === "BOOKING_CONFIRMED") funnelCounts.confirmed++;
+    }
+
     return NextResponse.json(
       {
         success: true,
         range,
+        conversionFunnel: funnelCounts,
         summary: {
           totalBookings,
           completedCount,

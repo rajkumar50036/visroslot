@@ -75,9 +75,67 @@ interface SlotItem {
 export default function PublicBookingPage({ params }: { params: { slug: string } }) {
   const { slug } = params;
   const randomExample = useRandomExample();
+  const emittedFunnelEventsRef = React.useRef<Set<string>>(new Set());
+
+  const emitFunnelEvent = useCallback(
+    (
+      eventName:
+        | "BOOKING_PAGE_VIEW"
+        | "BOOKING_FORM_STARTED"
+        | "BOOKING_SUBMITTED"
+        | "BOOKING_CONFIRMED"
+    ) => {
+      if (typeof window === "undefined" || !slug) return;
+      if (emittedFunnelEventsRef.current.has(eventName)) return;
+      emittedFunnelEventsRef.current.add(eventName);
+
+      try {
+        const storageKey = `visro_funnel_vid_${slug}`;
+        let visitorId = window.sessionStorage.getItem(storageKey);
+        if (!visitorId) {
+          visitorId =
+            typeof window.crypto?.randomUUID === "function"
+              ? window.crypto.randomUUID()
+              : `v_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+          window.sessionStorage.setItem(storageKey, visitorId);
+        }
+
+        void fetch("/api/analytics/collect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            visitorId,
+            eventName,
+            path: `/book/${slug}`,
+          }),
+          keepalive: true,
+        }).catch(() => {});
+      } catch {
+        // Ignore storage/network errors for non-blocking analytics
+      }
+    },
+    [slug]
+  );
+
+  useEffect(() => {
+    emitFunnelEvent("BOOKING_PAGE_VIEW");
+  }, [emitFunnelEvent]);
 
   // Customer Booking Mode: default to direct step-by-step booking
   const [aiMode, setAiMode] = useState<"book" | "explore" | "my-appointments" | "reschedule" | "cancel">("book");
+
+  useEffect(() => {
+    if (aiMode === "book") {
+      // Emit once when user interacts beyond initial view
+      const onFirstInteract = () => emitFunnelEvent("BOOKING_FORM_STARTED");
+      window.addEventListener("pointerdown", onFirstInteract, { once: true, passive: true });
+      window.addEventListener("keydown", onFirstInteract, { once: true, passive: true });
+      return () => {
+        window.removeEventListener("pointerdown", onFirstInteract);
+        window.removeEventListener("keydown", onFirstInteract);
+      };
+    }
+  }, [aiMode, emitFunnelEvent]);
   const [selectedApptForAction, setSelectedApptForAction] = useState<CustomerAppointmentSummary | null>(null);
 
   // Wizard Steps: 1: Service, 2: Date & Time, 3: Your Details, 4: Review, 5: Confirmation
@@ -421,6 +479,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
     }
 
     try {
+      emitFunnelEvent("BOOKING_SUBMITTED");
       const res = await fetch("/api/book/appointment", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -460,6 +519,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
         throw new Error(data.message || data.error || "Failed to confirm booking.");
       }
 
+      emitFunnelEvent("BOOKING_CONFIRMED");
       setConfirmationData(data);
       // Save lightweight revisit profile per business so subsequent visits auto-show customer data & pre-fill details
       if (business?.id && typeof window !== "undefined") {

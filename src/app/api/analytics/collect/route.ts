@@ -53,14 +53,43 @@ export async function POST(request: Request) {
 
     const { db } = getFirebaseAdmin();
     if (db) {
-      await db.collection("analytics_events").add({
-        visitor_id: stripDangerousMarkup(visitorId, 64) || "anon",
-        event_name: stripDangerousMarkup(eventName, 48) || "page_view",
-        path: stripDangerousMarkup(path, 120),
-        referrer: stripDangerousMarkup(referrer, 200) || "direct",
-        device,
-        created_at: new Date().toISOString(),
-      });
+      const cleanEvent = stripDangerousMarkup(eventName, 48) || "page_view";
+      const cleanVisitor = stripDangerousMarkup(visitorId, 64) || "anon";
+      const funnelEvents = new Set([
+        "BOOKING_PAGE_VIEW",
+        "BOOKING_FORM_STARTED",
+        "BOOKING_SUBMITTED",
+        "BOOKING_CONFIRMED",
+      ]);
+      const slugMatch = path.match(/^\/book\/([^/?#]+)/);
+      if (funnelEvents.has(cleanEvent) && slugMatch?.[1]) {
+        const bizSnap = await db
+          .collection("businesses")
+          .where("slug", "==", slugMatch[1].toLowerCase())
+          .limit(1)
+          .get();
+        if (!bizSnap.empty) {
+          const bizId = bizSnap.docs[0].id;
+          const docId = `funnel_${bizId}_${cleanEvent}_${cleanVisitor}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
+          await db.collection("analytics_events").doc(docId).set({
+            business_id: bizId,
+            visitor_id: cleanVisitor,
+            event_name: cleanEvent,
+            path: stripDangerousMarkup(path, 120),
+            device,
+            created_at: new Date().toISOString(),
+          });
+        }
+      } else {
+        await db.collection("analytics_events").add({
+          visitor_id: cleanVisitor,
+          event_name: cleanEvent,
+          path: stripDangerousMarkup(path, 120),
+          referrer: stripDangerousMarkup(referrer, 200) || "direct",
+          device,
+          created_at: new Date().toISOString(),
+        });
+      }
     }
 
     return NextResponse.json({ ok: true });

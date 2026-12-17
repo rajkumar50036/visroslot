@@ -61,6 +61,12 @@ export default function AnalyticsPage() {
     }>
   >([]);
   const [busiestDays, setBusiestDays] = useState<Array<{ day: string; count: number; revenue: number }>>([]);
+  const [conversionFunnel, setConversionFunnel] = useState<{
+    pageViews: number;
+    formStarts: number;
+    submissions: number;
+    confirmed: number;
+  } | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
 
   useEffect(() => {
@@ -141,6 +147,7 @@ export default function AnalyticsPage() {
     if (!isBusinessPlan || !business?.id) {
       setStaffPerformance([]);
       setBusiestDays([]);
+      setConversionFunnel(null);
       return;
     }
     let cancelled = false;
@@ -152,9 +159,12 @@ export default function AnalyticsPage() {
         if (!cancelled && d?.success) {
           setStaffPerformance(Array.isArray(d.staffPerformance) ? d.staffPerformance : []);
           setBusiestDays(Array.isArray(d.busiestDays) ? d.busiestDays : []);
+          setConversionFunnel(d.conversionFunnel ?? null);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setConversionFunnel(null);
+      });
     return () => {
       cancelled = true;
     };
@@ -614,6 +624,67 @@ export default function AnalyticsPage() {
           </div>
         </div>
       </div>
+      )}
+
+      {isBusinessPlan && (
+        <div className="p-6 sm:p-8 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-navy-100">
+            <div>
+              <h3 className="font-display text-lg font-black uppercase text-navy-950">
+                Booking Conversion Funnel
+              </h3>
+              <p className="text-xs text-navy-500">
+                Unique booking sessions from page visit to confirmed appointment ({dateRange.replace("_", " ").toLowerCase()})
+              </p>
+            </div>
+          </div>
+
+          {!conversionFunnel ? (
+            <div className="p-4 rounded-2xl bg-navy-50 border border-navy-100 text-xs font-semibold text-navy-500">
+              Funnel data is currently unavailable.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                {
+                  label: "Unique Page Visitors",
+                  value: conversionFunnel.pageViews,
+                  sub: "Booking link sessions",
+                },
+                {
+                  label: "Form Starts",
+                  value: conversionFunnel.formStarts,
+                  sub:
+                    conversionFunnel.pageViews > 0
+                      ? `${Math.round((conversionFunnel.formStarts / conversionFunnel.pageViews) * 100)}% of visitors`
+                      : "—",
+                },
+                {
+                  label: "Booking Submissions",
+                  value: conversionFunnel.submissions,
+                  sub:
+                    conversionFunnel.formStarts > 0
+                      ? `${Math.round((conversionFunnel.submissions / conversionFunnel.formStarts) * 100)}% of form starts`
+                      : "—",
+                },
+                {
+                  label: "Confirmed Bookings",
+                  value: conversionFunnel.confirmed,
+                  sub:
+                    conversionFunnel.submissions > 0
+                      ? `${Math.round((conversionFunnel.confirmed / conversionFunnel.submissions) * 100)}% of submissions`
+                      : "—",
+                },
+              ].map((step) => (
+                <div key={step.label} className="p-4 rounded-2xl bg-navy-50/70 border border-navy-100 space-y-1">
+                  <p className="text-xs font-bold uppercase tracking-wider text-navy-500">{step.label}</p>
+                  <p className="text-2xl font-black text-navy-950 tabular-nums">{step.value}</p>
+                  <p className="text-xs text-navy-500">{step.sub}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {isBusinessPlan && (staffPerformance.length > 0 || busiestDays.length > 0) && (

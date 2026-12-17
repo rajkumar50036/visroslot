@@ -80,6 +80,16 @@ export default function AnalyticsPage() {
     upcomingCustomers: number;
     inactiveCustomers: number;
   } | null>(null);
+  const [paymentAnalytics, setPaymentAnalytics] = useState<{
+    grossRecordedPaise: number;
+    totalRefundsPaise: number;
+    netCollectedPaise: number;
+    outstandingPaise: number;
+    paidCount: number;
+    partialCount: number;
+    unpaidCount: number;
+    methodBreakdownPaise: Record<string, number>;
+  } | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
 
   useEffect(() => {
@@ -163,6 +173,7 @@ export default function AnalyticsPage() {
       setConversionFunnel(null);
       setPeriodComparison(null);
       setCustomerRetention(null);
+      setPaymentAnalytics(null);
       return;
     }
     let cancelled = false;
@@ -177,6 +188,7 @@ export default function AnalyticsPage() {
           setConversionFunnel(d.conversionFunnel ?? null);
           setPeriodComparison(d.periodComparison ?? null);
           setCustomerRetention(d.customerRetention ?? null);
+          setPaymentAnalytics(d.paymentAnalytics ?? null);
         }
       })
       .catch(() => {
@@ -184,6 +196,7 @@ export default function AnalyticsPage() {
           setConversionFunnel(null);
           setPeriodComparison(null);
           setCustomerRetention(null);
+          setPaymentAnalytics(null);
         }
       });
     return () => {
@@ -795,6 +808,55 @@ export default function AnalyticsPage() {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {isBusinessPlan && (
+        <div className="p-6 sm:p-8 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-5">
+          <div className="pb-3 border-b border-navy-100">
+            <h3 className="font-display text-lg font-black uppercase text-navy-950">
+              Recorded Payment Analytics
+            </h3>
+            <p className="text-xs text-navy-500">
+              Business-recorded appointment payments, refunds &amp; outstanding balances ({dateRange.replace("_", " ").toLowerCase()})
+            </p>
+          </div>
+
+          {!paymentAnalytics ? (
+            <div className="p-4 rounded-2xl bg-navy-50 border border-navy-100 text-xs font-semibold text-navy-500">
+              —
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                {[
+                  { label: "Net Recorded Collected", value: `₹${(paymentAnalytics.netCollectedPaise / 100).toLocaleString("en-IN")}` },
+                  { label: "Outstanding Balance", value: `₹${(paymentAnalytics.outstandingPaise / 100).toLocaleString("en-IN")}` },
+                  { label: "Total Refunds", value: `₹${(paymentAnalytics.totalRefundsPaise / 100).toLocaleString("en-IN")}` },
+                  {
+                    label: "Paid / Partial / Unpaid",
+                    value: `${paymentAnalytics.paidCount} / ${paymentAnalytics.partialCount} / ${paymentAnalytics.unpaidCount}`,
+                  },
+                ].map((item) => (
+                  <div key={item.label} className="p-4 rounded-2xl bg-navy-50/70 border border-navy-100 space-y-1">
+                    <p className="text-xs font-bold uppercase tracking-wider text-navy-500">{item.label}</p>
+                    <p className="text-xl font-black text-navy-950 tabular-nums">{item.value}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                {["CASH", "UPI", "CARD", "ONLINE", "OTHER"].map((m) => (
+                  <div key={m} className="p-3 rounded-xl bg-navy-50/50 border border-navy-100">
+                    <p className="text-[11px] font-bold text-navy-500">{m}</p>
+                    <p className="text-sm font-black text-navy-950 tabular-nums">
+                      ₹{(((paymentAnalytics.methodBreakdownPaise?.[m] ?? 0)) / 100).toLocaleString("en-IN")}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

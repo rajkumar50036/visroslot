@@ -181,7 +181,7 @@ async function firestoreFetch(
     const emulatorUrl = `http://${emulatorHost}/v1/projects/${emulatorProject}/databases/(default)/documents${path}`;
     const headers = new Headers(init.headers || undefined);
     headers.set("Authorization", "Bearer owner");
-    return fetch(emulatorUrl, { ...init, headers });
+    return fetch(emulatorUrl, { cache: "no-store", ...init, headers });
   }
 
   const baseUrl = `https://firestore.googleapis.com/v1/projects/${getActiveProjectId()}/databases/(default)/documents${path}`;

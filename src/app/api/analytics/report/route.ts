@@ -134,10 +134,11 @@ export async function GET(req: NextRequest) {
       rawRange === "THIS_WEEK" || rawRange === "ALL_TIME" ? rawRange : "THIS_MONTH";
     const format = String(searchParams.get("format") || "json").toLowerCase();
 
-    const [apptsSnap, staffSnap, funnelSnap] = await Promise.all([
+    const [apptsSnap, staffSnap, funnelSnap, paymentsSnap] = await Promise.all([
       db.collection("appointments").where("business_id", "==", auth.businessId).get(),
       db.collection("staff").where("business_id", "==", auth.businessId).get(),
       db.collection("analytics_events").where("business_id", "==", auth.businessId).get().catch(() => ({ docs: [] })),
+      db.collection("appointment_payments").where("business_id", "==", auth.businessId).get().catch(() => ({ docs: [] })),
     ]);
 
     const now = new Date();
@@ -416,6 +417,68 @@ export async function GET(req: NextRequest) {
       inactiveCustomers,
     };
 
+    // P1: Payment Analytics (from appointment_payments ledger + filtered appointments)
+    let grossRecordedPaise = 0;
+    let totalRefundsPaise = 0;
+    const methodBreakdownPaise: Record<string, number> = {
+      CASH: 0,
+      UPI: 0,
+      CARD: 0,
+      ONLINE: 0,
+      OTHER: 0,
+    };
+
+    for (const pDoc of paymentsSnap.docs || []) {
+      const p = pDoc.data() || {};
+      const createdAt = p.created_at ? new Date(String(p.created_at)) : null;
+      if (!createdAt || Number.isNaN(createdAt.getTime())) continue;
+      const pIstDate = getIstDateStr(createdAt);
+      if (!isInDateRange(pIstDate, range, now)) continue;
+
+      const amt = Number(p.amount_paise) || 0;
+      const m = String(p.method || "OTHER").toUpperCase();
+      const bucket = m in methodBreakdownPaise ? m : "OTHER";
+
+      if (p.type === "PAYMENT") {
+        grossRecordedPaise += amt;
+        methodBreakdownPaise[bucket] += amt;
+      } else if (p.type === "REFUND") {
+        totalRefundsPaise += amt;
+        methodBreakdownPaise[bucket] -= amt;
+      }
+    }
+
+    let paidCount = 0;
+    let partialCount = 0;
+    let unpaidCount = 0;
+    let outstandingPaise = 0;
+
+    for (const a of filtered) {
+      const st = String(a.status || "CONFIRMED").toUpperCase();
+      if (st === "CANCELLED" || st === "NO_SHOW") continue;
+      const ps = String(a.payment_status || "UNRECORDED").toUpperCase();
+      if (ps === "PAID") paidCount++;
+      else if (ps === "PARTIAL" || ps === "PARTIALLY_REFUNDED") partialCount++;
+      else unpaidCount++;
+
+      const pricePaise = Math.round((Number(a.service_price ?? a.price ?? 0) || 0) * 100);
+      const netPaid = Number(a.net_paid_amount_paise) || 0;
+      if (pricePaise > netPaid) {
+        outstandingPaise += pricePaise - netPaid;
+      }
+    }
+
+    const paymentAnalytics = {
+      grossRecordedPaise,
+      totalRefundsPaise,
+      netCollectedPaise: grossRecordedPaise - totalRefundsPaise,
+      outstandingPaise,
+      paidCount,
+      partialCount,
+      unpaidCount,
+      methodBreakdownPaise,
+    };
+
     return NextResponse.json(
       {
         success: true,
@@ -423,6 +486,7 @@ export async function GET(req: NextRequest) {
         conversionFunnel: funnelCounts,
         periodComparison,
         customerRetention,
+        paymentAnalytics,
         summary: {
           totalBookings,
           completedCount,

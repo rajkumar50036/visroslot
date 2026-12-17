@@ -1343,6 +1343,11 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                   )}
                 </div>
 
+                <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 flex items-center justify-between text-xs">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">Payment Method</span>
+                  <span className="font-bold text-[#046A38] dark:text-[#9EF6B6]">Pay on Store</span>
+                </div>
+
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                   <button
                     type="button"
@@ -1396,10 +1401,13 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     </label>
                     <input
                       type="tel"
+                      inputMode="numeric"
+                      pattern="[0-9]{10}"
+                      maxLength={10}
                       required
                       placeholder={`e.g. ${randomExample.phone}`}
                       value={customer.phone}
-                      onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
+                      onChange={(e) => setCustomer({ ...customer, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })}
                       className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#046A38]"
                     />
                   </div>
@@ -1446,6 +1454,11 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                   </div>
                 </div>
 
+                <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 flex items-center justify-between text-xs">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">Payment Method</span>
+                  <span className="font-bold text-[#046A38] dark:text-[#9EF6B6]">Pay on Store</span>
+                </div>
+
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                   <button
                     type="button"
@@ -1458,7 +1471,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                     type="button"
                     disabled={
                       !customer.fullName.trim() ||
-                      !customer.phone.trim() ||
+                      customer.phone.replace(/\D/g, "").length !== 10 ||
                       !dpdpConsent
                     }
                     onClick={() => {
@@ -1549,7 +1562,7 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs font-mono">
                   <div className="p-2.5 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40">
                     <div className="text-[10px] text-slate-500 uppercase">Appointment Mode</div>
-                    <div className="font-bold text-[#046A38] dark:text-[#9EF6B6]">Pay at Salon</div>
+                    <div className="font-bold text-[#046A38] dark:text-[#9EF6B6]">Pay on Store</div>
                   </div>
                   <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                     <div className="text-[10px] text-slate-500 uppercase">Cancellation Window</div>
@@ -1571,6 +1584,11 @@ export default function PublicBookingPage({ params }: { params: { slug: string }
                   {selectedStaff
                     ? `Your appointment is requested specifically with ${selectedStaff.name}.`
                     : "VisroSlot automatically assigns an available specialist to your booking."}
+                </div>
+
+                <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 flex items-center justify-between text-xs">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">Payment Method</span>
+                  <span className="font-bold text-[#046A38] dark:text-[#9EF6B6]">Pay on Store</span>
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">

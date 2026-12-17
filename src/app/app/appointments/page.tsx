@@ -92,6 +92,121 @@ export default function AppointmentsPage() {
   const [cancelReason, setCancelReason] = useState("");
   const [cancellingLoading, setCancellingLoading] = useState(false);
 
+  // Payment Ledger Modal
+  const [paymentAppt, setPaymentAppt] = useState<Appointment | null>(null);
+  const [paymentEntries, setPaymentEntries] = useState<any[]>([]);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paymentSubmitting, setPaymentSubmitting] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentMode, setPaymentMode] = useState<"PAYMENT" | "REFUND">("PAYMENT");
+  const [paymentAmountRupees, setPaymentAmountRupees] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "UPI" | "CARD" | "ONLINE" | "OTHER">("CASH");
+  const [paymentNote, setPaymentNote] = useState("");
+  const [refundOriginalId, setRefundOriginalId] = useState("");
+  const [paymentIdempotencyKey, setPaymentIdempotencyKey] = useState<string | null>(null);
+
+  const parseRupeesToPaise = (raw: string): number | null => {
+    const trimmed = raw.trim();
+    if (!/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
+    const [whole, frac = ""] = trimmed.split(".");
+    const paise = Number(whole) * 100 + Number(frac.padEnd(2, "0"));
+    if (!Number.isSafeInteger(paise) || paise <= 0) return null;
+    return paise;
+  };
+
+  const openPaymentModal = async (apt: Appointment) => {
+    setPaymentAppt(apt);
+    setPaymentEntries([]);
+    setPaymentError(null);
+    setPaymentMode("PAYMENT");
+    setPaymentAmountRupees("");
+    setPaymentMethod("CASH");
+    setPaymentNote("");
+    setRefundOriginalId("");
+    setPaymentIdempotencyKey(null);
+    setPaymentLoading(true);
+    try {
+      const res = await authFetch(`/api/appointment/${apt.id}/payment`, { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPaymentError(data?.message || data?.error || "Failed to load payment history.");
+      } else {
+        setPaymentEntries(Array.isArray(data.entries) ? data.entries : []);
+        if (data.summary) {
+          setAppointments((prev) => prev.map((a) => (a.id === apt.id ? { ...a, ...data.summary } : a)));
+          setPaymentAppt((prev) => (prev && prev.id === apt.id ? { ...prev, ...data.summary } : prev));
+        }
+      }
+    } catch {
+      setPaymentError("Network error while loading payment history.");
+    } finally {
+      setPaymentLoading(false);
+    }
+  };
+
+  const handlePaymentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!paymentAppt || paymentSubmitting) return;
+    const amountPaise = parseRupeesToPaise(paymentAmountRupees);
+    if (!amountPaise) {
+      setPaymentError("Enter a valid positive amount in rupees (up to 2 decimal places).");
+      return;
+    }
+    if (paymentMode === "REFUND" && !refundOriginalId) {
+      setPaymentError("Select an original payment entry to refund.");
+      return;
+    }
+
+    const idemKey =
+      paymentIdempotencyKey ||
+      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `pay_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
+    if (!paymentIdempotencyKey) setPaymentIdempotencyKey(idemKey);
+
+    setPaymentSubmitting(true);
+    setPaymentError(null);
+    try {
+      const res = await authFetch(`/api/appointment/${paymentAppt.id}/payment`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: paymentMode,
+          amountPaise,
+          method: paymentMethod,
+          idempotencyKey: idemKey,
+          note: paymentNote.trim() || undefined,
+          originalPaymentId: paymentMode === "REFUND" ? refundOriginalId : undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPaymentError(data?.message || data?.error || `Request failed (${res.status})`);
+        return;
+      }
+
+      // Clear idempotency key only after confirmed success
+      setPaymentIdempotencyKey(null);
+      setPaymentAmountRupees("");
+      setPaymentNote("");
+      if (data.summary) {
+        setAppointments((prev) =>
+          prev.map((a) => (a.id === paymentAppt.id ? { ...a, ...data.summary } : a))
+        );
+        setPaymentAppt((prev) => (prev ? { ...prev, ...data.summary } : prev));
+      }
+      const histRes = await authFetch(`/api/appointment/${paymentAppt.id}/payment`, { cache: "no-store" });
+      const histData = await histRes.json().catch(() => ({}));
+      if (histRes.ok && Array.isArray(histData.entries)) {
+        setPaymentEntries(histData.entries);
+      }
+    } catch {
+      setPaymentError("Network error. You can safely retry with the same submission.");
+    } finally {
+      setPaymentSubmitting(false);
+    }
+  };
+
   const loadAppointmentsData = async () => {
     setLoading(true);
     const { auth, db, isConfigured } = getFirebaseClient();
@@ -892,6 +1007,15 @@ export default function AppointmentsPage() {
                           <span>Reschedule</span>
                         </button>
 
+                        {/* Payments */}
+                        <button
+                          onClick={() => void openPaymentModal(apt)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold flex items-center gap-1"
+                          title={`Payment status: ${apt.payment_status ?? "UNRECORDED"}`}
+                        >
+                          <span>Payments ({apt.payment_status ?? "UNRECORDED"})</span>
+                        </button>
+
                         {/* Quick Confirm */}
                         {apt.status === "PENDING" && (
                           <button
@@ -1569,6 +1693,187 @@ export default function AppointmentsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Payment Ledger Modal */}
+      {paymentAppt && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Appointment Payment Ledger"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !paymentSubmitting) setPaymentAppt(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Appointment Payments — {paymentAppt.customer_name || paymentAppt.booking_reference}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Status: {paymentAppt.payment_status ?? "UNRECORDED"} • Net Recorded: ₹
+                  {((paymentAppt.net_paid_amount_paise ?? 0) / 100).toFixed(2)}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={paymentSubmitting}
+                onClick={() => setPaymentAppt(null)}
+                className="px-2 py-1 text-xs font-semibold text-slate-500 hover:text-slate-800 disabled:opacity-50"
+              >
+                Close
+              </button>
+            </div>
+
+            {paymentError && (
+              <div role="alert" className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+                {paymentError}
+              </div>
+            )}
+
+            <form onSubmit={handlePaymentSubmit} className="space-y-3 border rounded-xl p-3 bg-slate-50">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={paymentSubmitting}
+                  onClick={() => {
+                    setPaymentMode("PAYMENT");
+                    setPaymentIdempotencyKey(null);
+                  }}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold ${
+                    paymentMode === "PAYMENT" ? "bg-slate-900 text-white" : "bg-white text-slate-700 border"
+                  }`}
+                >
+                  Record Payment
+                </button>
+                <button
+                  type="button"
+                  disabled={paymentSubmitting}
+                  onClick={() => {
+                    setPaymentMode("REFUND");
+                    setPaymentIdempotencyKey(null);
+                  }}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold ${
+                    paymentMode === "REFUND" ? "bg-slate-900 text-white" : "bg-white text-slate-700 border"
+                  }`}
+                >
+                  Record Refund
+                </button>
+              </div>
+
+              {paymentMode === "REFUND" && (
+                <div>
+                  <label htmlFor="refund-orig-select" className="block text-xs font-semibold text-slate-700 mb-1">
+                    Original Payment
+                  </label>
+                  <select
+                    id="refund-orig-select"
+                    value={refundOriginalId}
+                    onChange={(e) => setRefundOriginalId(e.target.value)}
+                    disabled={paymentSubmitting}
+                    className="w-full rounded-lg border px-3 py-2 text-xs bg-white"
+                  >
+                    <option value="">Select payment to refund...</option>
+                    {paymentEntries
+                      .filter((en) => en.type === "PAYMENT")
+                      .map((en) => (
+                        <option key={en.id} value={en.id}>
+                          ₹{(en.amount_paise / 100).toFixed(2)} ({en.method}) — {String(en.created_at || "").slice(0, 10)}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="pay-amount-input" className="block text-xs font-semibold text-slate-700 mb-1">
+                    Amount (INR)
+                  </label>
+                  <input
+                    id="pay-amount-input"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="e.g. 500 or 250.50"
+                    value={paymentAmountRupees}
+                    onChange={(e) => setPaymentAmountRupees(e.target.value)}
+                    disabled={paymentSubmitting}
+                    className="w-full rounded-lg border px-3 py-2 text-xs bg-white"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pay-method-select" className="block text-xs font-semibold text-slate-700 mb-1">
+                    Method
+                  </label>
+                  <select
+                    id="pay-method-select"
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value as any)}
+                    disabled={paymentSubmitting}
+                    className="w-full rounded-lg border px-3 py-2 text-xs bg-white"
+                  >
+                    <option value="CASH">CASH</option>
+                    <option value="UPI">UPI</option>
+                    <option value="CARD">CARD</option>
+                    <option value="ONLINE">ONLINE</option>
+                    <option value="OTHER">OTHER</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="pay-note-input" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Note (optional)
+                </label>
+                <input
+                  id="pay-note-input"
+                  type="text"
+                  maxLength={240}
+                  value={paymentNote}
+                  onChange={(e) => setPaymentNote(e.target.value)}
+                  disabled={paymentSubmitting}
+                  className="w-full rounded-lg border px-3 py-2 text-xs bg-white"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={paymentSubmitting}
+                className="w-full rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white py-2 text-xs font-bold disabled:opacity-50"
+              >
+                {paymentSubmitting
+                  ? "Recording..."
+                  : paymentMode === "PAYMENT"
+                  ? "Save Recorded Payment"
+                  : "Save Recorded Refund"}
+              </button>
+            </form>
+
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold uppercase text-slate-500">Payment History</h3>
+              {paymentLoading ? (
+                <p className="text-xs text-slate-500">Loading history...</p>
+              ) : paymentEntries.length === 0 ? (
+                <p className="text-xs text-slate-500">No payment entries recorded yet.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {paymentEntries.map((en) => (
+                    <div key={en.id} className="flex items-center justify-between rounded-lg border px-3 py-2 text-xs">
+                      <div>
+                        <span className="font-bold">{en.type}</span> • {en.method}
+                        {en.note ? <span className="text-slate-500"> — {en.note}</span> : null}
+                      </div>
+                      <span className="font-mono font-bold">
+                        {en.type === "REFUND" ? "-" : "+"}₹{(en.amount_paise / 100).toFixed(2)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

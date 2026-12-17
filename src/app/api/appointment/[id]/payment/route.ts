@@ -271,3 +271,89 @@ export async function POST(
     );
   }
 }
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const { db } = getFirebaseAdmin();
+    if (!db) {
+      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+    }
+
+    const user = await resolveAuthenticatedUser(req, db);
+    if (!user) {
+      return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+    }
+
+    const appointmentId = params.id;
+    const apptDoc = await db.collection("appointments").doc(appointmentId).get();
+    if (!apptDoc.exists) {
+      return NextResponse.json({ error: "APPOINTMENT_NOT_FOUND" }, { status: 404 });
+    }
+
+    const apptData = apptDoc.data();
+    const businessId = String(apptData.business_id || "");
+    const busDoc = await db.collection("businesses").doc(businessId).get();
+    if (!busDoc.exists) {
+      return NextResponse.json({ error: "BUSINESS_NOT_FOUND" }, { status: 404 });
+    }
+
+    const bData = busDoc.data();
+    const isOwner =
+      user.isPlatformOwner ||
+      bData.owner_id === user.uid ||
+      bData.ownerUid === user.uid ||
+      (user.email &&
+        bData.owner_email &&
+        String(bData.owner_email).toLowerCase().trim() === user.email);
+    if (!isOwner) {
+      return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+    }
+
+    const ledgerSnap = await db
+      .collection("appointment_payments")
+      .where("business_id", "==", businessId)
+      .where("appointment_id", "==", appointmentId)
+      .get();
+
+    const entries = (ledgerSnap.docs || [])
+      .map((doc: any) => {
+        const d = doc.data() || {};
+        return {
+          id: doc.id,
+          business_id: d.business_id,
+          appointment_id: d.appointment_id,
+          type: d.type,
+          amount_paise: Number(d.amount_paise) || 0,
+          method: d.method,
+          recorded_by_uid: d.recorded_by_uid,
+          recorded_by_email: d.recorded_by_email ?? null,
+          note: d.note ?? null,
+          original_payment_id: d.original_payment_id ?? null,
+          created_at: d.created_at,
+        };
+      })
+      .sort((a: any, b: any) =>
+        String(b.created_at || "").localeCompare(String(a.created_at || ""))
+      );
+
+    return NextResponse.json({
+      success: true,
+      entries,
+      summary: {
+        payment_status: apptData.payment_status ?? "UNRECORDED",
+        paid_amount_paise: apptData.paid_amount_paise ?? 0,
+        refund_amount_paise: apptData.refund_amount_paise ?? 0,
+        net_paid_amount_paise: apptData.net_paid_amount_paise ?? 0,
+        last_payment_at: apptData.last_payment_at ?? null,
+      },
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: "PAYMENT_HISTORY_FAILED", message: err?.message || "Failed to load payment history." },
+      { status: 500 }
+    );
+  }
+}

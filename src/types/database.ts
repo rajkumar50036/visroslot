@@ -384,6 +384,37 @@ export interface Appointment {
   reviewed_at?: string;
   review_id?: string;
   review_invitation_sent_at?: string;
+  // Server-computed manual payment summary (paise)
+  payment_status?: AppointmentPaymentStatus;
+  paid_amount_paise?: number;
+  refund_amount_paise?: number;
+  net_paid_amount_paise?: number;
+  last_payment_at?: string;
+}
+
+export type AppointmentPaymentStatus =
+  | "UNRECORDED"
+  | "UNPAID"
+  | "PARTIAL"
+  | "PAID"
+  | "PARTIALLY_REFUNDED"
+  | "REFUNDED";
+
+export type AppointmentPaymentMethod = "CASH" | "UPI" | "CARD" | "ONLINE" | "OTHER";
+
+export interface AppointmentPaymentEntry {
+  id: string;
+  business_id: string;
+  appointment_id: string;
+  type: "PAYMENT" | "REFUND";
+  amount_paise: number;
+  method: AppointmentPaymentMethod;
+  recorded_by_uid: string;
+  recorded_by_email?: string | null;
+  note?: string | null;
+  original_payment_id?: string | null;
+  idempotency_key: string;
+  created_at: string;
 }
 
 export type ReviewStatus = 'PUBLISHED' | 'PENDING' | 'HIDDEN' | 'REPORTED';

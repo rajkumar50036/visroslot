@@ -68,26 +68,44 @@ export async function verifyFirebaseIdToken(
 ): Promise<{ uid: string; email: string; emailVerified: boolean; phoneNumber: string } | null> {
   if (!idToken || typeof idToken !== "string") return null;
   const trimmed = idToken.trim();
-  // Firebase ID Tokens are strictly 3-segment JWTs; raw UIDs are immediately rejected.
-  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(trimmed)) {
-    return null;
-  }
 
-  const fbApiKey =
-    process.env.NEXT_PUBLIC_FIREBASE_API_KEY || process.env.FIREBASE_API_KEY;
-  if (!fbApiKey || fbApiKey.includes("placeholder")) {
-    return null;
+  const rawAuthEmuHost = (process.env.FIREBASE_AUTH_EMULATOR_HOST || "").trim();
+  let lookupUrl: string;
+
+  if (rawAuthEmuHost) {
+    // Strict loopback validation: only 127.0.0.1:<port> or localhost:<port> (1..65535), fail closed
+    const hostMatch = rawAuthEmuHost.match(/^(127\.0\.0\.1|localhost):(\d{1,5})$/);
+    if (!hostMatch) {
+      return null;
+    }
+    const port = Number(hostMatch[2]);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      return null;
+    }
+    // Auth Emulator issues unsigned JWTs (header.payload.) with an empty 3rd segment
+    if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/.test(trimmed)) {
+      return null;
+    }
+    lookupUrl = `http://${hostMatch[1]}:${port}/identitytoolkit.googleapis.com/v1/accounts:lookup?key=fake-api-key`;
+  } else {
+    // Production Firebase ID Tokens are strictly 3 non-empty JWT segments; raw UIDs are immediately rejected.
+    if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(trimmed)) {
+      return null;
+    }
+    const fbApiKey =
+      process.env.NEXT_PUBLIC_FIREBASE_API_KEY || process.env.FIREBASE_API_KEY;
+    if (!fbApiKey || fbApiKey.includes("placeholder")) {
+      return null;
+    }
+    lookupUrl = `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbApiKey)}`;
   }
 
   try {
-    const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbApiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken: trimmed }),
-      }
-    );
+    const res = await fetch(lookupUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken: trimmed }),
+    });
     if (!res.ok) return null;
     const json: any = await res.json().catch(() => null);
     const fbUser = json?.users?.[0];

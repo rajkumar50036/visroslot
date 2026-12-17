@@ -164,8 +164,25 @@ service cloud.firestore {
       allow write: if isSuperAdmin() || (
         isAuthenticated() &&
         resource.data.business_id != null &&
+        isBusinessOwnerById(resource.data.business_id) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'payment_status',
+          'paid_amount_paise',
+          'refund_amount_paise',
+          'net_paid_amount_paise',
+          'last_payment_at'
+        ])
+      );
+    }
+
+    // Appointment Payment Ledger (Server-only writes; immutable)
+    match /appointment_payments/{paymentId} {
+      allow read: if isSuperAdmin() || (
+        isAuthenticated() &&
+        resource.data.business_id != null &&
         isBusinessOwnerById(resource.data.business_id)
       );
+      allow create, update, delete: if false;
     }
 
     // Atomic Concurrent Slot Lock Guards (Server-side REST/Admin commits only)

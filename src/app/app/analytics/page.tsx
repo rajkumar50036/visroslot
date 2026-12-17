@@ -67,6 +67,19 @@ export default function AnalyticsPage() {
     submissions: number;
     confirmed: number;
   } | null>(null);
+  const [periodComparison, setPeriodComparison] = useState<{
+    completedServiceRevenue: { current: number; previous: number; growthPct: number | null; status: "OK" | "NEW" | "UNCHANGED" };
+    successfulBookings: { current: number; previous: number; growthPct: number | null; status: "OK" | "NEW" | "UNCHANGED" };
+    uniqueCompletedCustomers: { current: number; previous: number; growthPct: number | null; status: "OK" | "NEW" | "UNCHANGED" };
+  } | null>(null);
+  const [customerRetention, setCustomerRetention] = useState<{
+    totalUniqueCompletedCustomers: number;
+    newCustomers: number;
+    returningCustomers: number;
+    repeatBookingRate: number;
+    upcomingCustomers: number;
+    inactiveCustomers: number;
+  } | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
 
   useEffect(() => {
@@ -148,6 +161,8 @@ export default function AnalyticsPage() {
       setStaffPerformance([]);
       setBusiestDays([]);
       setConversionFunnel(null);
+      setPeriodComparison(null);
+      setCustomerRetention(null);
       return;
     }
     let cancelled = false;
@@ -160,10 +175,16 @@ export default function AnalyticsPage() {
           setStaffPerformance(Array.isArray(d.staffPerformance) ? d.staffPerformance : []);
           setBusiestDays(Array.isArray(d.busiestDays) ? d.busiestDays : []);
           setConversionFunnel(d.conversionFunnel ?? null);
+          setPeriodComparison(d.periodComparison ?? null);
+          setCustomerRetention(d.customerRetention ?? null);
         }
       })
       .catch(() => {
-        if (!cancelled) setConversionFunnel(null);
+        if (!cancelled) {
+          setConversionFunnel(null);
+          setPeriodComparison(null);
+          setCustomerRetention(null);
+        }
       });
     return () => {
       cancelled = true;
@@ -271,8 +292,8 @@ export default function AnalyticsPage() {
     finalizedCount > 0
       ? ((completedCount / finalizedCount) * 100).toFixed(1)
       : eligibleAppointments.length > 0
-      ? "100.0"
-      : "0.0";
+      ? "0.0"
+      : "—";
 
   const noShowRate =
     finalizedCount > 0 ? ((noShowCount / finalizedCount) * 100).toFixed(1) : "0.0";
@@ -303,7 +324,7 @@ export default function AnalyticsPage() {
       const found = weekDays.find((wd) => wd.dateStr === a.appointment_date);
       if (found) {
         found.bookings += 1;
-        if (a.status !== "CANCELLED") {
+        if (a.status === "COMPLETED" || a.status === "CONFIRMED") {
           found.value += getApptPrice(a);
         }
       }
@@ -684,6 +705,96 @@ export default function AnalyticsPage() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {isBusinessPlan && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-4">
+            <div className="pb-3 border-b border-navy-100">
+              <h3 className="font-display text-lg font-black uppercase text-navy-950">
+                Period-over-Period Growth
+              </h3>
+              <p className="text-xs text-navy-500">
+                {dateRange === "ALL_TIME"
+                  ? "Select This Week or This Month to compare against the previous period."
+                  : `Current vs previous ${dateRange === "THIS_WEEK" ? "week" : "month"} (Asia/Kolkata)`}
+              </p>
+            </div>
+            {!periodComparison ? (
+              <div className="p-4 rounded-2xl bg-navy-50 border border-navy-100 text-xs font-semibold text-navy-500">
+                —
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {[
+                  {
+                    label: "Completed-Service Revenue",
+                    metric: periodComparison.completedServiceRevenue,
+                    format: (v: number) => `₹${v.toLocaleString("en-IN")}`,
+                  },
+                  {
+                    label: "Successful Bookings",
+                    metric: periodComparison.successfulBookings,
+                    format: (v: number) => String(v),
+                  },
+                  {
+                    label: "Unique Completed Customers",
+                    metric: periodComparison.uniqueCompletedCustomers,
+                    format: (v: number) => String(v),
+                  },
+                ].map(({ label, metric, format }) => {
+                  const badge =
+                    metric.status === "NEW"
+                      ? "New"
+                      : metric.status === "UNCHANGED"
+                      ? "No change"
+                      : `${metric.growthPct !== null && metric.growthPct > 0 ? "+" : ""}${metric.growthPct}%`;
+                  return (
+                    <div key={label} className="p-4 rounded-2xl bg-navy-50/70 border border-navy-100 space-y-1">
+                      <p className="text-xs font-bold uppercase tracking-wider text-navy-500">{label}</p>
+                      <p className="text-xl font-black text-navy-950 tabular-nums">{format(metric.current)}</p>
+                      <p className="text-xs font-semibold text-navy-600">
+                        {badge} <span className="text-navy-400">(prev: {format(metric.previous)})</span>
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-navy-200 shadow-sm space-y-4">
+            <div className="pb-3 border-b border-navy-100">
+              <h3 className="font-display text-lg font-black uppercase text-navy-950">
+                Customer Retention
+              </h3>
+              <p className="text-xs text-navy-500">
+                Based on completed visits (cancelled &amp; no-shows excluded)
+              </p>
+            </div>
+            {!customerRetention ? (
+              <div className="p-4 rounded-2xl bg-navy-50 border border-navy-100 text-xs font-semibold text-navy-500">
+                —
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                {[
+                  { label: "New Customers", value: String(customerRetention.newCustomers) },
+                  { label: "Returning (2+ Visits)", value: String(customerRetention.returningCustomers) },
+                  { label: "Repeat Booking Rate", value: `${customerRetention.repeatBookingRate}%` },
+                  { label: "Upcoming Confirmed", value: String(customerRetention.upcomingCustomers) },
+                  { label: "Inactive (30+ Days)", value: String(customerRetention.inactiveCustomers) },
+                  { label: "Total Completed", value: String(customerRetention.totalUniqueCompletedCustomers) },
+                ].map((item) => (
+                  <div key={item.label} className="p-4 rounded-2xl bg-navy-50/70 border border-navy-100 space-y-1">
+                    <p className="text-xs font-bold uppercase tracking-wider text-navy-500">{item.label}</p>
+                    <p className="text-xl font-black text-navy-950 tabular-nums">{item.value}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

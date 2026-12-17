@@ -5,28 +5,90 @@ import { checkBusinessPremiumAccess } from "@/lib/subscription/planEntitlements"
 
 export const dynamic = "force-dynamic";
 
+function getIstDateStr(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
 function isInDateRange(
   dateStr: string | undefined,
   range: "THIS_WEEK" | "THIS_MONTH" | "ALL_TIME",
   now: Date
 ): boolean {
   if (range === "ALL_TIME") return true;
-  if (!dateStr) return false;
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+
+  const istTodayStr = getIstDateStr(now);
+  const [istY, istM, istD] = istTodayStr.split("-").map(Number);
 
   if (range === "THIS_MONTH") {
     const [y, m] = dateStr.split("-").map(Number);
-    return y === now.getFullYear() && m === now.getMonth() + 1;
+    return y === istY && m === istM;
   }
 
-  const dayOfWeek = now.getDay();
+  const istDate = new Date(Date.UTC(istY, istM - 1, istD));
+  const dayOfWeek = istDate.getUTCDay();
   const distanceToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + distanceToMon);
+  const monday = new Date(istDate);
+  monday.setUTCDate(istDate.getUTCDate() + distanceToMon);
   const sunday = new Date(monday);
-  sunday.setDate(monday.getDate() + 6);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
   const monStr = monday.toISOString().split("T")[0];
   const sunStr = sunday.toISOString().split("T")[0];
   return dateStr >= monStr && dateStr <= sunStr;
+}
+
+function isInPreviousDateRange(
+  dateStr: string | undefined,
+  range: "THIS_WEEK" | "THIS_MONTH" | "ALL_TIME",
+  now: Date
+): boolean {
+  if (range === "ALL_TIME") return false;
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+
+  const istTodayStr = getIstDateStr(now);
+  const [istY, istM, istD] = istTodayStr.split("-").map(Number);
+
+  if (range === "THIS_MONTH") {
+    const prevM = istM === 1 ? 12 : istM - 1;
+    const prevY = istM === 1 ? istY - 1 : istY;
+    const [y, m] = dateStr.split("-").map(Number);
+    return y === prevY && m === prevM;
+  }
+
+  const istDate = new Date(Date.UTC(istY, istM - 1, istD));
+  const dayOfWeek = istDate.getUTCDay();
+  const distanceToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const monday = new Date(istDate);
+  monday.setUTCDate(istDate.getUTCDate() + distanceToMon);
+  const prevMonday = new Date(monday);
+  prevMonday.setUTCDate(monday.getUTCDate() - 7);
+  const prevSunday = new Date(monday);
+  prevSunday.setUTCDate(monday.getUTCDate() - 1);
+  const prevMonStr = prevMonday.toISOString().split("T")[0];
+  const prevSunStr = prevSunday.toISOString().split("T")[0];
+  return dateStr >= prevMonStr && dateStr <= prevSunStr;
+}
+
+function getStableCustomerKey(a: any): string | null {
+  const cid = typeof a?.customer_id === "string" ? a.customer_id.trim() : "";
+  if (cid) return `cid:${cid}`;
+  const rawPhone = String(a?.customer?.phone || a?.customer_phone || "").replace(/\D/g, "");
+  if (rawPhone.length >= 7) return `ph:${rawPhone}`;
+  return null;
+}
+
+function buildGrowthMetric(current: number, previous: number) {
+  if (previous === 0) {
+    if (current === 0) return { current, previous, growthPct: null as number | null, status: "UNCHANGED" as const };
+    return { current, previous, growthPct: null as number | null, status: "NEW" as const };
+  }
+  const growthPct = Number((((current - previous) / previous) * 100).toFixed(1));
+  return { current, previous, growthPct, status: "OK" as const };
 }
 
 /**
@@ -94,7 +156,7 @@ export async function GET(req: NextRequest) {
     let cancelledCount = 0;
     let noShowCount = 0;
     let upcomingCount = 0;
-    const todayStr = now.toISOString().split("T")[0];
+    const todayStr = getIstDateStr(now);
 
     const serviceMap = new Map<string, { name: string; count: number; revenue: number }>();
     const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -178,7 +240,7 @@ export async function GET(req: NextRequest) {
       if (st === "COMPLETED") sEntry.completed++;
       else if (st === "CANCELLED") sEntry.cancelled++;
       else if (st === "NO_SHOW") sEntry.noShow++;
-      if (isEligible) sEntry.revenue += price;
+      if (st === "COMPLETED") sEntry.revenue += price;
       staffPerfMap.set(sid, sEntry);
     }
 
@@ -250,11 +312,117 @@ export async function GET(req: NextRequest) {
       else if (ev === "BOOKING_CONFIRMED") funnelCounts.confirmed++;
     }
 
+    // P1: Previous-period comparison (null for ALL_TIME)
+    let periodComparison: {
+      completedServiceRevenue: ReturnType<typeof buildGrowthMetric>;
+      successfulBookings: ReturnType<typeof buildGrowthMetric>;
+      uniqueCompletedCustomers: ReturnType<typeof buildGrowthMetric>;
+    } | null = null;
+
+    if (range !== "ALL_TIME") {
+      const prevFiltered = allAppts.filter((a) => isInPreviousDateRange(a.appointment_date, range, now));
+      const currSuccessful = filtered.filter((a) => {
+        const st = String(a.status || "CONFIRMED").toUpperCase();
+        return st === "CONFIRMED" || st === "COMPLETED";
+      }).length;
+      const prevSuccessful = prevFiltered.filter((a) => {
+        const st = String(a.status || "CONFIRMED").toUpperCase();
+        return st === "CONFIRMED" || st === "COMPLETED";
+      }).length;
+
+      let prevCompletedRev = 0;
+      const currCompletedCusts = new Set<string>();
+      const prevCompletedCusts = new Set<string>();
+
+      for (const a of filtered) {
+        if (String(a.status || "").toUpperCase() === "COMPLETED") {
+          const ck = getStableCustomerKey(a);
+          if (ck) currCompletedCusts.add(ck);
+        }
+      }
+      for (const a of prevFiltered) {
+        if (String(a.status || "").toUpperCase() === "COMPLETED") {
+          prevCompletedRev += Number(a.service_price ?? a.price ?? 0) || 0;
+          const ck = getStableCustomerKey(a);
+          if (ck) prevCompletedCusts.add(ck);
+        }
+      }
+
+      periodComparison = {
+        completedServiceRevenue: buildGrowthMetric(realizedRevenue, prevCompletedRev),
+        successfulBookings: buildGrowthMetric(currSuccessful, prevSuccessful),
+        uniqueCompletedCustomers: buildGrowthMetric(currCompletedCusts.size, prevCompletedCusts.size),
+      };
+    }
+
+    // P1: Customer retention metrics (based on COMPLETED appointments, scoped to auth.businessId)
+    const customerHistory = new Map<
+      string,
+      { firstCompletedDate: string; lastCompletedDate: string; completedCount: number }
+    >();
+    const upcomingCustomerSet = new Set<string>();
+
+    for (const a of allAppts) {
+      const st = String(a.status || "").toUpperCase();
+      const dStr = String(a.appointment_date || "");
+      const ck = getStableCustomerKey(a);
+      if (!ck) continue;
+
+      if (st === "COMPLETED" && /^\d{4}-\d{2}-\d{2}$/.test(dStr)) {
+        const existing = customerHistory.get(ck);
+        if (!existing) {
+          customerHistory.set(ck, {
+            firstCompletedDate: dStr,
+            lastCompletedDate: dStr,
+            completedCount: 1,
+          });
+        } else {
+          if (dStr < existing.firstCompletedDate) existing.firstCompletedDate = dStr;
+          if (dStr > existing.lastCompletedDate) existing.lastCompletedDate = dStr;
+          existing.completedCount++;
+        }
+      } else if (st === "CONFIRMED" && /^\d{4}-\d{2}-\d{2}$/.test(dStr) && dStr >= todayStr) {
+        upcomingCustomerSet.add(ck);
+      }
+    }
+
+    const [istY, istM, istD] = todayStr.split("-").map(Number);
+    const cutoffDate = new Date(Date.UTC(istY, istM - 1, istD));
+    cutoffDate.setUTCDate(cutoffDate.getUTCDate() - 30);
+    const inactiveCutoffStr = cutoffDate.toISOString().split("T")[0];
+
+    let newCustomers = 0;
+    let returningCustomers = 0;
+    let inactiveCustomers = 0;
+
+    for (const hist of Array.from(customerHistory.values())) {
+      if (isInDateRange(hist.firstCompletedDate, range, now)) newCustomers++;
+      if (hist.completedCount >= 2) returningCustomers++;
+      if (hist.lastCompletedDate < inactiveCutoffStr) inactiveCustomers++;
+    }
+
+    const totalUniqueCompletedCustomers = customerHistory.size;
+    const repeatBookingRate =
+      totalUniqueCompletedCustomers > 0
+        ? Number(((returningCustomers / totalUniqueCompletedCustomers) * 100).toFixed(1))
+        : 0;
+
+    const customerRetention = {
+      totalUniqueCompletedCustomers,
+      newCustomers,
+      returningCustomers,
+      repeatBookingRate,
+      upcomingCustomers: upcomingCustomerSet.size,
+      inactiveCustomers,
+    };
+
     return NextResponse.json(
       {
         success: true,
         range,
         conversionFunnel: funnelCounts,
+        periodComparison,
+        customerRetention,
         summary: {
           totalBookings,
           completedCount,

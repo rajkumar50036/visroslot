@@ -34,7 +34,7 @@ export default function ReviewPage({ params }: { params: { token: string } }) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Review Form state
-  const [rating, setRating] = useState<number>(5);
+  const [rating, setRating] = useState<number | null>(null);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
@@ -69,7 +69,7 @@ export default function ReviewPage({ params }: { params: { token: string } }) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) return;
+    if (!token || rating === null) return;
 
     setSubmitting(true);
     setSubmitError(null);
@@ -98,7 +98,7 @@ export default function ReviewPage({ params }: { params: { token: string } }) {
     }
   };
 
-  const activeStar = hoverRating || rating;
+  const activeStar = hoverRating ?? rating ?? 0;
 
   // 1. Loading State
   if (loading) {
@@ -281,7 +281,7 @@ export default function ReviewPage({ params }: { params: { token: string } }) {
               {[1, 2, 3, 4, 5].map((s) => (
                 <Star
                   key={s}
-                  className={`w-6 h-6 ${s <= rating ? "fill-[#046A38] text-[#046A38]" : "text-slate-300 dark:text-navy-700"}`}
+                  className={`w-6 h-6 ${s <= (rating ?? 0) ? "fill-[#046A38] text-[#046A38]" : "text-slate-300 dark:text-navy-700"}`}
                 />
               ))}
             </div>
@@ -361,8 +361,15 @@ export default function ReviewPage({ params }: { params: { token: string } }) {
                 Your Overall Rating
               </label>
 
-              <div className="flex justify-center items-center gap-2 py-2">
-                {[1, 2, 3, 4, 5].map((starVal) => {
+              <div className="flex justify-center items-center gap-2 sm:gap-3 py-2">
+                {[
+                  { val: 1, emoji: "😠" },
+                  { val: 2, emoji: "😕" },
+                  { val: 3, emoji: "😐" },
+                  { val: 4, emoji: "🙂" },
+                  { val: 5, emoji: "🤩" },
+                ].map(({ val: starVal, emoji }) => {
+                  const isSelected = rating === starVal;
                   const isFilled = starVal <= activeStar;
                   return (
                     <button
@@ -371,14 +378,24 @@ export default function ReviewPage({ params }: { params: { token: string } }) {
                       onClick={() => setRating(starVal)}
                       onMouseEnter={() => setHoverRating(starVal)}
                       onMouseLeave={() => setHoverRating(null)}
-                      className="p-1 sm:p-2 rounded-2xl transition-transform hover:scale-125 focus:outline-none cursor-pointer"
+                      aria-label={`${starVal} Star - ${RATING_LABELS[starVal]?.label}`}
+                      className={`flex flex-col items-center gap-1 p-2 sm:p-2.5 rounded-2xl border transition-all hover:scale-110 focus:outline-none cursor-pointer ${
+                        isSelected
+                          ? "bg-[#046A38]/10 border-[#046A38] shadow-sm scale-110"
+                          : isFilled
+                          ? "bg-[#046A38]/5 border-[#046A38]/30"
+                          : "bg-transparent border-transparent hover:bg-slate-100 dark:hover:bg-navy-800/60"
+                      }`}
                       title={`${starVal} Star - ${RATING_LABELS[starVal]?.label}`}
                     >
+                      <span className={`text-2xl sm:text-3xl leading-none transition-transform ${isFilled ? "grayscale-0" : "grayscale opacity-60"}`}>
+                        {emoji}
+                      </span>
                       <Star
-                        className={`w-9 h-9 sm:w-11 sm:h-11 transition-colors ${
+                        className={`w-4 h-4 transition-colors ${
                           isFilled
-                            ? "fill-[#046A38] text-[#046A38] drop-shadow-sm"
-                            : "text-slate-200 dark:text-navy-800"
+                            ? "fill-[#046A38] text-[#046A38]"
+                            : "text-slate-300 dark:text-navy-700"
                         }`}
                       />
                     </button>
@@ -388,12 +405,20 @@ export default function ReviewPage({ params }: { params: { token: string } }) {
 
               {/* Dynamic Rating Label */}
               <div className="h-10 flex flex-col items-center justify-center">
-                <span className="font-display text-base font-bold text-[#046A38]">
-                  {rating} Star{rating > 1 ? "s" : ""} – {RATING_LABELS[rating]?.label}
-                </span>
-                <span className="text-[11px] text-slate-400 dark:text-navy-500 font-mono">
-                  {RATING_LABELS[rating]?.desc}
-                </span>
+                {rating !== null ? (
+                  <>
+                    <span className="font-display text-base font-bold text-[#046A38]">
+                      {rating} Star{rating > 1 ? "s" : ""} – {RATING_LABELS[rating]?.label}
+                    </span>
+                    <span className="text-[11px] text-slate-400 dark:text-navy-500 font-mono">
+                      {RATING_LABELS[rating]?.desc}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-xs font-mono text-slate-500 dark:text-navy-400">
+                    Select a rating (1–5 stars)
+                  </span>
+                )}
               </div>
             </div>
 
@@ -420,7 +445,7 @@ export default function ReviewPage({ params }: { params: { token: string } }) {
             {/* Submit Button */}
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || rating === null}
               className="w-full py-3.5 px-6 rounded-2xl bg-[#046A38] hover:bg-[#043D2E] text-white font-mono text-xs font-bold uppercase tracking-wider shadow-md disabled:opacity-50 transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               {submitting ? (
